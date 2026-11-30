@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.32.1",
+    date: "2026-11-30",
+    summary:
+      "Fixed: in the triage queue, a filter typed while the queue was still loading could be overridden by the earlier, unfiltered list, so the queue showed everything while the filter box said otherwise. The queue now always shows the results for the filters you see.",
+  },
+  {
     version: "1.32.0",
     date: "2026-11-25",
     summary:

@@ -241,17 +241,25 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
     return params.toString();
   }, [status, authorName, number, effectiveAssigneeId, topic, sortByReach, page]);
 
+  // Only the latest load may fill the queue. Loads overlap: one on mount (two under dev
+  // StrictMode), one 300 ms after each filter edit, one after every bulk or row action. A reply
+  // that lands after a newer load started is dropped; otherwise a slow unfiltered reply could put
+  // the whole queue back under an author filter (§14.1).
+  const requestSeq = useRef(0);
   // silent refresh (used after an inline row assign) keeps the current rows visible instead of
   // flashing the whole table to "Loading…", while still re-applying the active filters.
   const refresh = (silent = false) => {
+    const seq = ++requestSeq.current;
     if (!silent) setRows(null);
     fetch(`/api/admin/triage?${query}`, { headers: { accept: "application/json" } })
       .then((res) => res.json())
       .then((json) => {
+        if (seq !== requestSeq.current) return;
         setRows(json.rows ?? []);
         setTotal(json.total ?? 0);
       })
       .catch(() => {
+        if (seq !== requestSeq.current) return;
         setRows([]);
         setTotal(0);
       });
@@ -686,17 +694,24 @@ function SolutionsQueue() {
   const [page, setPage] = useState(1);
 
   useEffect(() => {
+    // A page's reply that lands after the next page was asked for is dropped.
+    let live = true;
     setRows(null);
     fetch(`/api/admin/triage/solutions?page=${page}&pageSize=${PAGE_SIZE}`, { headers: { accept: "application/json" } })
       .then((res) => res.json())
       .then((json) => {
+        if (!live) return;
         setRows(json.rows ?? []);
         setTotal(json.total ?? 0);
       })
       .catch(() => {
+        if (!live) return;
         setRows([]);
         setTotal(0);
       });
+    return () => {
+      live = false;
+    };
   }, [page]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));

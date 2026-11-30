@@ -99,35 +99,40 @@ test("feature ideas: propose, approve, upvote, hide the name, edit, ship — and
     let titles = await soonTitles(fanPage);
     expect(titles.indexOf(rival)).toBeLessThan(titles.indexOf(title));
 
-    // Clicks the vote and resolves once its POST has answered. The optimistic flip renders before
-    // the server replies, and while that request is in flight the handler ignores another click on
-    // the same entry, so the next click must wait for it: on a loaded dev server the POST takes
-    // seconds, and a click fired straight after the flip's assertions is dropped.
-    const clickVote = async () => {
-      const settled = fanPage.waitForResponse(
-        (r) => r.url().endsWith("/api/coming-soon/votes") && r.request().method() === "POST",
-      );
-      await vote.click();
-      return settled;
+    // Every answered vote POST, so the spec can wait until the server has seen all of them.
+    let voteAnswers = 0;
+    fanPage.on("response", (r) => {
+      if (r.url().endsWith("/api/coming-soon/votes") && r.request().method() === "POST") voteAnswers += 1;
+    });
+
+    // Presses the vote until it reads `pressed`. While a vote's request is in flight the handler
+    // ignores another click on the same entry, and it lets go only after reading the answer's body
+    // and re-rendering — later than Playwright sees the response — so a click in that gap is
+    // dropped: no flip, no request. The optimistic flip renders within the click itself, so a press
+    // that has not flipped was dropped and is clicked again; one that has flipped never is.
+    const voteTo = async (pressed: boolean) => {
+      const want = String(pressed);
+      await expect(async () => {
+        if ((await vote.getAttribute("aria-pressed")) !== want) await vote.click();
+        await expect(vote).toHaveAttribute("aria-pressed", want, { timeout: 5_000 });
+      }).toPass({ timeout: 30_000 });
     };
 
     // ── A second member upvotes — the idea climbs at once — takes it back, and upvotes again. ──
-    let settled = clickVote();
-    await expect(vote).toHaveAttribute("aria-pressed", "true");
+    await voteTo(true);
     await expect(vote).toContainText("2");
     await expect(row.getByTestId("soon-voters")).toBeVisible();
     await expect.poll(async () => {
       titles = await soonTitles(fanPage);
       return titles.indexOf(title) < titles.indexOf(rival);
     }).toBe(true);
-    await settled;
-    settled = clickVote();
-    await expect(vote).toHaveAttribute("aria-pressed", "false");
+    await voteTo(false);
     await expect(vote).toContainText("1");
-    await settled;
-    settled = clickVote();
+    await voteTo(true);
     await expect(vote).toContainText("2");
-    await settled;
+    // One request per toggle — a dropped click sends none — and all three answered before the
+    // page is left.
+    await expect.poll(() => voteAnswers).toBe(3);
 
     // ── The proposer hides their name: the line goes, live. ──
     await page.goto("/profile");
