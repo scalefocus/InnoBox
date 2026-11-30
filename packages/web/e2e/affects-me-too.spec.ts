@@ -6,6 +6,7 @@
 import { test, expect } from "@playwright/test";
 import { signIn } from "./helpers/auth";
 import { createChallengeViaApi, setChallengeStatusViaApi } from "./helpers/api";
+import { openNewChallengeForm } from "./helpers/forms";
 import { uniqueStamp } from "./helpers/stamp";
 
 test("affects me too: mark with a headcount, the author's bell, the triage Reach sort, the similar banner", async ({ browser }) => {
@@ -63,7 +64,9 @@ test("affects me too: mark with a headcount, the author's bell, the triage Reach
 
     // ── C's draft matches: mark it from the similar-challenges banner instead. ──
     const draft = await drafterCtx.newPage();
-    await draft.goto("/challenges/new");
+    // Not a bare goto: Submit clicked before the namespace list loads is blocked by the browser
+    // (`required`), silently — no duplicate check runs and no banner shows.
+    await openNewChallengeForm(draft);
     await draft.locator("#title").fill(`Printers ${stamp} jam every morning again`);
     await draft.locator("#description").fill(`The ${stamp} printers jam each morning on my floor`);
     await draft.locator("#impactArea").selectOption({ label: "Internal" });
