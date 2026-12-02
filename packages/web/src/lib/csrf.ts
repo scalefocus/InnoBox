@@ -18,8 +18,9 @@ export const CONSENT_PATH = "/oauth/consent";
 export function requiresOriginCheck(method: string, pathname: string): boolean {
   if (!STATE_CHANGING_METHODS.has(method.toUpperCase())) return false;
   // §25.3: the consent form's POST carries the person's session, so it keeps the check. The other
-  // agent-access routes (/mcp, /oauth/register, /oauth/token, /oauth/revoke) live outside /api and
-  // are exempt — called by programs, no cookie, never read a session.
+  // agent-access routes (/mcp, /oauth/register and the §25.14 client-configuration path beneath it,
+  // /oauth/token, /oauth/revoke) live outside /api and are exempt — called by programs, no cookie,
+  // never read a session.
   if (pathname === CONSENT_PATH) return true;
   if (pathname !== "/api" && !pathname.startsWith("/api/")) return false;
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) return false;

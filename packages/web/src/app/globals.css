@@ -2238,6 +2238,8 @@ a.mention:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px;
   background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere;
 }
 .mcp-server-url { display: block; }
+/* §25.14 the registered clients list: Verify / Remove verification beside Block / Unblock. */
+.mcp-client-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }
 .agent-snippets { display: grid; gap: 12px; }
 .agent-snippet { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
 .agent-snippet-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }

@@ -14,10 +14,14 @@
 // Against consent phishing (§25.3): registration is open, so a look-alike client_name costs an
 // attacker nothing. The page therefore makes the DESTINATION the thing the person reads — the
 // heading names where the access code goes (this computer / a host / a custom scheme) with the
-// host as the most prominent text; a client nobody has approved before, or registered under 24
-// hours ago, carries an "Unverified application" notice; and Approve stays secondary-styled until
-// the person ticks the confirmation (pure CSS — the checkbox is a sibling of the buttons).
-import { classifyRedirectUri } from "./redirect-uris";
+// host as the most prominent text; a client no platform admin has verified carries an "Unverified
+// application" notice (§25.14 — only a verification removes it; one person's approval and a day's
+// wait no longer do); and Approve stays secondary-styled until the person ticks the confirmation
+// (pure CSS — the checkbox is a sibling of the buttons).
+//
+// The waiting page (§25.14) is what a HELD client gets instead of the consent page: 403, nothing to
+// approve, and no link or redirect to anything the client registered.
+import { clientDestinations, destinationOf, destinationPhrase, type Destination } from "./verification";
 
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -73,22 +77,20 @@ export interface ConsentPageInput {
   requestId: string;
   /** §25.5: whether namespace-restricted content is shared over MCP. */
   restrictedShared: boolean;
+  /** §25.14: whether a platform admin has verified this client. Unverified shows the notice. */
+  verified: boolean;
   /** Whether any person has ever approved this client (an `oauth_grants` row, revoked or not). */
   everApproved: boolean;
-  /** How long ago the client registered. Under 24 hours shows the unverified notice. */
+  /** How long ago the client registered. Under 24 hours adds a line to the notice. */
   registeredMinutesAgo: number;
 }
 
-/** The notice threshold: a client registered less than this long ago is "unverified". */
+/** A client registered less than this long ago has its age stated in the unverified notice. */
 export const UNVERIFIED_CLIENT_MINUTES = 24 * 60;
 
 /** Where the access code goes, in the words the heading and the warning sentence use. */
-export function describeDestination(redirectUri: string): { kind: "loopback" | "https" | "custom"; label: string } {
-  const kind = classifyRedirectUri(redirectUri);
-  if (kind === "loopback") return { kind, label: "this computer" };
-  const url = new URL(redirectUri);
-  if (kind === "https") return { kind, label: url.host };
-  return { kind: "custom", label: `${url.protocol}//` };
+export function describeDestination(redirectUri: string): Destination {
+  return destinationOf(redirectUri);
 }
 
 function registeredAgo(minutes: number): string {
@@ -107,9 +109,14 @@ export function renderConsentPage(input: ConsentPageInput): string {
     destination.kind === "loopback"
       ? "Approving sends an access code to an application on this computer."
       : `Approving sends an access code to ${escapeHtml(destination.label)}.`;
+  // §25.14: shown for every client no platform admin has verified, whatever its age and however
+  // many people approved it before — and never for a verified one.
   const unverified: string[] = [];
-  if (!input.everApproved) unverified.push("Nobody in your organization has connected this application before.");
-  if (input.registeredMinutesAgo < UNVERIFIED_CLIENT_MINUTES) unverified.push(`It was registered ${registeredAgo(input.registeredMinutesAgo)}.`);
+  if (!input.verified) {
+    unverified.push("An administrator has not verified this application.");
+    if (!input.everApproved) unverified.push("Nobody in your organization has connected it before.");
+    if (input.registeredMinutesAgo < UNVERIFIED_CLIENT_MINUTES) unverified.push(`It was registered ${registeredAgo(input.registeredMinutesAgo)}.`);
+  }
   const notice = unverified.length ? `<div class="warn" role="note"><strong>Unverified application</strong>${unverified.join(" ")}</div>` : "";
   const restricted = input.restrictedShared ? "" : `<p class="note">Namespace-restricted challenges are not shared with agents.</p>`;
   return page(
@@ -161,6 +168,50 @@ export function renderForwardPage(input: ForwardPageInput): string {
 <p class="muted">If nothing happens, select Continue.</p>
 <p><a class="go" href="${target}">Continue</a></p>`,
     `<meta http-equiv="refresh" content="0;url=${target}">`,
+  );
+}
+
+/** §25.14: which closing line the waiting page carries. `notice` — the admins have been told and
+ *  this person, the first to open the application, will hear when it is verified (event 30); `told`
+ *  — the admins have been told, and nobody promised this person a notice; `ask` — no event 29 has
+ *  been written for the application (the per-person cap), so the person has to ask. */
+export type WaitingOutcome = "notice" | "told" | "ask";
+
+const WAITING_LINE: Record<WaitingOutcome, string> = {
+  notice: "The administrators have been told. You'll get a notice when it is verified — then start the connection again from your AI tool.",
+  told: "The administrators have been told. Start the connection again from your AI tool once it is verified.",
+  ask: "Ask a platform administrator to verify it on Platform settings.",
+};
+
+export interface WaitingPageInput {
+  clientName: string;
+  /** Every redirect URI the client REGISTERED — the hold is decided before anything about the
+   *  request is validated, so the page words the client's destinations, not the request's. */
+  redirectUris: readonly string[];
+  outcome: WaitingOutcome;
+}
+
+/**
+ * §25.14: what a held client gets at /oauth/authorize instead of the consent page. It names the
+ * application and where it would send the person, says an administrator has to verify it, and
+ * carries no form, no script and no link to anything the client registered — the browser is never
+ * sent to a held client's redirect URI, with a code or with an error.
+ */
+export function renderWaitingPage(input: WaitingPageInput): string {
+  const client = escapeHtml(input.clientName);
+  const where = clientDestinations(input.redirectUris)
+    .map((d) => {
+      const phrase = destinationPhrase(d);
+      const lead = phrase.slice(0, phrase.length - d.label.length);
+      return `${lead}<span class="destination">${escapeHtml(d.label)}</span>`;
+    })
+    .join(" and ");
+  return page(
+    `${input.clientName} is waiting for an administrator`,
+    `<h1>${client} ${where} is waiting for an administrator</h1>
+<p class="lead">An administrator has to verify this application before anyone can connect it.</p>
+<p>${WAITING_LINE[input.outcome]}</p>
+<p class="muted">If you did not start this from your own AI tool, close this page. Your connections are listed on <a href="/agents">AI agents</a>.</p>`,
   );
 }
 

@@ -92,7 +92,9 @@ touched.**
    on, the public submission form (`/submit`, §24). The form writes to its own intake
    table and reads no application data. The agent-access protocol routes (§25) are not
    a third surface: the credential-free ones (OAuth metadata, client registration,
-   token exchange, revocation) read no application data, and `/mcp` takes only a bearer
+   token exchange, revocation) read no application data; the client-configuration
+   endpoint (§25.14) takes a registration token bound to one client and reads that
+   client's own registration and nothing else; and `/mcp` takes only a bearer
    token bound to a person — never a session cookie — and applies this same filter,
    with namespace-restricted content withheld unless a platform admin allows it.
 3. **Anonymity is enforced at the API layer, everywhere** — lists, details, search,

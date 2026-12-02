@@ -9,6 +9,8 @@ export type TokenEvent = "issued" | "refreshed" | "revoked" | "reuse";
 const toolCalls = new Map<string, number>();
 const tokenEvents = new Map<TokenEvent, number>();
 let registrations = 0;
+let registrationsDeleted = 0;
+let clientsHeld = 0;
 
 export function countToolCall(tool: string, outcome: ToolOutcome): void {
   const key = `${tool}\u0000${outcome}`;
@@ -23,6 +25,16 @@ export function countRegistration(): void {
   registrations++;
 }
 
+/** §25.14: a registrant deleted its own registration through the client-configuration endpoint. */
+export function countRegistrationDeleted(): void {
+  registrationsDeleted++;
+}
+
+/** §25.14: an unverified client was held at /oauth/authorize (one per held request). */
+export function countClientHeld(): void {
+  clientsHeld++;
+}
+
 export function mcpMetricSamples(): MetricSample[] {
   const samples: MetricSample[] = [];
   for (const [key, value] of toolCalls) {
@@ -33,6 +45,8 @@ export function mcpMetricSamples(): MetricSample[] {
     samples.push({ name: "innobox_mcp_tokens_total", help: "OAuth token events for agent access", type: "counter", value, labels: { event } });
   }
   samples.push({ name: "innobox_mcp_registrations_total", help: "OAuth dynamic client registrations", type: "counter", value: registrations });
+  samples.push({ name: "innobox_mcp_registrations_deleted_total", help: "OAuth client registrations deleted by their registrant", type: "counter", value: registrationsDeleted });
+  samples.push({ name: "innobox_mcp_clients_held_total", help: "Authorization requests held because the client is not verified", type: "counter", value: clientsHeld });
   return samples;
 }
 
@@ -41,4 +55,6 @@ export function resetMcpMetrics(): void {
   toolCalls.clear();
   tokenEvents.clear();
   registrations = 0;
+  registrationsDeleted = 0;
+  clientsHeld = 0;
 }

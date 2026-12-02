@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.33.0",
+    date: "2026-12-01",
+    summary:
+      "New: platform admins can verify AI applications. By default only tools on a person's own computer can ask for a connection; an application hosted elsewhere waits until an admin verifies it under Platform settings, AI agents. Admins are told when one is waiting, and the person hears when it is verified. Existing connections keep working, and the approval page's warning now stays until an admin verifies the application.",
+  },
+  {
     version: "1.32.1",
     date: "2026-11-30",
     summary:

@@ -1,14 +1,17 @@
-// POST /oauth/register (INNOBOX_SPEC.md §25.3): RFC 7591 open dynamic client registration. Any MCP
-// client may register and receives a client_id; registration alone grants nothing — a person still
-// signs in and consents. Public clients only, exact redirect URIs of the accepted shapes, 10
-// registrations per IP per hour; a client never granted within 7 days is swept by the worker.
+// POST /oauth/register (INNOBOX_SPEC.md §25.3, §25.14): RFC 7591 open dynamic client registration.
+// Any MCP client may register and receives a client_id; registration alone grants nothing — a
+// person still signs in and consents, and a client no platform admin has verified may be held
+// before it can even ask. Public clients only, exact redirect URIs of the accepted shapes, 10
+// registrations per IP per hour; a client never granted within 7 days, and not verified, is swept
+// by the worker. The answer also carries a registration access token and the registration's own
+// URI (RFC 7592), with which the registrant can read or delete it — never change it.
 // No credential, no session, no Origin check (called by programs). Not audited — a metric.
-import { MCP_SCOPE } from "@innobox/shared/mcp";
+import { publicBaseUrl } from "@innobox/shared/public-url";
 import { pool } from "@/lib/db";
 import { readJsonObject } from "@/lib/http";
 import { clientIp, ipLimited, NO_STORE, oauthError, settingsOr503 } from "@/lib/mcp/http";
 import { countRegistration } from "@/lib/mcp/metrics";
-import { parseRegistration } from "@/lib/mcp/oauth";
+import { parseRegistration, registrationDocument } from "@/lib/mcp/oauth";
 import { registerClient } from "@/lib/mcp/store";
 
 export const dynamic = "force-dynamic";
@@ -25,20 +28,6 @@ export async function POST(req: Request): Promise<Response> {
 
   const client = await registerClient(pool, parsed.value, clientIp(req));
   countRegistration();
-  return Response.json(
-    {
-      client_id: client.clientId,
-      client_id_issued_at: Math.floor(client.createdAt.getTime() / 1000),
-      client_name: client.clientName,
-      redirect_uris: client.redirectUris,
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-      token_endpoint_auth_method: "none",
-      scope: MCP_SCOPE,
-      ...(parsed.value.clientUri ? { client_uri: parsed.value.clientUri } : {}),
-      ...(parsed.value.softwareId ? { software_id: parsed.value.softwareId } : {}),
-      ...(parsed.value.softwareVersion ? { software_version: parsed.value.softwareVersion } : {}),
-    },
-    { status: 201, headers: NO_STORE },
-  );
+  // The token is shown this once: only its hash was stored.
+  return Response.json(registrationDocument(client, publicBaseUrl() || new URL(req.url).origin, client.registrationAccessToken), { status: 201, headers: NO_STORE });
 }

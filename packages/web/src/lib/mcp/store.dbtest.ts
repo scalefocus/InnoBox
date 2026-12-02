@@ -6,7 +6,7 @@
 //   • a blocked client gets no grant, no refresh and no bearer — and unblocking restores it;
 //   • the person's own revoke, deactivation and erasure revoke every grant and token;
 //   • the first approval writes the 0-point agent_connected row and earns Plugged In, once;
-//   • settings changes are audited with all four values; the hourly sweep clears expired rows.
+//   • settings changes are audited with all five values; the hourly sweep clears expired rows.
 // Self-skips when DATABASE_URL is unset. It switches agent access on and leaves it off.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,9 +40,10 @@ test(
       const audit = async (action: string) =>
         (await pool.query<{ after: Record<string, unknown> }>(`select after from audit_log where action = $1 order by id desc`, [action])).rows;
 
-      // Settings: every change is audited with all four values.
+      // Settings: every change is audited with all five values (the fifth is §25.14's, own computer
+      // only by default — which lets this suite's loopback client through).
       const settings = await store.setMcpSettings(pool, { enabled: true, accessTokenTtlMinutes: 30 }, admin);
-      assert.deepEqual(settings, { enabled: true, restrictedContentEnabled: false, accessTokenTtlMinutes: 30, refreshTokenTtlDays: 90 });
+      assert.deepEqual(settings, { enabled: true, restrictedContentEnabled: false, accessTokenTtlMinutes: 30, refreshTokenTtlDays: 90, unverifiedClients: "loopback" });
       assert.deepEqual((await audit("settings.mcp_changed"))[0]!.after, settings);
 
       const client = await store.registerClient(
