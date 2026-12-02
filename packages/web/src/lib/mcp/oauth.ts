@@ -119,6 +119,53 @@ export function parseRegistration(body: Record<string, unknown>): RegistrationRe
   return { ok: true, value: { clientName: name, redirectUris: [...new Set(uris as string[])], clientUri, logoUri, softwareId, softwareVersion } };
 }
 
+/** The path of a registration's own endpoint (RFC 7592, §25.14) under PUBLIC_BASE_URL. */
+export function registrationClientUri(baseUrl: string, clientId: string): string {
+  return `${baseUrl}/oauth/register/${encodeURIComponent(clientId)}`;
+}
+
+/** What the document below is built from: the registered metadata, nothing an admin set. */
+export interface RegistrationFacts {
+  clientId: string;
+  clientName: string;
+  redirectUris: readonly string[];
+  createdAt: Date;
+  clientUri: string | null;
+  softwareId: string | null;
+  softwareVersion: string | null;
+}
+
+/**
+ * The registration document: the answer to `POST /oauth/register` (201) and to a read of the
+ * registration (200). Both carry `registration_client_uri` and the `registration_access_token` —
+ * minted at registration, and on a read the one the caller presented (the server keeps only its
+ * hash, so there is no plaintext to echo). Neither *first opened by*, the verification nor the
+ * block state is in it: it is the registrant's own metadata.
+ */
+export function registrationDocument(client: RegistrationFacts, baseUrl: string, registrationAccessToken: string): Record<string, unknown> {
+  return {
+    client_id: client.clientId,
+    client_id_issued_at: Math.floor(client.createdAt.getTime() / 1000),
+    client_name: client.clientName,
+    redirect_uris: [...client.redirectUris],
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: "none",
+    scope: MCP_SCOPE,
+    ...(client.clientUri ? { client_uri: client.clientUri } : {}),
+    ...(client.softwareId ? { software_id: client.softwareId } : {}),
+    ...(client.softwareVersion ? { software_version: client.softwareVersion } : {}),
+    registration_client_uri: registrationClientUri(baseUrl, client.clientId),
+    registration_access_token: registrationAccessToken,
+  };
+}
+
+/** The `Authorization: Bearer <token>` value, or null for anything else. */
+export function bearerToken(header: string | null): string | null {
+  const match = /^Bearer\s+(\S+)$/i.exec((header ?? "").trim());
+  return match ? match[1]! : null;
+}
+
 // ── /oauth/authorize (§25.3) ─────────────────────────────────────────────────────────────
 
 /** The first query parameter supplied more than once, or null. Checked before client_id or

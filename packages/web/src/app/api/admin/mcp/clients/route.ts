@@ -1,5 +1,7 @@
-// GET /api/admin/mcp/clients (INNOBOX_SPEC.md §25.10): the registered AI agent clients — name,
-// registration date, last used, live connections and blocked state. Platform admin only.
+// GET /api/admin/mcp/clients (INNOBOX_SPEC.md §25.10, §25.14): the registered AI agent clients —
+// name, destinations, state (blocked / verified / waiting / unverified), registration date, first
+// opened by, last used and live connections; waiting clients first. Platform admin only — nobody
+// else, and no agent tool, is ever given "first opened by".
 import { requirePlatformAdmin } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { listAdminClients } from "@/lib/mcp/store";

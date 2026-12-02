@@ -1,10 +1,12 @@
-// Data layer of the agent-access OAuth server (INNOBOX_SPEC.md §25.3, §25.9, §25.10, §25.13):
-// the four settings, registered clients, single-use pending consents, grants, codes, rotating
-// refresh tokens with reuse detection, bearer authentication for /mcp, and the person's and the
-// platform admin's views. Tokens are stored only as SHA-256 hashes and never logged. Every grant
-// creation/revocation, block/unblock and settings change is audited; reads, registrations and
-// token issue/rotation are not (they are metrics).
+// Data layer of the agent-access OAuth server (INNOBOX_SPEC.md §25.3, §25.9, §25.10, §25.13,
+// §25.14): the five settings, registered clients and their registration tokens, single-use pending
+// consents, grants, codes, rotating refresh tokens with reuse detection, bearer authentication for
+// /mcp, verification and the hold, and the person's and the platform admin's views. Tokens are
+// stored only as SHA-256 hashes and never logged. Every grant creation/revocation, block/unblock,
+// verify/unverify and settings change is audited; reads, registrations and token issue/rotation are
+// not (they are metrics).
 // Relative imports only (no `@/`) so the gated .dbtest.ts suites run under the plain node runner.
+import { timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
   DEFAULT_MCP_SETTINGS,
@@ -13,9 +15,11 @@ import {
   MCP_REFRESH_TTL_KEY,
   MCP_RESTRICTED_CONTENT_KEY,
   MCP_SCOPE,
+  MCP_UNVERIFIED_CLIENTS_KEY,
   mcpSettingsFromValues,
   revokeGrant,
   type McpSettings,
+  type McpUnverifiedClients,
 } from "@innobox/shared";
 import { appendAudit } from "../audit";
 import { inTransaction } from "../db";
@@ -29,19 +33,20 @@ import {
   type ClientRegistration,
   type ValidatedAuthorization,
 } from "./oauth";
+import { clientState, destinationLabels, isClientHeld, type ClientState } from "./verification";
 
 type Db = Pool | PoolClient;
 
 // ── Settings (§25.10) ────────────────────────────────────────────────────────────────────
 
-const SETTING_KEYS = [MCP_ENABLED_KEY, MCP_RESTRICTED_CONTENT_KEY, MCP_ACCESS_TTL_KEY, MCP_REFRESH_TTL_KEY];
+const SETTING_KEYS = [MCP_ENABLED_KEY, MCP_RESTRICTED_CONTENT_KEY, MCP_ACCESS_TTL_KEY, MCP_REFRESH_TTL_KEY, MCP_UNVERIFIED_CLIENTS_KEY];
 
 export async function getMcpSettings(db: Db): Promise<McpSettings> {
   const { rows } = await db.query<{ key: string; value: unknown }>(`select key, value from platform_settings where key = any($1::text[])`, [SETTING_KEYS]);
   return mcpSettingsFromValues(Object.fromEntries(rows.map((r) => [r.key, r.value])));
 }
 
-/** Writes the changed settings and one `settings.mcp_changed` row whose `after` carries all four. */
+/** Writes the changed settings and one `settings.mcp_changed` row whose `after` carries all five. */
 export async function setMcpSettings(pool: Pool, patch: Partial<McpSettings>, actorUserId: string): Promise<McpSettings> {
   return inTransaction(pool, async (client) => {
     const next = { ...(await getMcpSettings(client)), ...patch };
@@ -50,6 +55,7 @@ export async function setMcpSettings(pool: Pool, patch: Partial<McpSettings>, ac
       [MCP_RESTRICTED_CONTENT_KEY, next.restrictedContentEnabled],
       [MCP_ACCESS_TTL_KEY, next.accessTokenTtlMinutes],
       [MCP_REFRESH_TTL_KEY, next.refreshTokenTtlDays],
+      [MCP_UNVERIFIED_CLIENTS_KEY, next.unverifiedClients],
     ];
     for (const [key, value] of values) {
       await client.query(
@@ -75,6 +81,15 @@ export interface OauthClient {
   clientName: string;
   redirectUris: string[];
   blocked: boolean;
+  /** §25.14: a platform admin verified this registration. */
+  verified: boolean;
+  /** §25.14: the first signed-in person shown this client's consent or waiting page (null until
+   *  someone is, and again once that person is erased). */
+  firstRequestedBy: string | null;
+  /** §25.14: whether anyone has been shown one of those pages — what makes a held client "waiting". */
+  firstRequested: boolean;
+  /** §25.14: event 29 has been written for this client — once per client, ever. */
+  holdNotified: boolean;
 }
 
 interface ClientRow {
@@ -83,35 +98,82 @@ interface ClientRow {
   client_name: string;
   redirect_uris: string[];
   blocked_at: Date | null;
+  verified_at: Date | null;
+  first_requested_by: string | null;
+  first_requested_at: Date | null;
+  hold_notified_at: Date | null;
 }
 
-const toClient = (r: ClientRow): OauthClient => ({ id: r.id, clientId: r.client_id, clientName: r.client_name, redirectUris: r.redirect_uris, blocked: r.blocked_at !== null });
+const CLIENT_COLS = `id, client_id, client_name, redirect_uris, blocked_at, verified_at, first_requested_by, first_requested_at, hold_notified_at`;
 
-/** RFC 7591: stores a client and returns it. Registration alone grants nothing. Not audited. */
-export async function registerClient(pool: Pool, reg: ClientRegistration, ip: string | null): Promise<OauthClient & { createdAt: Date }> {
-  const { rows } = await pool.query<ClientRow & { created_at: Date }>(
-    `insert into oauth_clients (client_id, client_name, client_uri, logo_uri, redirect_uris, software_id, software_version, registered_ip)
-     values ($1, $2, $3, $4, $5, $6, $7, $8)
-     returning id, client_id, client_name, redirect_uris, blocked_at, created_at`,
-    [mintToken(), reg.clientName, reg.clientUri, reg.logoUri, reg.redirectUris, reg.softwareId, reg.softwareVersion, ip],
+const toClient = (r: ClientRow): OauthClient => ({
+  id: r.id,
+  clientId: r.client_id,
+  clientName: r.client_name,
+  redirectUris: r.redirect_uris,
+  blocked: r.blocked_at !== null,
+  verified: r.verified_at !== null,
+  firstRequestedBy: r.first_requested_by,
+  firstRequested: r.first_requested_at !== null,
+  holdNotified: r.hold_notified_at !== null,
+});
+
+/** What the registration response and the §25.14 read of it are built from. */
+export interface RegisteredClient extends OauthClient {
+  createdAt: Date;
+  clientUri: string | null;
+  softwareId: string | null;
+  softwareVersion: string | null;
+}
+
+interface RegisteredRow extends ClientRow {
+  created_at: Date;
+  client_uri: string | null;
+  software_id: string | null;
+  software_version: string | null;
+}
+
+const REGISTERED_COLS = `${CLIENT_COLS}, created_at, client_uri, software_id, software_version`;
+
+const toRegistered = (r: RegisteredRow): RegisteredClient => ({
+  ...toClient(r),
+  createdAt: r.created_at,
+  clientUri: r.client_uri,
+  softwareId: r.software_id,
+  softwareVersion: r.software_version,
+});
+
+/**
+ * RFC 7591: stores a client and returns it. Registration alone grants nothing. Not audited.
+ * §25.14: also mints the RFC 7592 registration access token — 256 random bits, returned here this
+ * once and stored only as its SHA-256 hash, like every other token. It never expires and is never
+ * rotated; it ends with the registration.
+ */
+export async function registerClient(pool: Pool, reg: ClientRegistration, ip: string | null): Promise<RegisteredClient & { registrationAccessToken: string }> {
+  const registrationAccessToken = mintToken();
+  const { rows } = await pool.query<RegisteredRow>(
+    `insert into oauth_clients (client_id, client_name, client_uri, logo_uri, redirect_uris, software_id, software_version, registered_ip, registration_token_hash)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     returning ${REGISTERED_COLS}`,
+    [mintToken(), reg.clientName, reg.clientUri, reg.logoUri, reg.redirectUris, reg.softwareId, reg.softwareVersion, ip, hashToken(registrationAccessToken)],
   );
-  return { ...toClient(rows[0]!), createdAt: rows[0]!.created_at };
+  return { ...toRegistered(rows[0]!), registrationAccessToken };
 }
 
 export async function findClient(db: Db, clientId: string | null): Promise<OauthClient | null> {
   if (!clientId || clientId.length > 200) return null;
-  const { rows } = await db.query<ClientRow>(`select id, client_id, client_name, redirect_uris, blocked_at from oauth_clients where client_id = $1`, [clientId]);
+  const { rows } = await db.query<ClientRow>(`select ${CLIENT_COLS} from oauth_clients where client_id = $1`, [clientId]);
   return rows[0] ? toClient(rows[0]) : null;
 }
 
 export async function findClientById(db: Db, id: string): Promise<OauthClient | null> {
-  const { rows } = await db.query<ClientRow>(`select id, client_id, client_name, redirect_uris, blocked_at from oauth_clients where id = $1`, [id]);
+  const { rows } = await db.query<ClientRow>(`select ${CLIENT_COLS} from oauth_clients where id = $1`, [id]);
   return rows[0] ? toClient(rows[0]) : null;
 }
 
 /** §25.3 consent-phishing notice: whether any person has ever approved the client (an
- *  `oauth_grants` row, revoked or not) and when it registered. The page warns on a client that is
- *  either never approved or under 24 hours old. */
+ *  `oauth_grants` row, revoked or not) and when it registered — the two extra lines of the notice
+ *  an unverified client carries (§25.14). */
 export async function clientApprovalHistory(db: Db, clientRowId: string): Promise<{ everApproved: boolean; createdAt: Date }> {
   const { rows } = await db.query<{ created_at: Date; ever_approved: boolean }>(
     `select c.created_at, exists (select 1 from oauth_grants g where g.client_id = c.id) as ever_approved
@@ -121,6 +183,107 @@ export async function clientApprovalHistory(db: Db, clientRowId: string): Promis
   const row = rows[0];
   if (!row) return { everApproved: false, createdAt: new Date() };
   return { everApproved: row.ever_approved, createdAt: row.created_at };
+}
+
+// ── First opened by, and the hold's one notice (§25.14) ─────────────────────────────────
+
+/**
+ * Stamps the first signed-in person InnoBox showed the consent page or the waiting page for a
+ * client — once: later people change nothing, and a blocked client is never stamped. It is who
+ * OPENED the page, which a crafted link can cause, not who registered; platform admins see it as
+ * "first opened by", someone to ask before verifying. Returns whether this call wrote the stamp.
+ */
+export async function stampFirstRequested(db: Db, clientRowId: string, userId: string): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `update oauth_clients set first_requested_by = $2, first_requested_at = now()
+      where id = $1 and first_requested_at is null and blocked_at is null`,
+    [clientRowId, userId],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+/**
+ * Claims the one event 29 a client ever causes: true for exactly one caller, however many requests
+ * arrive at once. Run it in the transaction that writes the notices, so a failed write releases the
+ * claim with the rollback.
+ */
+export async function claimHoldNotice(db: Db, clientRowId: string): Promise<boolean> {
+  const { rowCount } = await db.query(`update oauth_clients set hold_notified_at = now() where id = $1 and hold_notified_at is null`, [clientRowId]);
+  return (rowCount ?? 0) > 0;
+}
+
+/** Whether the person holds a live grant on the client — they are connected through it. */
+export async function hasLiveGrantOn(db: Db, userId: string, clientRowId: string): Promise<boolean> {
+  const { rows } = await db.query(`select 1 from oauth_grants where user_id = $1 and client_id = $2 and revoked_at is null limit 1`, [userId, clientRowId]);
+  return rows.length > 0;
+}
+
+// ── A registration's own endpoint (RFC 7592, §25.14) ────────────────────────────────────
+
+/** A hash no token has, compared against when there is no stored one — so a missing client and a
+ *  client without a token take the same path as a wrong token. */
+const NO_TOKEN_HASH = "0".repeat(64);
+
+/**
+ * The client a registration access token belongs to, or null. The stored value is a SHA-256 hash
+ * and so is what it is compared with, in constant time. An unknown `client_id`, a client registered
+ * before §25.14 (no token), a missing token and a wrong one are ONE answer — the caller turns all
+ * four into the same 401, so the endpoint never says whether a `client_id` exists.
+ */
+export async function authenticateRegistration(db: Db, clientId: string, token: string | null): Promise<RegisteredClient | null> {
+  const known = clientId.length > 0 && clientId.length <= 200;
+  const { rows } = known
+    ? await db.query<RegisteredRow & { registration_token_hash: string | null }>(`select ${REGISTERED_COLS}, registration_token_hash from oauth_clients where client_id = $1`, [clientId])
+    : { rows: [] };
+  const row = rows[0];
+  const stored = Buffer.from(row?.registration_token_hash ?? NO_TOKEN_HASH, "utf8");
+  const presented = Buffer.from(hashToken(token ?? ""), "utf8");
+  const match = stored.length === presented.length && timingSafeEqual(stored, presented);
+  if (!row || !row.registration_token_hash || !token || !match) return null;
+  return toRegistered(row);
+}
+
+export type DeleteRegistrationResult =
+  | { status: "deleted"; connectionsEnded: number; audited: boolean }
+  /** An admin blocked it meanwhile: a blocked registration stays, as the admin's record of it. */
+  | { status: "blocked" }
+  | { status: "gone" };
+
+/**
+ * A registrant deleting its own registration. In one transaction: every live grant on the client is
+ * revoked (`mcp.grant_revoked`, reason `client_deleted`, no actor — the audit log keeps who was
+ * connected), every token under it is deleted, and the client row is deleted, its grants and
+ * pending authorizations with it. `mcp.client_deleted` is audited only when the client had a grant
+ * row or was verified: an unused, unverified registration leaves as the sweep would have taken it.
+ */
+export async function deleteRegistration(pool: Pool, clientRowId: string): Promise<DeleteRegistrationResult> {
+  return inTransaction(pool, async (client) => {
+    const { rows } = await client.query<{ client_name: string; redirect_uris: string[]; blocked_at: Date | null; verified_at: Date | null }>(
+      `select client_name, redirect_uris, blocked_at, verified_at from oauth_clients where id = $1 for update`,
+      [clientRowId],
+    );
+    const row = rows[0];
+    if (!row) return { status: "gone" };
+    if (row.blocked_at) return { status: "blocked" };
+    const { rows: grants } = await client.query<{ id: string; live: boolean }>(
+      `select id, revoked_at is null as live from oauth_grants where client_id = $1 order by created_at for update`,
+      [clientRowId],
+    );
+    let connectionsEnded = 0;
+    for (const g of grants) if (g.live && (await revokeGrant(client, g.id, "client_deleted", null))) connectionsEnded++;
+    await client.query(`delete from oauth_clients where id = $1`, [clientRowId]);
+    const audited = grants.length > 0 || row.verified_at !== null;
+    if (audited) {
+      await appendAudit(client, {
+        actorUserId: null,
+        action: "mcp.client_deleted",
+        targetType: "mcp_client",
+        targetId: clientRowId,
+        after: { client: row.client_name, destinations: destinationLabels(row.redirect_uris), connectionsEnded, verified: row.verified_at !== null },
+      });
+    }
+    return { status: "deleted", connectionsEnded, audited };
+  });
 }
 
 // ── Pending authorizations (§25.3: the consent handle) ──────────────────────────────────
@@ -443,8 +606,18 @@ export async function revokeOwnGrant(pool: Pool, userId: string, grantId: string
 
 export interface AdminClientRow {
   id: string;
+  /** Shown as text, never a link; `client_uri` and `logo_uri` are never returned (§25.14). */
   clientName: string;
+  /** One per distinct redirect target: "This computer", an `https` host, `<scheme>://`. */
+  destinations: string[];
+  /** The one chip: blocked, verified, waiting (held and a person has tried) or unverified. */
+  state: ClientState;
   createdAt: string;
+  verifiedAt: string | null;
+  /** The first person shown the client's consent or waiting page — platform admins only. Null
+   *  when nobody has been, and when that person has since been erased (the moment stays). */
+  firstOpenedBy: { id: string; name: string } | null;
+  firstOpenedAt: string | null;
   lastUsedAt: string | null;
   liveConnections: number;
   blocked: boolean;
@@ -452,32 +625,77 @@ export interface AdminClientRow {
 }
 
 const ADMIN_CLIENT_SELECT = `
-  select c.id, c.client_name, c.created_at, c.last_used_at, c.blocked_at,
+  select c.id, c.client_name, c.redirect_uris, c.created_at, c.last_used_at, c.blocked_at, c.verified_at,
+         c.first_requested_by, c.first_requested_at, u.display_name as first_requested_name,
          (select count(*)::int from oauth_grants g where g.client_id = c.id and g.revoked_at is null) as live
-    from oauth_clients c`;
+    from oauth_clients c
+    left join users u on u.id = c.first_requested_by`;
 
-type AdminClientQueryRow = { id: string; client_name: string; created_at: Date; last_used_at: Date | null; blocked_at: Date | null; live: number };
+type AdminClientQueryRow = {
+  id: string;
+  client_name: string;
+  redirect_uris: string[];
+  created_at: Date;
+  last_used_at: Date | null;
+  blocked_at: Date | null;
+  verified_at: Date | null;
+  first_requested_by: string | null;
+  first_requested_at: Date | null;
+  first_requested_name: string | null;
+  live: number;
+};
 
-const toAdminClient = (r: AdminClientQueryRow): AdminClientRow => ({
+const toAdminClient = (r: AdminClientQueryRow, setting: McpUnverifiedClients): AdminClientRow => ({
   id: r.id,
   clientName: r.client_name,
+  destinations: destinationLabels(r.redirect_uris),
+  state: clientState(setting, {
+    blocked: r.blocked_at !== null,
+    verified: r.verified_at !== null,
+    redirectUris: r.redirect_uris,
+    firstRequested: r.first_requested_at !== null,
+  }),
   createdAt: r.created_at.toISOString(),
+  verifiedAt: r.verified_at?.toISOString() ?? null,
+  firstOpenedBy: r.first_requested_by && r.first_requested_name !== null ? { id: r.first_requested_by, name: r.first_requested_name } : null,
+  firstOpenedAt: r.first_requested_at?.toISOString() ?? null,
   lastUsedAt: r.last_used_at?.toISOString() ?? null,
   liveConnections: r.live,
   blocked: r.blocked_at !== null,
   blockedAt: r.blocked_at?.toISOString() ?? null,
 });
 
+/** §25.14 order: waiting clients first, the longest-waiting at the top; then the rest, newest
+ *  first. The state depends on the setting, so the order is settled here, not in SQL. */
 export async function listAdminClients(db: Db): Promise<AdminClientRow[]> {
+  const { unverifiedClients } = await getMcpSettings(db);
   const { rows } = await db.query<AdminClientQueryRow>(`${ADMIN_CLIENT_SELECT} order by c.created_at desc`);
-  return rows.map(toAdminClient);
+  const all = rows.map((r) => toAdminClient(r, unverifiedClients));
+  // ISO timestamps of one shape: the plain string order is the time order.
+  const opened = (c: AdminClientRow): string => c.firstOpenedAt ?? "";
+  const waiting = all.filter((c) => c.state === "waiting").sort((a, b) => (opened(a) < opened(b) ? -1 : opened(a) > opened(b) ? 1 : 0));
+  return [...waiting, ...all.filter((c) => c.state !== "waiting")];
 }
 
-export async function mcpCounts(db: Db): Promise<{ liveConnections: number; registeredClients: number }> {
+async function adminClientById(db: Db, id: string): Promise<AdminClientRow | null> {
+  const { unverifiedClients } = await getMcpSettings(db);
+  const { rows } = await db.query<AdminClientQueryRow>(`${ADMIN_CLIENT_SELECT} where c.id = $1`, [id]);
+  return rows[0] ? toAdminClient(rows[0], unverifiedClients) : null;
+}
+
+/** The card's three counts. A client is waiting for verification when it is held and a person has
+ *  tried to connect it; only unverified, unblocked clients somebody opened can be, so the held rule
+ *  runs over those rows alone. */
+export async function mcpCounts(db: Db): Promise<{ liveConnections: number; registeredClients: number; waitingClients: number }> {
+  const { unverifiedClients } = await getMcpSettings(db);
   const { rows } = await db.query<{ live: number; clients: number }>(
     `select (select count(*)::int from oauth_grants where revoked_at is null) as live, (select count(*)::int from oauth_clients) as clients`,
   );
-  return { liveConnections: rows[0]?.live ?? 0, registeredClients: rows[0]?.clients ?? 0 };
+  const { rows: opened } = await db.query<{ redirect_uris: string[] }>(
+    `select redirect_uris from oauth_clients where verified_at is null and blocked_at is null and first_requested_at is not null`,
+  );
+  const waitingClients = opened.filter((c) => isClientHeld(unverifiedClients, { verified: false, redirectUris: c.redirect_uris })).length;
+  return { liveConnections: rows[0]?.live ?? 0, registeredClients: rows[0]?.clients ?? 0, waitingClients };
 }
 
 /** Block or unblock one client. Its grants stay either way (unblocking restores them). Audited
@@ -500,7 +718,49 @@ export async function setClientBlocked(pool: Pool, id: string, blocked: boolean,
         after: { client: changed[0].client_name },
       });
     }
-    const { rows } = await client.query<AdminClientQueryRow>(`${ADMIN_CLIENT_SELECT} where c.id = $1`, [id]);
-    return rows[0] ? toAdminClient(rows[0]) : null;
+    return adminClientById(client, id);
+  });
+}
+
+export interface VerifyResult {
+  client: AdminClientRow;
+  /** Set when this call verified a client that was HELD just before it and somebody had opened:
+   *  the person event 30 may be owed to. The caller decides after the commit (§25.14). */
+  releasedFor: string | null;
+}
+
+/**
+ * Verify one registration, or remove its verification (§25.14) — one row, never a name, a host or a
+ * software id. Verify sets `verified_at` and `verified_by` and is audited `mcp.client_verified`
+ * with the client name and its destinations (what the admin vouched for); Remove verification
+ * clears both and is audited `mcp.client_unverified`. Idempotent like Block and Unblock: a repeat
+ * changes nothing and writes no audit row. A blocked client can be verified; it stays blocked, and
+ * being blocked it was not held, so it releases nobody. Live connections are untouched either way.
+ */
+export async function setClientVerified(pool: Pool, id: string, verified: boolean, actorUserId: string): Promise<VerifyResult | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  return inTransaction(pool, async (client) => {
+    const { rows } = await client.query<ClientRow>(`select ${CLIENT_COLS} from oauth_clients where id = $1 for update`, [id]);
+    if (!rows[0]) return null;
+    const before = toClient(rows[0]);
+    let releasedFor: string | null = null;
+    if (verified !== before.verified) {
+      if (verified) {
+        const { unverifiedClients } = await getMcpSettings(client);
+        if (!before.blocked && isClientHeld(unverifiedClients, before)) releasedFor = before.firstRequestedBy;
+        await client.query(`update oauth_clients set verified_at = now(), verified_by = $2 where id = $1`, [id, actorUserId]);
+      } else {
+        await client.query(`update oauth_clients set verified_at = null, verified_by = null where id = $1`, [id]);
+      }
+      await appendAudit(client, {
+        actorUserId,
+        action: verified ? "mcp.client_verified" : "mcp.client_unverified",
+        targetType: "mcp_client",
+        targetId: id,
+        after: verified ? { client: before.clientName, destinations: destinationLabels(before.redirectUris) } : { client: before.clientName },
+      });
+    }
+    const row = await adminClientById(client, id);
+    return row ? { client: row, releasedFor } : null;
   });
 }

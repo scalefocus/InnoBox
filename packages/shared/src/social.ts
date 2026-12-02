@@ -117,6 +117,13 @@ export const NOTIFICATION_TYPES = [
   // §12.1 event 28 / §45.6: a platform admin added you to the innovation board — the added person
   // only, on every add, never on a removal. Immediate, never digested, not mutable; names no item.
   "innovation_board_added",
+  // §12.1 event 29 / §25.14: a person ran into the hold on an AI application no platform admin has
+  // verified — every platform admin but that person, once per application. An admin attention event:
+  // immediate, never digested, not mutable. Names no item and nothing the registrant chose.
+  "mcp_client_waiting",
+  // §12.1 event 30 / §25.14: a platform admin verified the held AI application you were the first to
+  // open — that one person only. Immediate, never digested, not mutable; names no item either.
+  "mcp_client_verified",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

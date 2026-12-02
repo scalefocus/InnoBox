@@ -22,7 +22,8 @@ const PUBLIC_EXACT = new Set(["/", "/healthz", "/readyz", "/metrics", "/icon.svg
 // §25.2 agent access: these routes authenticate themselves — the metadata documents, registration,
 // token and revocation take no credential and read no application data; /mcp takes a bearer token
 // ONLY (a session cookie is never consulted there). /oauth/authorize and /oauth/consent are NOT
-// here: they need a session, so a signed-out visitor goes through sign-in and back. Exact paths.
+// here: they need a session, so a signed-out visitor goes through sign-in and back. Exact paths —
+// plus the one shape below, a registration's own endpoint.
 export const AGENT_ACCESS_PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/.well-known/oauth-protected-resource",
   "/.well-known/oauth-protected-resource/mcp",
@@ -33,9 +34,16 @@ export const AGENT_ACCESS_PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/mcp",
 ]);
 
+/** §25.14: a registration's own endpoint (RFC 7592) — `/oauth/register/<client_id>`, exactly one
+ *  further path segment in the alphabet a `client_id` is minted from. It authenticates itself with
+ *  the registration access token of that one client and reads that client's own registration and
+ *  nothing else. */
+const REGISTRATION_PATH = /^\/oauth\/register\/[A-Za-z0-9_-]{1,200}$/;
+
 export function isPublicPath(pathname: string): boolean {
   if (PUBLIC_EXACT.has(pathname)) return true;
   if (AGENT_ACCESS_PUBLIC_PATHS.has(pathname)) return true;
+  if (REGISTRATION_PATH.test(pathname)) return true;
   if (isPublicFormPath(pathname) || isPublicIntakeApiPath(pathname)) return true;
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/_next/")) return true;
