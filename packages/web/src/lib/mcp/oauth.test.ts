@@ -1,7 +1,8 @@
-// Pins the pure rules of the agent-access OAuth server (INNOBOX_SPEC.md §25.3): PKCE S256, redirect
-// URI shapes and matching (loopback on any port incl. localhost, exact https, custom schemes, no
-// wildcards), duplicate-parameter rejection before the client is read, registration validation,
-// the authorization-request check, and the metadata.
+// Pins the pure rules of the agent-access OAuth server (INNOBOX_SPEC.md §25.3, §47): PKCE S256,
+// redirect URI shapes and matching (loopback on any port incl. localhost, exact https, custom
+// schemes, no wildcards), duplicate-parameter rejection before the client is read, the
+// authorization-request check (a redirect mismatch is named so the route can log it), and the
+// metadata — which advertises no registration endpoint and accepts identity URLs as client IDs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -16,7 +17,6 @@ import {
   mcpResource,
   mintToken,
   parseConsentForm,
-  parseRegistration,
   protectedResourceMetadata,
   redirectWith,
   verifyPkceS256,
@@ -111,8 +111,11 @@ test("authorize request: non-redirecting vs redirected errors, and the happy pat
 
   const unknown = checkAuthorizeRequest(params(), null, resource);
   assert.equal(unknown.ok === false && unknown.redirect, false);
+  assert.equal(unknown.ok === false && !unknown.redirect && unknown.reason, "unknown_client");
   const wrongRedirect = checkAuthorizeRequest(params({ redirect_uri: "https://evil.example/cb" }), client, resource);
   assert.equal(wrongRedirect.ok === false && wrongRedirect.redirect, false);
+  assert.ok(wrongRedirect.ok === false && !wrongRedirect.redirect && wrongRedirect.reason === "redirect_mismatch");
+  assert.ok(wrongRedirect.ok === false && !wrongRedirect.redirect && wrongRedirect.message === "The application asked to return to an address it isn't approved for.");
 
   const expectRedirected = (p: URLSearchParams, error: string) => {
     const r = checkAuthorizeRequest(p, client, resource);
@@ -128,35 +131,6 @@ test("authorize request: non-redirecting vs redirected errors, and the happy pat
   expectRedirected(params({ scope: "admin" }), "invalid_scope");
   expectRedirected(params({ resource: `${BASE}/api` }), "invalid_target");
   expectRedirected(params({}, ["resource"]), "invalid_target");
-});
-
-test("registration: public clients, exact redirect shapes, a 1–80 character name", () => {
-  const ok = parseRegistration({ client_name: "Claude Code", redirect_uris: ["http://localhost:1234/callback"], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"] });
-  assert.equal(ok.ok, true);
-  assert.equal(parseRegistration({ client_name: "x", redirect_uris: [] }).ok, false);
-  assert.equal(parseRegistration({ client_name: "x", redirect_uris: ["https://a.example/*"] }).ok, false);
-  assert.equal(parseRegistration({ redirect_uris: ["https://a.example/cb"] }).ok, false, "client_name is required");
-  assert.equal(parseRegistration({ client_name: "x".repeat(81), redirect_uris: ["https://a.example/cb"] }).ok, false);
-  assert.equal(parseRegistration({ client_name: "bad\u0007", redirect_uris: ["https://a.example/cb"] }).ok, false);
-  assert.equal(parseRegistration({ client_name: "x", redirect_uris: ["https://a.example/cb"], token_endpoint_auth_method: "client_secret_basic" }).ok, false);
-  assert.equal(parseRegistration({ client_name: "x", redirect_uris: ["https://a.example/cb"], grant_types: ["client_credentials"] }).ok, false);
-  assert.equal(parseRegistration({ client_name: "x", redirect_uris: ["https://a.example/cb"], grant_types: ["password", "authorization_code"] }).ok, false);
-  const bad = parseRegistration({ client_name: "x", redirect_uris: ["http://intranet.example/cb"] });
-  assert.equal(bad.ok === false && bad.error, "invalid_redirect_uri");
-});
-
-test("registration: client_uri and logo_uri must be https URLs without credentials, or absent", () => {
-  const reg = (extra: Record<string, unknown>) => parseRegistration({ client_name: "x", redirect_uris: ["https://a.example/cb"], ...extra });
-  const ok = reg({ client_uri: "https://agent.example/about", logo_uri: "https://cdn.example/logo.png" });
-  assert.ok(ok.ok && ok.value.clientUri === "https://agent.example/about" && ok.value.logoUri === "https://cdn.example/logo.png");
-  const absent = reg({ client_uri: null });
-  assert.ok(absent.ok && absent.value.clientUri === null && absent.value.logoUri === null);
-  for (const bad of ["javascript:alert(1)", "http://agent.example/about", "https://user:pw@agent.example/", "data:text/html,x", "not a url", "https://", `https://a.example/${"x".repeat(2048)}`, 42]) {
-    const r = reg({ client_uri: bad });
-    assert.ok(r.ok === false && r.error === "invalid_client_metadata", `client_uri ${String(bad).slice(0, 40)}`);
-    const l = reg({ logo_uri: bad });
-    assert.ok(l.ok === false && l.error === "invalid_client_metadata", `logo_uri ${String(bad).slice(0, 40)}`);
-  }
 });
 
 test("consent form: approve needs the confirmation tick, deny does not, malformed is refused", () => {
@@ -177,6 +151,9 @@ test("metadata, challenge header and redirect builder", () => {
   assert.deepEqual(as.code_challenge_methods_supported, ["S256"]);
   assert.deepEqual(as.token_endpoint_auth_methods_supported, ["none"]);
   assert.deepEqual(as.grant_types_supported, ["authorization_code", "refresh_token"]);
+  // §47.2: no registration endpoint; approved tools may present their identity URL as client_id.
+  assert.equal("registration_endpoint" in as, false);
+  assert.equal(as.client_id_metadata_document_supported, true);
   assert.equal(bearerChallenge(BASE), `Bearer resource_metadata="${BASE}/.well-known/oauth-protected-resource"`);
   assert.equal(redirectWith("http://127.0.0.1:5/cb?x=1", { code: "c", state: null }), "http://127.0.0.1:5/cb?x=1&code=c");
 });

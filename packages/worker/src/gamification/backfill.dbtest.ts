@@ -80,7 +80,7 @@ test("gamification backfill: replays history silently and once", { skip: url ? f
     // §25.12: a comment made through an agent, and the assignee's two grants (one revoked).
     await pool.query(`insert into comments (parent_type, parent_id, author_id, body, mcp_client_name) values ('challenge', $1, $2, 'via agent', 'BF Agent')`, [named, assignee]);
     const { rows: bfClient } = await pool.query<{ id: string }>(
-      `insert into oauth_clients (client_id, client_name, redirect_uris) values ($1, 'BF Agent', array['http://127.0.0.1:1/cb']) returning id`,
+      `insert into oauth_clients (client_id, client_name, redirect_uris, source, approved_at) values ($1, 'BF Agent', array['http://127.0.0.1:1/cb'], 'manual', now()) returning id`,
       [`bf-${stamp}`],
     );
     await pool.query(

@@ -146,9 +146,13 @@ test("§25.11: an MCP call takes the person's bucket and a smaller (person, clie
   resetRateLimits();
 });
 
-test("§25.11 per-IP buckets: registration 10/hour, token + unauthenticated /mcp 60/minute", () => {
-  assert.deepEqual(RATE_LIMITS["mcp-register"], { limit: 10, windowMs: 60 * 60 * 1000 });
+test("§25.11 per-IP bucket: token + unauthenticated /mcp 60/minute; no registration bucket (§47.2)", () => {
   assert.deepEqual(RATE_LIMITS["mcp-ip"], { limit: 60, windowMs: 60 * 1000 });
+  assert.equal("mcp-register" in RATE_LIMITS, false);
+});
+
+test("§47.11 a platform admin's identity-document fetches: 30/minute", () => {
+  assert.deepEqual(RATE_LIMITS["mcp-client-fetch"], { limit: 30, windowMs: 60 * 1000 });
 });
 
 test("the bucket store is bounded: a new key beyond the cap evicts the least recently used one", async () => {

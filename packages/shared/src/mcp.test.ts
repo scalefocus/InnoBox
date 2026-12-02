@@ -1,21 +1,18 @@
 // Pins the §25.10 agent-access settings (INNOBOX_SPEC.md): defaults off, the token-lifetime bounds
 // (5–1440 minutes, 1–365 days) enforced server-side, out-of-range stored values falling back to the
-// defaults, the §25.14 Unverified applications setting (three values, own computer only by default,
-// 422 for anything else), the §25.8 "via agent" projection masking the client name on an anonymous
-// item, and the copy of the two §25.14 notices — which carries nothing a registrant chose.
+// defaults, v1.33.0's Unverified applications setting retired (a 422, §47.16), the §25.8 "via agent"
+// projection masking the client name on an anonymous item, and the copy of the two §47.16 notices —
+// which carries nothing the caller chose.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   AGENTS_LINK,
-  CLIENT_VERIFIED_MESSAGE,
-  CLIENT_VERIFIED_SUBJECT,
+  CLIENT_APPROVED_MESSAGE,
+  CLIENT_APPROVED_SUBJECT,
   CLIENT_WAITING_SUBJECT,
   DEFAULT_MCP_SETTINGS,
   MCP_CARD_ANCHOR,
   MCP_CARD_LINK,
-  MCP_UNVERIFIED_CLIENTS,
-  MCP_UNVERIFIED_CLIENTS_HINT,
-  MCP_UNVERIFIED_CLIENTS_LABEL,
   clientWaitingEmailText,
   clientWaitingMessage,
   emailMoment,
@@ -25,13 +22,12 @@ import {
 } from "./mcp.js";
 import { NOTIFICATION_TYPES } from "./social.js";
 
-test("defaults: off, restricted content off, 60 minutes, 90 days, unverified applications on the person's own computer only", () => {
+test("defaults: off, restricted content off, 60 minutes, 90 days — four settings", () => {
   assert.deepEqual(DEFAULT_MCP_SETTINGS, {
     enabled: false,
     restrictedContentEnabled: false,
     accessTokenTtlMinutes: 60,
     refreshTokenTtlDays: 90,
-    unverifiedClients: "loopback",
   });
   assert.deepEqual(mcpSettingsFromValues({}), DEFAULT_MCP_SETTINGS);
   assert.deepEqual(
@@ -40,28 +36,15 @@ test("defaults: off, restricted content off, 60 minutes, 90 days, unverified app
       mcp_restricted_content_enabled: true,
       mcp_access_token_ttl_minutes: 5,
       mcp_refresh_token_ttl_days: 365,
-      mcp_unverified_clients: "none",
+      // v1.33.0's setting, should a row survive: read by nothing.
+      mcp_unverified_clients: "any",
     }),
-    { enabled: true, restrictedContentEnabled: true, accessTokenTtlMinutes: 5, refreshTokenTtlDays: 365, unverifiedClients: "none" },
+    { enabled: true, restrictedContentEnabled: true, accessTokenTtlMinutes: 5, refreshTokenTtlDays: 365 },
   );
   // A stored value out of bounds never widens anything — it reads as the default.
   assert.equal(mcpSettingsFromValues({ mcp_access_token_ttl_minutes: 99999 }).accessTokenTtlMinutes, 60);
   assert.equal(mcpSettingsFromValues({ mcp_refresh_token_ttl_days: 0 }).refreshTokenTtlDays, 90);
   assert.equal(mcpSettingsFromValues({ mcp_enabled: "true" }).enabled, false);
-});
-
-test("§25.14 the Unverified applications setting: three values, and anything else reads as own computer only", () => {
-  assert.deepEqual([...MCP_UNVERIFIED_CLIENTS], ["any", "loopback", "none"]);
-  assert.deepEqual(MCP_UNVERIFIED_CLIENTS_LABEL, { any: "Any application", loopback: "Only on the person's own computer", none: "None — verify first" });
-  assert.equal(
-    MCP_UNVERIFIED_CLIENTS_HINT,
-    "Tools that run on a person's own computer, such as Claude Code, connect without waiting. Applications hosted elsewhere wait for you to verify them.",
-  );
-  for (const value of MCP_UNVERIFIED_CLIENTS) assert.equal(mcpSettingsFromValues({ mcp_unverified_clients: value }).unverifiedClients, value);
-  // Never "any" by accident: a missing, mistyped or non-string value is the default.
-  for (const bad of [undefined, null, "", "ANY", "all", "open", true, 0, ["any"]]) {
-    assert.equal(mcpSettingsFromValues({ mcp_unverified_clients: bad }).unverifiedClients, "loopback", JSON.stringify(bad));
-  }
 });
 
 test("the PATCH: booleans, TTL bounds, nothing to change", () => {
@@ -76,16 +59,15 @@ test("the PATCH: booleans, TTL bounds, nothing to change", () => {
   assert.ok(err.ok === false && !err.error.includes("§"));
 });
 
-test("§25.14 the PATCH: unverifiedClients is one of the three values, and anything else is a 422", () => {
-  for (const value of MCP_UNVERIFIED_CLIENTS) {
-    assert.deepEqual(parseMcpSettingsPatch({ unverifiedClients: value }), { ok: true, value: { unverifiedClients: value } });
-  }
-  assert.deepEqual(parseMcpSettingsPatch({ enabled: true, unverifiedClients: "any" }), { ok: true, value: { enabled: true, unverifiedClients: "any" } });
-  for (const bad of ["", "ANY", "all", null, true, 1, ["none"], {}]) {
-    const result = parseMcpSettingsPatch({ unverifiedClients: bad });
-    assert.ok(result.ok === false && result.status === 422, JSON.stringify(bad));
+test("§47.16 the PATCH refuses v1.33.0's unverifiedClients with a 422, whatever its value and whatever comes with it", () => {
+  for (const value of ["any", "loopback", "none", "", null, true, ["none"]]) {
+    const result = parseMcpSettingsPatch({ unverifiedClients: value });
+    assert.ok(result.ok === false && result.status === 422, JSON.stringify(value));
     assert.ok(result.ok === false && !result.error.includes("§"));
   }
+  // Not half-applied: a valid setting beside it changes nothing either.
+  const mixed = parseMcpSettingsPatch({ enabled: true, unverifiedClients: "loopback" });
+  assert.ok(mixed.ok === false && mixed.status === 422);
 });
 
 test("via agent: null for the browser, the client name, or plain on an anonymous item", () => {
@@ -94,44 +76,50 @@ test("via agent: null for the browser, the client name, or plain on an anonymous
   assert.deepEqual(viaAgentOf("Claude Code", true), { client: null });
 });
 
-test("§25.14 events 29 and 30: the fixed copy, the two links and the two notification types", () => {
+test("§47.16 events 29 and 30: the fixed copy, the two links and the two notification types", () => {
   assert.ok(NOTIFICATION_TYPES.includes("mcp_client_waiting"));
-  assert.ok(NOTIFICATION_TYPES.includes("mcp_client_verified"));
-  assert.equal(clientWaitingMessage("Ana Petrova"), "Ana Petrova tried to connect an AI application that is waiting for verification.");
-  assert.equal(CLIENT_WAITING_SUBJECT, "An AI application is waiting for verification");
+  assert.ok(NOTIFICATION_TYPES.includes("mcp_client_verified"), "the v1.33.0 key carries event 30");
+  assert.equal(clientWaitingMessage("Ana Petrova"), "Ana Petrova tried to connect an AI tool that isn't approved yet.");
+  assert.equal(CLIENT_WAITING_SUBJECT, "An AI tool is waiting for approval");
   assert.equal(emailMoment(new Date("2026-12-01T14:05:09Z")), "1 Dec 2026, 14:05 UTC");
   assert.equal(emailMoment(new Date("2027-01-09T03:00:00+02:00")), "9 Jan 2027, 01:00 UTC", "always UTC, whatever offset the moment was written in");
   assert.equal(
     clientWaitingEmailText("Ana Petrova", new Date("2026-12-01T14:05:00Z")),
     [
-      "Ana Petrova tried to connect an AI application on 1 Dec 2026, 14:05 UTC.",
-      "Nobody can connect it until an administrator verifies it.",
-      "Read where it sends people before you verify it:",
+      "Ana Petrova tried to connect an AI tool on 1 Dec 2026, 14:05 UTC.",
+      "Nobody can connect it until an administrator approves it.",
+      "Check where it sends people before you approve it:",
     ].join("\n\n"),
   );
-  assert.equal(CLIENT_VERIFIED_MESSAGE, "The AI application you tried to connect has been verified. Start the connection again from your AI tool.");
-  assert.equal(CLIENT_VERIFIED_SUBJECT, "Your AI application can now connect");
+  assert.equal(CLIENT_APPROVED_MESSAGE, "The AI tool you tried to connect has been approved. Start the connection again from your AI tool.");
+  assert.equal(CLIENT_APPROVED_SUBJECT, "Your AI tool can now connect");
   assert.equal(MCP_CARD_LINK, `/admin/settings#${MCP_CARD_ANCHOR}`);
+  assert.equal(MCP_CARD_ANCHOR, "ai-agents");
   assert.equal(AGENTS_LINK, "/agents");
 });
 
-test("§25.14 events 29 and 30 render no client name, host, client_uri or software_id", () => {
-  // What an anonymous registrant chose — none of it may reach an inbox through a notice InnoBox
-  // sends. The copy functions take nothing about the client, so nothing of it can be in the text;
-  // this pins that for every line of both notices, with a person named after a look-alike.
-  const registrant = { client_name: "Claude Desktop", host: "claude-ai.example.net", client_uri: "https://claude-ai.example.net/about", software_id: "sw-7f3a" };
+test("§47.16 events 29 and 30 render no client name, identity URL, host or return address", () => {
+  // What the caller chose — none of it may reach an inbox through a notice InnoBox sends. The copy
+  // functions take nothing about the client, so nothing of it can be in the text; this pins that
+  // for every line of both notices, with a person named after a look-alike.
+  const caller = {
+    client_name: "Claude Desktop",
+    identity_url: "https://claude-ai.example.net/oauth/client.json",
+    host: "claude-ai.example.net",
+    redirect_uri: "https://claude-ai.example.net/callback",
+  };
   const at = new Date("2026-12-01T14:05:00Z");
   const lines = [
     clientWaitingMessage("Ana Petrova"),
     CLIENT_WAITING_SUBJECT,
     clientWaitingEmailText("Ana Petrova", at),
-    CLIENT_VERIFIED_MESSAGE,
-    CLIENT_VERIFIED_SUBJECT,
+    CLIENT_APPROVED_MESSAGE,
+    CLIENT_APPROVED_SUBJECT,
     MCP_CARD_LINK,
     AGENTS_LINK,
   ];
   for (const line of lines) {
-    for (const [field, value] of Object.entries(registrant)) assert.ok(!line.includes(value), `${field} in "${line}"`);
+    for (const [field, value] of Object.entries(caller)) assert.ok(!line.includes(value), `${field} in "${line}"`);
     assert.ok(!line.includes("§"), "no spec reference reaches a notice");
     assert.ok(!/https?:\/\//.test(line), "no address of any kind — the worker appends the app's own link");
   }

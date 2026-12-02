@@ -20,8 +20,11 @@
 // Relative imports only (no `@/`) so the gated .dbtest.ts suite runs under the plain node runner.
 import type { Pool } from "pg";
 import { htmlResponse, renderErrorPage, renderForwardPage } from "./consent-page";
-import { parseConsentForm, redirectWith } from "./oauth";
+import { matchRedirectUri, parseConsentForm, redirectWith } from "./oauth";
 import { approveAuthorization, consumePendingAuthorization, findClientById } from "./store";
+
+export const NO_LONGER_APPROVED = "This application is no longer approved for InnoBox.";
+export const ADDRESS_NO_LONGER_APPROVED = "The application asked to return to an address it isn't approved for.";
 
 export interface ConsentAnswer {
   response: Response;
@@ -49,7 +52,14 @@ export async function answerConsent(pool: Pool, userId: string, form: URLSearchP
   if (parsed.decision === "deny") return forward("denied", { error: "access_denied", state: request.state, iss });
 
   const client = await findClientById(pool, pending.clientRowId);
+  // §47.5: a client that is not approved never gets a code. The UI offers no way to reach that
+  // state between the page and the submit, so this is defence in depth.
+  if (client && !client.blocked && !client.approved) return refuse(NO_LONGER_APPROVED, 400);
+  // §47.3: a code only ever goes to an approved return address. A platform admin may have removed
+  // this one (an edit, a refresh) since the page rendered — the pending row still names it.
+  if (client && !client.blocked && !matchRedirectUri(client.redirectUris, request.redirectUri)) return refuse(ADDRESS_NO_LONGER_APPROVED, 400);
   const approved = client && !client.blocked ? await approveAuthorization(pool, userId, pending.clientRowId, request) : ({ status: "blocked" } as const);
+  if (approved.status === "not_approved") return refuse(NO_LONGER_APPROVED, 400);
   if (approved.status === "blocked") return refuse("An administrator has blocked this application.", 403, client?.clientName ?? "unknown");
   return forward("approved", { code: approved.code, state: request.state, iss });
 }

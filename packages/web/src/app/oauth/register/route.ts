@@ -1,33 +1,26 @@
-// POST /oauth/register (INNOBOX_SPEC.md §25.3, §25.14): RFC 7591 open dynamic client registration.
-// Any MCP client may register and receives a client_id; registration alone grants nothing — a
-// person still signs in and consents, and a client no platform admin has verified may be held
-// before it can even ask. Public clients only, exact redirect URIs of the accepted shapes, 10
-// registrations per IP per hour; a client never granted within 7 days, and not verified, is swept
-// by the worker. The answer also carries a registration access token and the registration's own
-// URI (RFC 7592), with which the registrant can read or delete it — never change it.
-// No credential, no session, no Origin check (called by programs). Not audited — a metric.
-import { publicBaseUrl } from "@innobox/shared/public-url";
-import { pool } from "@/lib/db";
-import { readJsonObject } from "@/lib/http";
-import { clientIp, ipLimited, NO_STORE, oauthError, settingsOr503 } from "@/lib/mcp/http";
-import { countRegistration } from "@/lib/mcp/metrics";
-import { parseRegistration, registrationDocument } from "@/lib/mcp/oauth";
-import { registerClient } from "@/lib/mcp/store";
+// /oauth/register (INNOBOX_SPEC.md §47.2): retired. Open dynamic client registration (RFC 7591)
+// let any caller create a client whose name and return addresses it chose; platform admins now
+// approve every client. Every method answers 410 with `no-store`. The handlers read no request
+// and touch no database, so they need no rate limit, and they answer the same whether agent access
+// is on or off — the one /oauth/* path that does not answer 503 while off. The path stays on the
+// auth-free allowlist and keeps its Origin-check exemption, so a program that still calls it gets
+// this answer, not a sign-in redirect or a 403. Not recorded in the system log.
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request): Promise<Response> {
-  const gate = await settingsOr503();
-  if (!gate.ok) return gate.response;
-  const limited = ipLimited(req, "mcp-register");
-  if (limited) return limited;
-  const read = await readJsonObject(req);
-  if (!read.ok) return read.response;
-  const parsed = parseRegistration(read.value);
-  if (!parsed.ok) return oauthError(400, parsed.error, parsed.description);
+const REGISTRATION_RETIRED_BODY = {
+  error: "registration_not_supported",
+  error_description: "InnoBox does not accept client registrations. A platform administrator approves AI agent clients.",
+} as const;
 
-  const client = await registerClient(pool, parsed.value, clientIp(req));
-  countRegistration();
-  // The token is shown this once: only its hash was stored.
-  return Response.json(registrationDocument(client, publicBaseUrl() || new URL(req.url).origin, client.registrationAccessToken), { status: 201, headers: NO_STORE });
+function gone(): Response {
+  return Response.json(REGISTRATION_RETIRED_BODY, { status: 410, headers: { "cache-control": "no-store" } });
 }
+
+export const GET = gone;
+export const HEAD = (): Response => new Response(null, { status: 410, headers: { "cache-control": "no-store" } });
+export const POST = gone;
+export const PUT = gone;
+export const PATCH = gone;
+export const DELETE = gone;
+export const OPTIONS = gone;

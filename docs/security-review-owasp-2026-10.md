@@ -127,6 +127,11 @@ registration, so this is a UI-strength item rather than a bug.
 external host, label clients registered recently or never granted as "unverified", and consider
 a platform-admin allow/block list of client names. Spec §25.3 update, minor bump.
 
+*Status (2026-12-02, v2.0.0).* Closed at the root: open registration is retired (`/oauth/register`
+answers 410) and platform admins approve every client, by identity URL or by hand, return address
+by return address (spec §47). The destination headline from v1.16 stays; the "unverified" label is
+replaced by a line saying administrators approved the client.
+
 ## 3. Category-by-category
 
 ### A01 Broken Access Control — sound, with F2 and F5

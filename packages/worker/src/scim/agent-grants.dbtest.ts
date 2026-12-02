@@ -37,7 +37,7 @@ test(
     };
     const connect = async (userId: string): Promise<string> => {
       const { rows: c } = await pool.query<{ id: string }>(
-        `insert into oauth_clients (client_id, client_name, redirect_uris) values ($1, 'SCIM test agent', array['http://127.0.0.1:1/cb']) returning id`,
+        `insert into oauth_clients (client_id, client_name, redirect_uris, source, approved_at) values ($1, 'SCIM test agent', array['http://127.0.0.1:1/cb'], 'manual', now()) returning id`,
         [`scimtest-${randomUUID()}`],
       );
       const { rows: g } = await pool.query<{ id: string }>(`insert into oauth_grants (user_id, client_id) values ($1, $2) returning id`, [userId, c[0]!.id]);

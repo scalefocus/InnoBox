@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.0.0",
+    date: "2026-12-03",
+    summary:
+      "Changed: AI agents no longer register themselves. Platform admins approve each one in Platform settings, under AI agents; Claude Code, VS Code and Claude are approved already, and applications verified in 1.33.0 are now approved. Admins are told when someone tries an AI tool that isn't approved. If InnoBox refuses your agent, remove InnoBox from it and add it again from AI agents.",
+  },
+  {
     version: "1.33.0",
     date: "2026-12-01",
     summary:

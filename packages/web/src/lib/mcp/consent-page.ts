@@ -11,17 +11,14 @@
 // not name that origin (a proxy's, say) — after the code is already minted. A page that forwards
 // starts a new navigation, which no CSP directive governs.
 //
-// Against consent phishing (§25.3): registration is open, so a look-alike client_name costs an
-// attacker nothing. The page therefore makes the DESTINATION the thing the person reads — the
-// heading names where the access code goes (this computer / a host / a custom scheme) with the
-// host as the most prominent text; a client no platform admin has verified carries an "Unverified
-// application" notice (§25.14 — only a verification removes it; one person's approval and a day's
-// wait no longer do); and Approve stays secondary-styled until the person ticks the confirmation
-// (pure CSS — the checkbox is a sibling of the buttons).
-//
-// The waiting page (§25.14) is what a HELD client gets instead of the consent page: 403, nothing to
-// approve, and no link or redirect to anything the client registered.
-import { clientDestinations, destinationOf, destinationPhrase, type Destination } from "./verification";
+// Against consent phishing (§25.3, §47.5): the page makes the DESTINATION the thing the person
+// reads — the heading names where the access code goes (this computer / a host / a custom scheme),
+// worded from THIS request's redirect URI, with the host as the most prominent text; one muted line
+// says platform admins approved the client (only approved clients reach this page — the old
+// "Unverified application" notice described an anonymous registration, which no longer exists);
+// and Approve stays secondary-styled until the person ticks the confirmation (pure CSS — the
+// checkbox is a sibling of the buttons).
+import { classifyRedirectUri } from "./redirect-uris";
 
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -41,8 +38,7 @@ h1{font:600 19px/1.4 var(--font-display);margin:0 0 6px;overflow-wrap:anywhere}
 .muted{color:var(--muted);margin:0 0 18px;font-size:14px}
 ul{margin:0 0 18px;padding-left:20px}li{margin:6px 0}
 .note{border-left:3px solid var(--accent);padding:8px 12px;margin:0 0 18px;font-size:14px}
-.warn{background:var(--warn-soft);border:1px solid var(--warn);border-radius:var(--radius-sm);padding:10px 12px;margin:0 0 18px;font-size:14px}
-.warn strong{color:var(--warn);display:block;margin-bottom:2px}
+.approved{margin:0 0 14px;font-size:13px}
 form.consent{display:grid;grid-template-columns:auto 1fr;gap:14px 10px;align-items:start}
 #confirm{margin:3px 0 0;width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
 .confirm{cursor:pointer;font-weight:600}
@@ -77,27 +73,18 @@ export interface ConsentPageInput {
   requestId: string;
   /** §25.5: whether namespace-restricted content is shared over MCP. */
   restrictedShared: boolean;
-  /** §25.14: whether a platform admin has verified this client. Unverified shows the notice. */
-  verified: boolean;
-  /** Whether any person has ever approved this client (an `oauth_grants` row, revoked or not). */
-  everApproved: boolean;
-  /** How long ago the client registered. Under 24 hours adds a line to the notice. */
-  registeredMinutesAgo: number;
 }
 
-/** A client registered less than this long ago has its age stated in the unverified notice. */
-export const UNVERIFIED_CLIENT_MINUTES = 24 * 60;
+/** §47.5: the line that replaces the old "Unverified application" notice. No name, no date. */
+export const APPROVED_LINE = "Approved for InnoBox by its administrators.";
 
 /** Where the access code goes, in the words the heading and the warning sentence use. */
-export function describeDestination(redirectUri: string): Destination {
-  return destinationOf(redirectUri);
-}
-
-function registeredAgo(minutes: number): string {
-  const m = Math.max(0, Math.floor(minutes));
-  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
-  const h = Math.floor(m / 60);
-  return `${h} hour${h === 1 ? "" : "s"} ago`;
+export function describeDestination(redirectUri: string): { kind: "loopback" | "https" | "custom"; label: string } {
+  const kind = classifyRedirectUri(redirectUri);
+  if (kind === "loopback") return { kind, label: "this computer" };
+  const url = new URL(redirectUri);
+  if (kind === "https") return { kind, label: url.host };
+  return { kind: "custom", label: `${url.protocol}//` };
 }
 
 export function renderConsentPage(input: ConsentPageInput): string {
@@ -109,15 +96,7 @@ export function renderConsentPage(input: ConsentPageInput): string {
     destination.kind === "loopback"
       ? "Approving sends an access code to an application on this computer."
       : `Approving sends an access code to ${escapeHtml(destination.label)}.`;
-  // §25.14: shown for every client no platform admin has verified, whatever its age and however
-  // many people approved it before — and never for a verified one.
-  const unverified: string[] = [];
-  if (!input.verified) {
-    unverified.push("An administrator has not verified this application.");
-    if (!input.everApproved) unverified.push("Nobody in your organization has connected it before.");
-    if (input.registeredMinutesAgo < UNVERIFIED_CLIENT_MINUTES) unverified.push(`It was registered ${registeredAgo(input.registeredMinutesAgo)}.`);
-  }
-  const notice = unverified.length ? `<div class="warn" role="note"><strong>Unverified application</strong>${unverified.join(" ")}</div>` : "";
+  const notice = `<p class="muted approved" data-approved-line>${APPROVED_LINE}</p>`;
   const restricted = input.restrictedShared ? "" : `<p class="note">Namespace-restricted challenges are not shared with agents.</p>`;
   return page(
     `Connect ${input.clientName} to InnoBox`,
@@ -171,47 +150,32 @@ export function renderForwardPage(input: ForwardPageInput): string {
   );
 }
 
-/** §25.14: which closing line the waiting page carries. `notice` — the admins have been told and
- *  this person, the first to open the application, will hear when it is verified (event 30); `told`
- *  — the admins have been told, and nobody promised this person a notice; `ask` — no event 29 has
- *  been written for the application (the per-person cap), so the person has to ask. */
+/** §47.16: the closing line of a refusal a platform admin can resolve — an identity URL with no
+ *  client, or an older registration nobody approved. `notice` — the admins have been told and this
+ *  person, its first opener, will hear when it is approved (event 30); `told` — the admins have been
+ *  told, and nobody promised this person a notice; `ask` — no event 29 has been written (a cap, or
+ *  no other admin to tell), so the person has to ask. */
 export type WaitingOutcome = "notice" | "told" | "ask";
 
-const WAITING_LINE: Record<WaitingOutcome, string> = {
-  notice: "The administrators have been told. You'll get a notice when it is verified — then start the connection again from your AI tool.",
-  told: "The administrators have been told. Start the connection again from your AI tool once it is verified.",
-  ask: "Ask a platform administrator to verify it on Platform settings.",
+export const WAITING_LINE: Record<WaitingOutcome, string> = {
+  notice: "The administrators have been told. You'll get a notice when it is approved — then start the connection again from your AI tool.",
+  told: "The administrators have been told. Start the connection again from your AI tool once it is approved.",
+  ask: "Ask a platform administrator to approve it in Platform settings, under AI agents.",
 };
 
-export interface WaitingPageInput {
-  clientName: string;
-  /** Every redirect URI the client REGISTERED — the hold is decided before anything about the
-   *  request is validated, so the page words the client's destinations, not the request's. */
-  redirectUris: readonly string[];
-  outcome: WaitingOutcome;
-}
+/** §47.16: the refusal page's last line. */
+export const NOT_STARTED_LINE = "If you did not start this from your own AI tool, close this page.";
 
 /**
- * §25.14: what a held client gets at /oauth/authorize instead of the consent page. It names the
- * application and where it would send the person, says an administrator has to verify it, and
- * carries no form, no script and no link to anything the client registered — the browser is never
- * sent to a held client's redirect URI, with a code or with an error.
+ * §47.5 / §47.16: the refusal of an identity URL with no client, or of an older registration nobody
+ * approved — the error page's reason, then the closing line, then the line for a person who did not
+ * start this. No form, no script, and no link to anything the caller named: the URL in the reason
+ * is text.
  */
-export function renderWaitingPage(input: WaitingPageInput): string {
-  const client = escapeHtml(input.clientName);
-  const where = clientDestinations(input.redirectUris)
-    .map((d) => {
-      const phrase = destinationPhrase(d);
-      const lead = phrase.slice(0, phrase.length - d.label.length);
-      return `${lead}<span class="destination">${escapeHtml(d.label)}</span>`;
-    })
-    .join(" and ");
+export function renderNotApprovedPage(message: string, outcome: WaitingOutcome): string {
   return page(
-    `${input.clientName} is waiting for an administrator`,
-    `<h1>${client} ${where} is waiting for an administrator</h1>
-<p class="lead">An administrator has to verify this application before anyone can connect it.</p>
-<p>${WAITING_LINE[input.outcome]}</p>
-<p class="muted">If you did not start this from your own AI tool, close this page. Your connections are listed on <a href="/agents">AI agents</a>.</p>`,
+    "InnoBox — can't connect",
+    `<h1>This connection can't be completed</h1><p class="error">${escapeHtml(message)}</p><p data-waiting-line>${WAITING_LINE[outcome]}</p><p class="muted">${NOT_STARTED_LINE} Your connections are listed on <a href="/agents">AI agents</a>.</p>`,
   );
 }
 
