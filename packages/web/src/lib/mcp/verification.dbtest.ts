@@ -155,7 +155,11 @@ test(
       assert.deepEqual(held.refused, { kind: "held", clientName: web.clientName });
       assert.ok(held.html.includes(`at <span class="destination">ai.example.test</span> ${WAITING}`));
       assert.ok(held.html.includes(LINE_NOTICE), "the first person, once the admins have been told");
-      assert.ok(!held.html.includes("<form") && !held.html.includes(HTTPS));
+      assert.ok(!held.html.includes("<form"), "nothing to approve");
+      // Of the redirect URI only its host is named, in the heading: its path appears nowhere, and
+      // the page's one link is to AI agents.
+      assert.ok(!held.html.includes(new URL(HTTPS).pathname), "the redirect URI itself is never on the page");
+      assert.deepEqual(held.html.match(/<a [^>]*>/g), ['<a href="/agents">']);
       assert.equal(await pendingCount(web.id), 0, "nothing to approve");
       assert.equal((await clientRow(web.id))!.first_requested_by, ana.id);
 
@@ -422,9 +426,12 @@ test(
       });
       // It reads its own registration and nothing an admin set or a person did.
       const ownOnly = await answerRegistrationRead(pool, web.clientId, bearer(web.registrationAccessToken), BASE);
-      const ownDocument = JSON.stringify(await ownOnly.json());
-      for (const hidden of ["verified", "first", "blocked", ana.id, ana.displayName, "state"]) assert.ok(!ownDocument.includes(hidden), hidden);
-      assert.ok(ownDocument.includes(`sw-${stamp}`) && ownDocument.includes("https://look-alike.example.test/about"), "what it registered itself");
+      const ownDocument = (await ownOnly.json()) as Record<string, unknown>;
+      const ownText = JSON.stringify(ownDocument);
+      for (const hidden of ["verified", "first", "blocked", ana.id, ana.displayName, "state"]) assert.ok(!ownText.includes(hidden), hidden);
+      // What it registered itself, exactly as it sent it.
+      assert.equal(ownDocument.software_id, `sw-${stamp}`);
+      assert.equal(ownDocument.client_uri, "https://look-alike.example.test/about");
 
       // A missing token, a wrong one, an unknown client_id and a client without a token: one 401.
       const legacy = await register("Registered before", [LOOP]);
