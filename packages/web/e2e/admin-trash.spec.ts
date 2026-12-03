@@ -24,12 +24,16 @@ test("a member never sees Move to trash, and the trash endpoints answer them 404
   await expect(page.getByRole("heading", { name: `E2E member-cannot-trash ${stamp}` })).toBeVisible();
   await expect(page.getByRole("button", { name: `Move ${challenge.number} to trash` })).toHaveCount(0);
 
+  // `maxRetries`: the context's request client keeps its socket from the create above alive, and
+  // these calls come a page load later — right around the dev server's 5 s keep-alive timeout, so
+  // the reused socket can be reset under them (ECONNRESET). Each is refused and changes nothing,
+  // so Playwright's own ECONNRESET retry is safe here.
   const headers = { "content-type": "application/json", accept: "application/json" };
-  const trash = await memberCtx.request.post(`/api/challenges/${challenge.digits}/trash`, { data: { reason: "mine" }, headers });
+  const trash = await memberCtx.request.post(`/api/challenges/${challenge.digits}/trash`, { data: { reason: "mine" }, headers, maxRetries: 2 });
   expect(trash.status()).toBe(404);
-  const restore = await memberCtx.request.post(`/api/challenges/${challenge.digits}/restore`, { headers });
+  const restore = await memberCtx.request.post(`/api/challenges/${challenge.digits}/restore`, { headers, maxRetries: 2 });
   expect(restore.status()).toBe(404);
-  const list = await memberCtx.request.get("/api/admin/trash", { headers: { accept: "application/json" } });
+  const list = await memberCtx.request.get("/api/admin/trash", { headers: { accept: "application/json" }, maxRetries: 2 });
   expect(list.status()).toBe(404);
 
   await memberCtx.close();

@@ -198,7 +198,7 @@ test("registration is retired; client management is platform-admin only; an unap
     const page = await personCtx.newPage();
     const res = await page.goto(authorize.toString());
     expect(res?.status()).toBe(400);
-    await expect(page.getByText("This AI tool isn't approved for InnoBox.", { exact: false })).toBeVisible();
+    await expect(page.getByText("This AI tool isn't approved for InnoBox:", { exact: false })).toBeVisible();
     await expect(page.getByText(unknownUrl, { exact: false })).toBeVisible();
     await expect(page.locator(`a[href="${unknownUrl}"]`)).toHaveCount(0);
     // §47.16: the closing lines — this person is the first to ask and a platform admin was told, so
