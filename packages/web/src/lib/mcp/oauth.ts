@@ -1,7 +1,7 @@
 // The pure half of InnoBox's OAuth 2.1 authorization server for agent access (INNOBOX_SPEC.md
-// §25.2, §25.3): PKCE (S256 only), redirect-URI classification and matching, dynamic-client-
-// registration validation, duplicate-parameter rejection, the /oauth/authorize request check,
-// token minting/hashing and the two RFC metadata documents. No DB, no Next — the routes and the
+// §25.2, §25.3, §47): PKCE (S256 only), redirect-URI classification and matching,
+// duplicate-parameter rejection, the /oauth/authorize request check, token minting/hashing and
+// the two RFC metadata documents. No DB, no Next — the routes and the
 // store compose these, and the unit tests drive them directly. Server-only (node:crypto); the
 // edge middleware imports the redirect rules from ./redirect-uris directly.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -45,81 +45,11 @@ export function verifyPkceS256(verifier: unknown, challenge: string): boolean {
   return computed.length === expected.length && timingSafeEqual(computed, expected);
 }
 
-// ── Dynamic client registration (RFC 7591, §25.3) ───────────────────────────────────────
+// ── Clients ──────────────────────────────────────────────────────────────────────────────
+// Open dynamic client registration (RFC 7591) was retired in v2.0.0: platform admins approve
+// every client (§47). The pure client rules live in ./clients.
 
-export interface ClientRegistration {
-  clientName: string;
-  redirectUris: string[];
-  clientUri: string | null;
-  logoUri: string | null;
-  softwareId: string | null;
-  softwareVersion: string | null;
-}
-
-export type RegistrationResult = { ok: true; value: ClientRegistration } | { ok: false; error: "invalid_redirect_uri" | "invalid_client_metadata"; description: string };
-
-const MAX_REDIRECT_URIS = 10;
-const PRINTABLE_RE = /^[^\u0000-\u001f\u007f]+$/;
-
-function optionalText(value: unknown, max: number): string | null | undefined {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== "string" || value.length > max || !PRINTABLE_RE.test(value)) return undefined;
-  return value;
-}
-
-/** §25.3: `client_uri` / `logo_uri`, when sent, must be a well-formed `https:` URL of at most
- *  2048 characters with no credentials — never fetched or rendered, but a future admin view must
- *  never be handed a `javascript:` value. Null when absent, undefined when malformed. */
-function optionalHttpsUrl(value: unknown): string | null | undefined {
-  const text = optionalText(value, 2048);
-  if (text === null || text === undefined) return text;
-  if (/\s/.test(text)) return undefined;
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    return undefined;
-  }
-  if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return undefined;
-  return text;
-}
-
-/** Validates a registration body: public clients only, the authorization-code grant (with
- *  refresh), exact redirect URIs of the accepted shapes, a 1–80 character printable name. */
-export function parseRegistration(body: Record<string, unknown>): RegistrationResult {
-  const bad = (description: string): RegistrationResult => ({ ok: false, error: "invalid_client_metadata", description });
-  const uris = body.redirect_uris;
-  if (!Array.isArray(uris) || uris.length === 0 || uris.length > MAX_REDIRECT_URIS) {
-    return { ok: false, error: "invalid_redirect_uri", description: `redirect_uris must list 1 to ${MAX_REDIRECT_URIS} URIs` };
-  }
-  for (const uri of uris) {
-    if (classifyRedirectUri(uri) === null) {
-      return { ok: false, error: "invalid_redirect_uri", description: "each redirect URI must be loopback http, https, or a custom app scheme, with no wildcard or fragment" };
-    }
-  }
-  const name = typeof body.client_name === "string" ? body.client_name.trim() : "";
-  if (name.length < 1 || name.length > 80 || !PRINTABLE_RE.test(name)) return bad("client_name is required: 1 to 80 printable characters");
-  const method = body.token_endpoint_auth_method;
-  if (method !== undefined && method !== "none") return bad("only public clients are supported (token_endpoint_auth_method none)");
-  const grants = body.grant_types;
-  if (grants !== undefined) {
-    if (!Array.isArray(grants) || !grants.includes("authorization_code") || grants.some((g) => g !== "authorization_code" && g !== "refresh_token")) {
-      return bad("grant_types must be authorization_code, optionally with refresh_token");
-    }
-  }
-  const responseTypes = body.response_types;
-  if (responseTypes !== undefined && (!Array.isArray(responseTypes) || responseTypes.some((r) => r !== "code"))) return bad("response_types must be code");
-  if (body.scope !== undefined && body.scope !== MCP_SCOPE) return bad(`the only scope is ${MCP_SCOPE}`);
-  const clientUri = optionalHttpsUrl(body.client_uri);
-  const logoUri = optionalHttpsUrl(body.logo_uri);
-  if (clientUri === undefined || logoUri === undefined) return bad("client_uri and logo_uri must be https URLs of at most 2048 characters, without credentials");
-  const softwareId = optionalText(body.software_id, 200);
-  const softwareVersion = optionalText(body.software_version, 200);
-  if (softwareId === undefined || softwareVersion === undefined) return bad("software_id and software_version must be short printable strings");
-  return { ok: true, value: { clientName: name, redirectUris: [...new Set(uris as string[])], clientUri, logoUri, softwareId, softwareVersion } };
-}
-
-/** The path of a registration's own endpoint (RFC 7592, §25.14) under PUBLIC_BASE_URL. */
+/** The path of a v1.33.0 registration's own endpoint (RFC 7592, §47.16) under PUBLIC_BASE_URL. */
 export function registrationClientUri(baseUrl: string, clientId: string): string {
   return `${baseUrl}/oauth/register/${encodeURIComponent(clientId)}`;
 }
@@ -136,11 +66,10 @@ export interface RegistrationFacts {
 }
 
 /**
- * The registration document: the answer to `POST /oauth/register` (201) and to a read of the
- * registration (200). Both carry `registration_client_uri` and the `registration_access_token` —
- * minted at registration, and on a read the one the caller presented (the server keeps only its
- * hash, so there is no plaintext to echo). Neither *first opened by*, the verification nor the
- * block state is in it: it is the registrant's own metadata.
+ * The registration document: the answer to a read of a v1.33.0 registration (200). It carries
+ * `registration_client_uri` and the `registration_access_token` the caller presented (the server
+ * keeps only its hash, so there is no plaintext to echo). Neither *first opened by*, the approval nor the block
+ * state is in it: it is the registrant's own metadata (§47.16).
  */
 export function registrationDocument(client: RegistrationFacts, baseUrl: string, registrationAccessToken: string): Record<string, unknown> {
   return {
@@ -189,8 +118,9 @@ export interface ValidatedAuthorization {
 
 export type AuthorizeCheck =
   | { ok: true; value: ValidatedAuthorization }
-  /** Shown on the non-redirecting error page: the redirect target itself cannot be trusted. */
-  | { ok: false; redirect: false; message: string }
+  /** Shown on the non-redirecting error page: the redirect target itself cannot be trusted.
+   *  `reason` lets the route write the §47.5 system-log event for a redirect mismatch. */
+  | { ok: false; redirect: false; reason: "duplicate" | "unknown_client" | "redirect_mismatch"; message: string }
   /** Sent back to the (validated) redirect URI as `error` / `error_description`. */
   | { ok: false; redirect: true; redirectUri: string; state: string | null; error: string; description: string };
 
@@ -210,10 +140,10 @@ export function checkAuthorizeRequest(
   expectedResource: string,
 ): AuthorizeCheck {
   const duplicate = duplicateParameter(params);
-  if (duplicate) return { ok: false, redirect: false, message: `The request names "${duplicate}" more than once.` };
-  if (!client) return { ok: false, redirect: false, message: "This application is not registered with InnoBox." };
+  if (duplicate) return { ok: false, redirect: false, reason: "duplicate", message: `The request names "${duplicate}" more than once.` };
+  if (!client) return { ok: false, redirect: false, reason: "unknown_client", message: "This application isn't registered with InnoBox." };
   const redirectUri = matchRedirectUri(client.redirectUris, params.get("redirect_uri"));
-  if (!redirectUri) return { ok: false, redirect: false, message: "The application asked to return to an address it did not register." };
+  if (!redirectUri) return { ok: false, redirect: false, reason: "redirect_mismatch", message: "The application asked to return to an address it isn't approved for." };
   const rawState = params.get("state");
   const state = rawState !== null && rawState.length <= 1024 ? rawState : null;
   const fail = (error: string, description: string): AuthorizeCheck => ({ ok: false, redirect: true, redirectUri, state, error, description });
@@ -268,14 +198,16 @@ export function protectedResourceMetadata(baseUrl: string): Record<string, unkno
   };
 }
 
-/** RFC 8414 authorization-server metadata. */
+/** RFC 8414 authorization-server metadata. No `registration_endpoint` (§47.2): clients are
+ *  approved by platform admins, and an approved tool may present its identity URL as its
+ *  `client_id` (an MCP Client ID Metadata Document). */
 export function authorizationServerMetadata(baseUrl: string): Record<string, unknown> {
   return {
     issuer: baseUrl,
     authorization_endpoint: `${baseUrl}/oauth/authorize`,
     token_endpoint: `${baseUrl}/oauth/token`,
-    registration_endpoint: `${baseUrl}/oauth/register`,
     revocation_endpoint: `${baseUrl}/oauth/revoke`,
+    client_id_metadata_document_supported: true,
     scopes_supported: [MCP_SCOPE],
     response_types_supported: ["code"],
     response_modes_supported: ["query"],

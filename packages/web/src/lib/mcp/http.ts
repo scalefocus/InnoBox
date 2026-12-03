@@ -9,6 +9,7 @@ import { clientIpFromForwardedFor, parseTrustProxy, rateLimitIpKey } from "@/lib
 import { pool } from "@/lib/db";
 import { JSON_BODY_MAX_BYTES, readBytesLimited } from "@/lib/http";
 import { takeToken, type RateLimitBucket } from "@/lib/rate-limit";
+import { CLIENT_ID_ECHO_MAX, createEventThrottle } from "./clients";
 import { getMcpSettings } from "./store";
 import type { McpSettings } from "@innobox/shared";
 
@@ -29,9 +30,9 @@ export function clientIp(req: Request): string | null {
   return clientIpFromForwardedFor(req.headers.get("x-forwarded-for"), TRUST);
 }
 
-/** §25.11 per-IP limits (registration; token endpoint and unauthenticated /mcp). An address that
- *  cannot be determined shares one bucket, which can only under-count. */
-export function ipLimited(req: Request, bucket: Extract<RateLimitBucket, "mcp-register" | "mcp-ip">): Response | null {
+/** §25.11 per-IP limit (token endpoint and unauthenticated /mcp). An address that cannot be
+ *  determined shares one bucket, which can only under-count. */
+export function ipLimited(req: Request, bucket: Extract<RateLimitBucket, "mcp-ip">): Response | null {
   const decision = takeToken(`ip:${rateLimitIpKey(clientIp(req)) ?? "unknown"}`, bucket);
   if (decision.ok) return null;
   return Response.json(
@@ -69,6 +70,25 @@ export async function readParams(req: Request): Promise<{ ok: true; params: Reco
     return { ok: true, params: Object.fromEntries(form) };
   }
   return { ok: false, response: oauthError(415, "invalid_request", "the body must be application/x-www-form-urlencoded or application/json") };
+}
+
+const clientEventThrottle = createEventThrottle();
+
+/**
+ * §47.5: `mcp_client_not_approved` / `mcp_client_redirect_mismatch` from /oauth/authorize —
+ * status 400, the signed-in person, throttled to one event per client ID, reason and hour and to
+ * 60 an hour in all, since anyone signed in can cause them with a crafted link. The client ID in
+ * the message is cut to 200 characters.
+ */
+export function recordClientEvent(event: {
+  errorCode: "mcp_client_not_approved" | "mcp_client_redirect_mismatch";
+  clientId: string;
+  reason: string;
+  message: string;
+  userId: string;
+}): void {
+  if (!clientEventThrottle.allow(`${event.errorCode}\u0000${event.clientId.slice(0, CLIENT_ID_ECHO_MAX)}\u0000${event.reason}`)) return;
+  recordMcpEvent({ status: 400, method: "GET", route: "/oauth/authorize", errorCode: event.errorCode, message: event.message, userId: event.userId });
 }
 
 /**

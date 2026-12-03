@@ -34,7 +34,7 @@ export const AGENT_ACCESS_PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/mcp",
 ]);
 
-/** §25.14: a registration's own endpoint (RFC 7592) — `/oauth/register/<client_id>`, exactly one
+/** §47.16: a v1.33.0 registration's own endpoint (RFC 7592) — `/oauth/register/<client_id>`, exactly one
  *  further path segment in the alphabet a `client_id` is minted from. It authenticates itself with
  *  the registration access token of that one client and reads that client's own registration and
  *  nothing else. */

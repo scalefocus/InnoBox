@@ -1,5 +1,6 @@
-// GET / DELETE /oauth/register/:client_id (INNOBOX_SPEC.md §25.14): RFC 7592 — a registrant reads or
-// deletes its own registration with the registration access token `POST /oauth/register` returned.
+// GET / DELETE /oauth/register/:client_id (INNOBOX_SPEC.md §47.16): RFC 7592 — a client that registered
+// under v1.33.0 reads or deletes its own registration with the registration access token
+// `POST /oauth/register` returned then. No other client has a token: registration is retired (§47.2).
 // Deleting ends every connection made through it. Any other method — PUT included — is 405: a
 // registration cannot be changed. Like the other protocol routes it reads no session (a cookie is
 // ignored), is exempt from the Origin check (called by programs), answers 503 while agent access is
@@ -35,7 +36,7 @@ export async function DELETE(req: Request, context: Context): Promise<Response> 
   return answer.response;
 }
 
-/** A registration can be read or deleted, never updated (§25.14 decision 8). */
+/** A registration can be read or deleted, never updated (§47.16). */
 async function notAllowed(): Promise<Response> {
   const gate = await settingsOr503();
   if (!gate.ok) return gate.response;

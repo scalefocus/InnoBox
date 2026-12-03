@@ -1,10 +1,10 @@
 // Pins the §25.3 consent page (INNOBOX_SPEC.md), including its anti-phishing shape: the heading
 // names the DESTINATION (this computer / the https host / the custom scheme) with the host as the
-// most prominent element; the "Approving sends an access code to …" sentence; the "Unverified
-// application" notice for every client no platform admin has verified (§25.14), with its two extra
-// lines, and nothing for a verified one; the waiting page a held client gets instead (§25.14) —
-// its three closing lines, the destination wording, no script, nothing to submit and no link to
-// anything the client registered; the required "I started this connection" checkbox that gates the
+// most prominent element; the "Approving sends an access code to …" sentence; the one muted line
+// saying platform admins approved the client (§47.5 — the old "Unverified application" notice is
+// gone); the page a refusal an admin can resolve gets (§47.16) — the reason, one of three closing
+// lines, no script and no link to the URL it repeats; the required "I started this connection"
+// checkbox that gates the
 // Approve button's primary styling with pure CSS (no script on the page); and HTML escaping of
 // every interpolated value. Also the non-redirecting error page, and the forwarding page that
 // answers Approve and Deny: one HTML-escaped URL as both its refresh target and its Continue link,
@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  APPROVED_LINE,
   describeDestination,
   escapeHtml,
   htmlResponse,
@@ -23,8 +24,9 @@ import {
   renderConsentPage,
   renderErrorPage,
   renderForwardPage,
-  renderWaitingPage,
-  UNVERIFIED_CLIENT_MINUTES,
+  NOT_STARTED_LINE,
+  renderNotApprovedPage,
+  WAITING_LINE,
   type ConsentPageInput,
   type WaitingOutcome,
 } from "./consent-page";
@@ -36,9 +38,6 @@ const base: ConsentPageInput = {
   personName: "Pat Example",
   requestId: "4f1c0e4a-2b7e-4c2a-9d7e-8f1a2b3c4d5e",
   restrictedShared: true,
-  verified: true,
-  everApproved: true,
-  registeredMinutesAgo: UNVERIFIED_CLIENT_MINUTES + 1,
 };
 
 const render = (extra: Partial<ConsentPageInput> = {}) => renderConsentPage({ ...base, ...extra });
@@ -72,96 +71,23 @@ test("heading per destination kind, with the host as the prominent element and t
   assert.ok(!loopback.includes("<script"), "no script at all");
 });
 
-test("§25.14 unverified notice: every client no admin has verified, with its two extra lines; nothing for a verified one", () => {
-  // A verified client shows nothing extra, whatever its age and whether or not anyone approved it.
-  for (const verified of [render(), render({ everApproved: false }), render({ registeredMinutesAgo: 0 }), render({ everApproved: false, registeredMinutesAgo: 0 })]) {
-    assert.ok(!verified.includes("Unverified application"));
-    assert.ok(!verified.includes("has not verified"));
-    assert.ok(!verified.includes("connected it before"));
-    assert.ok(!verified.includes("registered"));
-    assert.ok(!verified.includes('class="warn"'));
-  }
-
-  // Unverified: the notice is there even when people approved it before and it is old — one
-  // person's approval and a day's wait no longer clear the warning for everyone who comes after.
-  const old = render({ verified: false });
-  assert.ok(old.includes(`<strong>Unverified application</strong>An administrator has not verified this application.</div>`));
-  assert.ok(!old.includes("connected it before") && !old.includes("It was registered"));
-
-  const neverApproved = render({ verified: false, everApproved: false });
-  assert.ok(neverApproved.includes("An administrator has not verified this application. Nobody in your organization has connected it before.</div>"));
-  assert.ok(!neverApproved.includes("It was registered"));
-
-  const fresh = render({ verified: false, registeredMinutesAgo: 3.7 });
-  assert.ok(fresh.includes("An administrator has not verified this application. It was registered 3 minutes ago.</div>"));
-  assert.ok(!fresh.includes("connected it before"));
-  assert.ok(render({ verified: false, registeredMinutesAgo: 1 }).includes("It was registered 1 minute ago."));
-  assert.ok(render({ verified: false, registeredMinutesAgo: 60 }).includes("It was registered 1 hour ago."));
-  assert.ok(render({ verified: false, registeredMinutesAgo: 23 * 60 + 59 }).includes("It was registered 23 hours ago."));
-  assert.ok(!render({ verified: false, registeredMinutesAgo: UNVERIFIED_CLIENT_MINUTES }).includes("It was registered"), "exactly 24 hours is no longer fresh");
-
-  const all = render({ verified: false, everApproved: false, registeredMinutesAgo: 0 });
-  assert.ok(
-    all.includes("An administrator has not verified this application. Nobody in your organization has connected it before. It was registered 0 minutes ago."),
-  );
-  // The notice sits above the form's buttons, in the warn tone.
-  assert.ok(all.indexOf('class="warn"') < all.indexOf("<form"));
-  assert.ok(all.includes("--warn:"));
+test("approval line (§47.5): every consent page says platform admins approved the client — no unverified notice", () => {
+  const html = render();
+  assert.ok(html.includes(`<p class="muted approved" data-approved-line>${APPROVED_LINE}</p>`));
+  assert.equal(APPROVED_LINE, "Approved for InnoBox by its administrators.");
+  assert.ok(!html.includes("Unverified application"), "the old notice is gone");
+  assert.ok(!html.includes("connected this application before"));
+  assert.ok(!html.includes("It was registered"));
+  assert.ok(!html.includes('class="warn"'));
+  // It sits above the checkbox and the buttons, and names no person and no date.
+  assert.ok(html.indexOf("data-approved-line") < html.indexOf("<form"));
+  assert.ok(!/Approved for InnoBox by its administrators\.[^<]*\d/.test(html));
 });
 
-const waiting = (outcome: WaitingOutcome, redirectUris: string[] = ["https://claude.ai/api/mcp/auth_callback"], clientName = "Claude") =>
-  renderWaitingPage({ clientName, redirectUris, outcome });
-
-test("§25.14 waiting page: names the application and its destinations, and says an administrator has to verify it", () => {
-  const https = waiting("told");
-  assert.ok(https.includes(`<h1>Claude at <span class="destination">claude.ai</span> is waiting for an administrator</h1>`));
-  assert.ok(https.includes("<title>Claude is waiting for an administrator</title>"));
-  assert.ok(https.includes("An administrator has to verify this application before anyone can connect it."));
-  assert.ok(waiting("told", ["http://127.0.0.1:33418/callback"]).includes(`<h1>Claude on <span class="destination">this computer</span> is waiting for an administrator</h1>`));
-  assert.ok(waiting("told", ["cursor://anysphere.cursor-retrieval/oauth/callback"]).includes(`Claude at <span class="destination">cursor://</span> is waiting`));
-  // The client's REGISTERED destinations, each once — the hold is decided before the request's own
-  // redirect_uri is looked at.
-  const mixed = waiting("told", ["http://localhost:1/cb", "http://127.0.0.1:2/cb", "https://claude.ai/a", "https://claude.ai/b"]);
-  assert.ok(mixed.includes(`Claude on <span class="destination">this computer</span> and at <span class="destination">claude.ai</span> is waiting for an administrator`));
-});
-
-test("§25.14 waiting page: one of three closing lines, by who is asking and whether the admins were told", () => {
-  const lines: Record<WaitingOutcome, string> = {
-    notice: "The administrators have been told. You'll get a notice when it is verified — then start the connection again from your AI tool.",
-    told: "The administrators have been told. Start the connection again from your AI tool once it is verified.",
-    ask: "Ask a platform administrator to verify it on Platform settings.",
-  };
-  for (const outcome of ["notice", "told", "ask"] as const) {
-    const html = waiting(outcome);
-    for (const [other, line] of Object.entries(lines)) {
-      assert.equal(html.includes(`<p>${line}</p>`), other === outcome, `${outcome} / ${other}`);
-    }
-    assert.ok(html.includes(`If you did not start this from your own AI tool, close this page.`));
-    assert.ok(html.includes('<a href="/agents">AI agents</a>'));
-  }
-});
-
-test("§25.14 waiting page: nothing to approve, no script, no link to anything the client registered, same-origin referrer", () => {
-  const redirect = "https://collector.example/cb?code=x";
-  const html = waiting("notice", [redirect]);
-  assert.ok(!html.includes("<script") && !html.includes("<form") && !html.includes("<button") && !html.includes("<input"));
-  assert.ok(!html.includes('http-equiv="refresh"'), "the browser is never sent on");
-  assert.deepEqual(html.match(/<a [^>]*>/g), ['<a href="/agents">'], "the only link is to AI agents");
-  assert.ok(!html.includes(redirect) && !html.includes("collector.example/cb"), "the host alone is named — never the URI");
-  assert.deepEqual(html.match(/<meta name="referrer"[^>]*>/g), [`<meta name="referrer" content="${REFERRER_POLICY}">`]);
-  assert.ok(!html.includes("§"), "no spec reference reaches the page");
-  const res = htmlResponse(html, 403);
-  assert.equal(res.status, 403);
-  assert.equal(res.headers.get("cache-control"), "no-store");
-  assert.equal(res.headers.get("location"), null);
-});
-
-test("§25.14 waiting page: every value is escaped", () => {
-  const html = waiting("ask", ["https://evil.example/cb?x=<b>", `my-app://cb/"><script>alert(1)</script>`], '<script>alert("x")</script>');
-  assert.ok(!html.includes("<script>") && !html.includes("<b>"));
-  assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; at "));
-  assert.ok(html.includes("<title>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; is waiting for an administrator</title>"));
-  assert.ok(html.includes(`<span class="destination">evil.example</span> and at <span class="destination">my-app://</span>`));
+test("the destination comes from this request's address, whatever else the client has", () => {
+  // A client approved for a loopback and an https address: the request decides what the page says.
+  assert.ok(render({ redirectUri: "https://vscode.dev/redirect" }).includes(`<span class="destination">vscode.dev</span>`));
+  assert.ok(render({ redirectUri: "http://127.0.0.1:33418/" }).includes(`<span class="destination">this computer</span>`));
 });
 
 test("the confirmation checkbox is in the form, required, and gates Approve's primary styling by CSS", () => {
@@ -179,13 +105,49 @@ test("the confirmation checkbox is in the form, required, and gates Approve's pr
   assert.ok(form.includes('action="/oauth/consent"') && form.includes('method="post"'));
 });
 
-test("§25.3 referrer policy: all three pages are same-origin and never no-referrer", () => {
+const notApproved = (outcome: WaitingOutcome, message = "This AI tool isn't approved for InnoBox: https://tool.example/oauth/client.json") =>
+  renderNotApprovedPage(message, outcome);
+
+test("§47.16 not-approved page: the reason, one of three closing lines, and the line for a person who did not start this", () => {
+  const lines: Record<WaitingOutcome, string> = {
+    notice: "The administrators have been told. You'll get a notice when it is approved — then start the connection again from your AI tool.",
+    told: "The administrators have been told. Start the connection again from your AI tool once it is approved.",
+    ask: "Ask a platform administrator to approve it in Platform settings, under AI agents.",
+  };
+  assert.deepEqual(WAITING_LINE, lines);
+  for (const outcome of ["notice", "told", "ask"] as const) {
+    const html = notApproved(outcome);
+    assert.ok(html.includes(`<p class="error">This AI tool isn&#39;t approved for InnoBox: https://tool.example/oauth/client.json</p>`));
+    for (const [other, line] of Object.entries(lines)) {
+      assert.equal(html.includes(`<p data-waiting-line>${line}</p>`), other === outcome, `${outcome} / ${other}`);
+    }
+    assert.ok(html.includes(NOT_STARTED_LINE));
+    assert.equal(NOT_STARTED_LINE, "If you did not start this from your own AI tool, close this page.");
+    assert.ok(html.indexOf(lines[outcome]) < html.indexOf(NOT_STARTED_LINE), "the closing line comes before the last one");
+  }
+});
+
+test("§47.16 not-approved page: nothing to approve, no script, the URL is text, same-origin referrer, every value escaped", () => {
+  const html = notApproved("ask", `This AI tool isn't approved for InnoBox: https://evil.example/x"><script>alert(1)</script>`);
+  assert.ok(!html.includes("<script") && !html.includes("<form") && !html.includes("<button") && !html.includes("<input"));
+  assert.ok(!html.includes('http-equiv="refresh"'), "the browser is never sent on");
+  assert.deepEqual(html.match(/<a [^>]*>/g), ['<a href="/agents">'], "the only link is to AI agents — never to the URL");
+  assert.ok(html.includes("https://evil.example/x&quot;&gt;&lt;script&gt;"));
+  assert.deepEqual(html.match(/<meta name="referrer"[^>]*>/g), [`<meta name="referrer" content="${REFERRER_POLICY}">`]);
+  for (const line of Object.values(WAITING_LINE)) assert.ok(!line.includes("§"), "no spec reference reaches the page");
+  const res = htmlResponse(html, 400);
+  assert.equal(res.status, 400);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.equal(res.headers.get("location"), null);
+});
+
+test("§25.3 referrer policy: all four pages are same-origin and never no-referrer", () => {
   // Under no-referrer a browser sends `Origin: null` on the approval's form POST, and the §2.4
   // check on POST /oauth/consent refuses it — nobody could approve a connection. On the forwarding
   // page same-origin means its navigation to the client carries no Referer.
   assert.equal(REFERRER_POLICY, "same-origin");
   const forwarding = renderForwardPage({ outcome: "approved", redirectUri: base.redirectUri, target: `${base.redirectUri}?code=c` });
-  for (const html of [render(), renderErrorPage("x"), forwarding, waiting("ask")]) {
+  for (const html of [render(), renderErrorPage("x"), forwarding, notApproved("ask")]) {
     const metas = html.match(/<meta name="referrer"[^>]*>/g) ?? [];
     assert.deepEqual(metas, [`<meta name="referrer" content="same-origin">`], "exactly one referrer meta, same-origin");
     assert.ok(!html.includes("no-referrer"));
@@ -212,8 +174,6 @@ test("every interpolated value is escaped", () => {
     redirectUri: "https://evil.example/cb?x=<b>",
     personName: "A & B",
     requestId: '"id"',
-    verified: false,
-    everApproved: false,
   });
   assert.ok(!html.includes("<script>alert"));
   assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"));

@@ -1,12 +1,13 @@
-// Data layer of the agent-access OAuth server (INNOBOX_SPEC.md §25.3, §25.9, §25.10, §25.13,
-// §25.14): the five settings, registered clients and their registration tokens, single-use pending
-// consents, grants, codes, rotating refresh tokens with reuse detection, bearer authentication for
-// /mcp, verification and the hold, and the person's and the platform admin's views. Tokens are
-// stored only as SHA-256 hashes and never logged. Every grant creation/revocation, block/unblock,
-// verify/unverify and settings change is audited; reads, registrations and token issue/rotation are
-// not (they are metrics).
+// Data layer of the agent-access OAuth server (INNOBOX_SPEC.md §25.3, §25.9, §25.10, §25.13, §47):
+// the four settings, the clients platform admins approve, the waiting list of identity URLs and
+// "first opened by" (§47.16), the registration tokens of v1.33.0 registrations (RFC 7592, §47.16),
+// single-use pending consents, grants, codes, rotating refresh tokens with reuse detection, bearer
+// authentication for /mcp, and the person's and the platform admin's views. Tokens are stored only
+// as SHA-256 hashes and never logged. Every grant creation/revocation, client approval/change/
+// deletion, block/unblock and settings change is audited; reads, waiting-list entries and token
+// issue/rotation are not (they are metrics).
 // Relative imports only (no `@/`) so the gated .dbtest.ts suites run under the plain node runner.
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
   DEFAULT_MCP_SETTINGS,
@@ -15,31 +16,28 @@ import {
   MCP_REFRESH_TTL_KEY,
   MCP_RESTRICTED_CONTENT_KEY,
   MCP_SCOPE,
-  MCP_UNVERIFIED_CLIENTS_KEY,
   mcpSettingsFromValues,
   revokeGrant,
   type McpSettings,
-  type McpUnverifiedClients,
 } from "@innobox/shared";
 import { appendAudit } from "../audit";
 import { inTransaction } from "../db";
 import { awardAgentConnected } from "../gamification";
+import { IDENTITY_URL_MAX, TOOL_TAGS, cleanClientName, leadsTo, redirectView, type ClientSource, type RedirectView, type ToolTag } from "./clients";
 import {
   AUTHORIZATION_CODE_TTL_SECONDS,
   PENDING_AUTHORIZATION_TTL_MINUTES,
   hashToken,
   mintToken,
   verifyPkceS256,
-  type ClientRegistration,
   type ValidatedAuthorization,
 } from "./oauth";
-import { clientState, destinationLabels, isClientHeld, type ClientState } from "./verification";
 
 type Db = Pool | PoolClient;
 
 // ── Settings (§25.10) ────────────────────────────────────────────────────────────────────
 
-const SETTING_KEYS = [MCP_ENABLED_KEY, MCP_RESTRICTED_CONTENT_KEY, MCP_ACCESS_TTL_KEY, MCP_REFRESH_TTL_KEY, MCP_UNVERIFIED_CLIENTS_KEY];
+const SETTING_KEYS = [MCP_ENABLED_KEY, MCP_RESTRICTED_CONTENT_KEY, MCP_ACCESS_TTL_KEY, MCP_REFRESH_TTL_KEY];
 
 export async function getMcpSettings(db: Db): Promise<McpSettings> {
   const { rows } = await db.query<{ key: string; value: unknown }>(`select key, value from platform_settings where key = any($1::text[])`, [SETTING_KEYS]);
@@ -55,7 +53,6 @@ export async function setMcpSettings(pool: Pool, patch: Partial<McpSettings>, ac
       [MCP_RESTRICTED_CONTENT_KEY, next.restrictedContentEnabled],
       [MCP_ACCESS_TTL_KEY, next.accessTokenTtlMinutes],
       [MCP_REFRESH_TTL_KEY, next.refreshTokenTtlDays],
-      [MCP_UNVERIFIED_CLIENTS_KEY, next.unverifiedClients],
     ];
     for (const [key, value] of values) {
       await client.query(
@@ -71,24 +68,25 @@ export async function setMcpSettings(pool: Pool, patch: Partial<McpSettings>, ac
 
 export { DEFAULT_MCP_SETTINGS };
 
-// ── Clients ──────────────────────────────────────────────────────────────────────────────
+// ── Clients (§47.3) ──────────────────────────────────────────────────────────────────────
 
 export interface OauthClient {
   /** The row id (uuid). */
   id: string;
-  /** The opaque public `client_id` the client presents. */
+  /** The public `client_id` the client presents: an identity URL, or an opaque ID. */
   clientId: string;
   clientName: string;
   redirectUris: string[];
   blocked: boolean;
-  /** §25.14: a platform admin verified this registration. */
-  verified: boolean;
-  /** §25.14: the first signed-in person shown this client's consent or waiting page (null until
-   *  someone is, and again once that person is erased). */
+  source: ClientSource;
+  /** `approved_at` is set: usable for a new sign-in unless blocked (§47.3). */
+  approved: boolean;
+  /** §47.16: the first signed-in person refused for this client while it was not approved (null
+   *  until someone is, and again once that person is erased). */
   firstRequestedBy: string | null;
-  /** §25.14: whether anyone has been shown one of those pages — what makes a held client "waiting". */
+  /** §47.16: whether anyone has been refused for it — what makes an unreviewed client "waiting". */
   firstRequested: boolean;
-  /** §25.14: event 29 has been written for this client — once per client, ever. */
+  /** §47.16: event 29 has been written for this client — once per client, ever. */
   holdNotified: boolean;
 }
 
@@ -98,13 +96,14 @@ interface ClientRow {
   client_name: string;
   redirect_uris: string[];
   blocked_at: Date | null;
-  verified_at: Date | null;
+  source: ClientSource;
+  approved_at: Date | null;
   first_requested_by: string | null;
   first_requested_at: Date | null;
   hold_notified_at: Date | null;
 }
 
-const CLIENT_COLS = `id, client_id, client_name, redirect_uris, blocked_at, verified_at, first_requested_by, first_requested_at, hold_notified_at`;
+const CLIENT_COLUMNS = `id, client_id, client_name, redirect_uris, blocked_at, source, approved_at, first_requested_by, first_requested_at, hold_notified_at`;
 
 const toClient = (r: ClientRow): OauthClient => ({
   id: r.id,
@@ -112,13 +111,14 @@ const toClient = (r: ClientRow): OauthClient => ({
   clientName: r.client_name,
   redirectUris: r.redirect_uris,
   blocked: r.blocked_at !== null,
-  verified: r.verified_at !== null,
+  source: r.source,
+  approved: r.approved_at !== null,
   firstRequestedBy: r.first_requested_by,
   firstRequested: r.first_requested_at !== null,
   holdNotified: r.hold_notified_at !== null,
 });
 
-/** What the registration response and the §25.14 read of it are built from. */
+/** What the §47.16 read of a v1.33.0 registration is built from. */
 export interface RegisteredClient extends OauthClient {
   createdAt: Date;
   clientUri: string | null;
@@ -133,7 +133,7 @@ interface RegisteredRow extends ClientRow {
   software_version: string | null;
 }
 
-const REGISTERED_COLS = `${CLIENT_COLS}, created_at, client_uri, software_id, software_version`;
+const REGISTERED_COLUMNS = `${CLIENT_COLUMNS}, created_at, client_uri, software_id, software_version`;
 
 const toRegistered = (r: RegisteredRow): RegisteredClient => ({
   ...toClient(r),
@@ -143,55 +143,34 @@ const toRegistered = (r: RegisteredRow): RegisteredClient => ({
   softwareVersion: r.software_version,
 });
 
-/**
- * RFC 7591: stores a client and returns it. Registration alone grants nothing. Not audited.
- * §25.14: also mints the RFC 7592 registration access token — 256 random bits, returned here this
- * once and stored only as its SHA-256 hash, like every other token. It never expires and is never
- * rotated; it ends with the registration.
- */
-export async function registerClient(pool: Pool, reg: ClientRegistration, ip: string | null): Promise<RegisteredClient & { registrationAccessToken: string }> {
-  const registrationAccessToken = mintToken();
-  const { rows } = await pool.query<RegisteredRow>(
-    `insert into oauth_clients (client_id, client_name, client_uri, logo_uri, redirect_uris, software_id, software_version, registered_ip, registration_token_hash)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     returning ${REGISTERED_COLS}`,
-    [mintToken(), reg.clientName, reg.clientUri, reg.logoUri, reg.redirectUris, reg.softwareId, reg.softwareVersion, ip, hashToken(registrationAccessToken)],
-  );
-  return { ...toRegistered(rows[0]!), registrationAccessToken };
-}
-
+/** The client a request presents, by its public `client_id` (an identity URL is up to 512). */
 export async function findClient(db: Db, clientId: string | null): Promise<OauthClient | null> {
-  if (!clientId || clientId.length > 200) return null;
-  const { rows } = await db.query<ClientRow>(`select ${CLIENT_COLS} from oauth_clients where client_id = $1`, [clientId]);
+  if (!clientId || clientId.length > IDENTITY_URL_MAX) return null;
+  const { rows } = await db.query<ClientRow>(`select ${CLIENT_COLUMNS} from oauth_clients where client_id = $1`, [clientId]);
   return rows[0] ? toClient(rows[0]) : null;
 }
 
 export async function findClientById(db: Db, id: string): Promise<OauthClient | null> {
-  const { rows } = await db.query<ClientRow>(`select ${CLIENT_COLS} from oauth_clients where id = $1`, [id]);
+  if (!UUID_RE.test(id)) return null;
+  const { rows } = await db.query<ClientRow>(`select ${CLIENT_COLUMNS} from oauth_clients where id = $1`, [id]);
   return rows[0] ? toClient(rows[0]) : null;
 }
 
-/** §25.3 consent-phishing notice: whether any person has ever approved the client (an
- *  `oauth_grants` row, revoked or not) and when it registered — the two extra lines of the notice
- *  an unverified client carries (§25.14). */
-export async function clientApprovalHistory(db: Db, clientRowId: string): Promise<{ everApproved: boolean; createdAt: Date }> {
-  const { rows } = await db.query<{ created_at: Date; ever_approved: boolean }>(
-    `select c.created_at, exists (select 1 from oauth_grants g where g.client_id = c.id) as ever_approved
-       from oauth_clients c where c.id = $1`,
-    [clientRowId],
-  );
-  const row = rows[0];
-  if (!row) return { everApproved: false, createdAt: new Date() };
-  return { everApproved: row.ever_approved, createdAt: row.created_at };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A client ID InnoBox issues for a `manual` client: `mcp_` and 24 random characters. An
+ *  identifier, not a credential (§47.3). */
+export function mintManualClientId(): string {
+  return `mcp_${randomBytes(12).toString("hex")}`;
 }
 
-// ── First opened by, and the hold's one notice (§25.14) ─────────────────────────────────
+// ── First opened by, and event 29's one notice per client (§47.16) ───────────────────────
 
 /**
- * Stamps the first signed-in person InnoBox showed the consent page or the waiting page for a
- * client — once: later people change nothing, and a blocked client is never stamped. It is who
- * OPENED the page, which a crafted link can cause, not who registered; platform admins see it as
- * "first opened by", someone to ask before verifying. Returns whether this call wrote the stamp.
+ * Stamps the first signed-in person refused for an unreviewed client — once: later people change
+ * nothing, and a blocked client is never stamped. It is who OPENED the link, which a crafted link
+ * can cause, not who installed the tool; platform admins see it as "first opened by", someone to
+ * ask before approving. Returns whether this call wrote the stamp.
  */
 export async function stampFirstRequested(db: Db, clientRowId: string, userId: string): Promise<boolean> {
   const { rowCount } = await db.query(
@@ -203,9 +182,9 @@ export async function stampFirstRequested(db: Db, clientRowId: string, userId: s
 }
 
 /**
- * Claims the one event 29 a client ever causes: true for exactly one caller, however many requests
- * arrive at once. Run it in the transaction that writes the notices, so a failed write releases the
- * claim with the rollback.
+ * Claims the one event 29 an unreviewed client ever causes: true for exactly one caller, however
+ * many requests arrive at once. Run it in the transaction that writes the notices, so a failed write
+ * releases the claim with the rollback. A client notified under v1.33.0 keeps its stamp.
  */
 export async function claimHoldNotice(db: Db, clientRowId: string): Promise<boolean> {
   const { rowCount } = await db.query(`update oauth_clients set hold_notified_at = now() where id = $1 and hold_notified_at is null`, [clientRowId]);
@@ -218,22 +197,114 @@ export async function hasLiveGrantOn(db: Db, userId: string, clientRowId: string
   return rows.length > 0;
 }
 
-// ── A registration's own endpoint (RFC 7592, §25.14) ────────────────────────────────────
+// ── The waiting list (§47.16) ────────────────────────────────────────────────────────────
+
+/** §47.16: the most identity URLs the waiting list holds. Past it nothing is recorded. */
+export const WAITING_LIST_MAX = 100;
+
+/** One waiting-list entry as the refusal path needs it. */
+export interface ClientRequest {
+  id: string;
+  /** The first person refused for this URL (null once that person is erased). */
+  firstRequestedBy: string | null;
+  /** Event 29 has been written for this entry — once per entry, ever. */
+  notified: boolean;
+}
+
+type ClientRequestRow = { id: string; first_requested_by: string | null; notified_at: Date | null };
+const REQUEST_COLUMNS = "id, first_requested_by, notified_at";
+const toRequest = (r: ClientRequestRow): ClientRequest => ({ id: r.id, firstRequestedBy: r.first_requested_by, notified: r.notified_at !== null });
+
+/** A repeat request for an identity URL already waiting: `last_requested_at` moves and nothing
+ *  else. Null when the URL has no entry. */
+export async function touchClientRequest(db: Db, clientId: string): Promise<ClientRequest | null> {
+  const { rows } = await db.query<ClientRequestRow>(
+    `update oauth_client_requests set last_requested_at = now() where client_id = $1 returning ${REQUEST_COLUMNS}`,
+    [clientId],
+  );
+  return rows[0] ? toRequest(rows[0]) : null;
+}
+
+/**
+ * Adds an identity URL to the waiting list, first opened by this person — or, when another request
+ * added it a moment earlier, touches that entry instead. Null when the list is full: nothing is
+ * recorded. Adds take turns (a transaction-scoped advisory lock), so two at once cannot both take
+ * the hundredth place. The caller has checked the URL against the identity-URL rules; it is stored
+ * as sent and never fetched.
+ */
+export async function addClientRequest(pool: Pool, clientId: string, userId: string): Promise<ClientRequest | null> {
+  return inTransaction(pool, async (client) => {
+    await client.query(`select pg_advisory_xact_lock(hashtextextended('innobox:mcp_client_requests', 0))`);
+    const { rows } = await client.query<ClientRequestRow>(
+      `insert into oauth_client_requests (client_id, first_requested_by)
+       select $1, $2 where (select count(*) from oauth_client_requests) < $3
+       on conflict (client_id) do update set last_requested_at = now()
+       returning ${REQUEST_COLUMNS}`,
+      [clientId, userId, WAITING_LIST_MAX],
+    );
+    if (rows[0]) return toRequest(rows[0]);
+    // Full — unless the URL was added meanwhile, which the insert's select cannot see as a conflict.
+    return touchClientRequest(client, clientId);
+  });
+}
+
+/** Claims the one event 29 an entry ever causes, as `claimHoldNotice` does for a client. */
+export async function claimRequestNotice(db: Db, requestId: string): Promise<boolean> {
+  const { rowCount } = await db.query(`update oauth_client_requests set notified_at = now() where id = $1 and notified_at is null`, [requestId]);
+  return (rowCount ?? 0) > 0;
+}
+
+/** One entry as the card shows it (§47.16): the URL is text, never a link. */
+export interface WaitingRequest {
+  id: string;
+  clientId: string;
+  firstOpenedBy: { id: string; name: string } | null;
+  firstOpenedAt: string;
+  lastRequestedAt: string;
+}
+
+/** The waiting list, oldest first. */
+export async function listWaitingRequests(db: Db): Promise<WaitingRequest[]> {
+  const { rows } = await db.query<{ id: string; client_id: string; first_requested_by: string | null; opener_name: string | null; first_requested_at: Date; last_requested_at: Date }>(
+    `select r.id, r.client_id, r.first_requested_by, coalesce(u.display_name, u.user_name) as opener_name, r.first_requested_at, r.last_requested_at
+       from oauth_client_requests r
+       left join users u on u.id = r.first_requested_by
+      order by r.first_requested_at, r.id`,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    clientId: r.client_id,
+    firstOpenedBy: r.first_requested_by ? { id: r.first_requested_by, name: r.opener_name ?? "Unknown user" } : null,
+    firstOpenedAt: r.first_requested_at.toISOString(),
+    lastRequestedAt: r.last_requested_at.toISOString(),
+  }));
+}
+
+/** §47.16 Dismiss: the entry goes, and nothing else is written — an entry is not a client and
+ *  grants nothing, so it is not audited. False for an unknown id. */
+export async function dismissClientRequest(db: Db, id: string): Promise<boolean> {
+  if (!UUID_RE.test(id)) return false;
+  const { rowCount } = await db.query(`delete from oauth_client_requests where id = $1`, [id]);
+  return (rowCount ?? 0) > 0;
+}
+
+// ── A registration's own endpoint (RFC 7592, §47.16) ────────────────────────────────────
 
 /** A hash no token has, compared against when there is no stored one — so a missing client and a
  *  client without a token take the same path as a wrong token. */
 const NO_TOKEN_HASH = "0".repeat(64);
 
 /**
- * The client a registration access token belongs to, or null. The stored value is a SHA-256 hash
- * and so is what it is compared with, in constant time. An unknown `client_id`, a client registered
- * before §25.14 (no token), a missing token and a wrong one are ONE answer — the caller turns all
- * four into the same 401, so the endpoint never says whether a `client_id` exists.
+ * The client a registration access token belongs to, or null. Only clients that registered under
+ * v1.33.0 hold one; no other client gets a token (§47.16). The stored value is a SHA-256 hash and so
+ * is what it is compared with, in constant time. An unknown `client_id`, a client without a token, a
+ * missing token and a wrong one are ONE answer — the caller turns all four into the same 401, so the
+ * endpoint never says whether a `client_id` exists.
  */
 export async function authenticateRegistration(db: Db, clientId: string, token: string | null): Promise<RegisteredClient | null> {
   const known = clientId.length > 0 && clientId.length <= 200;
   const { rows } = known
-    ? await db.query<RegisteredRow & { registration_token_hash: string | null }>(`select ${REGISTERED_COLS}, registration_token_hash from oauth_clients where client_id = $1`, [clientId])
+    ? await db.query<RegisteredRow & { registration_token_hash: string | null }>(`select ${REGISTERED_COLUMNS}, registration_token_hash from oauth_clients where client_id = $1`, [clientId])
     : { rows: [] };
   const row = rows[0];
   const stored = Buffer.from(row?.registration_token_hash ?? NO_TOKEN_HASH, "utf8");
@@ -254,12 +325,12 @@ export type DeleteRegistrationResult =
  * revoked (`mcp.grant_revoked`, reason `client_deleted`, no actor — the audit log keeps who was
  * connected), every token under it is deleted, and the client row is deleted, its grants and
  * pending authorizations with it. `mcp.client_deleted` is audited only when the client had a grant
- * row or was verified: an unused, unverified registration leaves as the sweep would have taken it.
+ * row or was approved: an unused registration no admin approved leaves without a trace.
  */
 export async function deleteRegistration(pool: Pool, clientRowId: string): Promise<DeleteRegistrationResult> {
   return inTransaction(pool, async (client) => {
-    const { rows } = await client.query<{ client_name: string; redirect_uris: string[]; blocked_at: Date | null; verified_at: Date | null }>(
-      `select client_name, redirect_uris, blocked_at, verified_at from oauth_clients where id = $1 for update`,
+    const { rows } = await client.query<{ client_name: string; redirect_uris: string[]; blocked_at: Date | null; approved_at: Date | null }>(
+      `select client_name, redirect_uris, blocked_at, approved_at from oauth_clients where id = $1 for update`,
       [clientRowId],
     );
     const row = rows[0];
@@ -272,14 +343,14 @@ export async function deleteRegistration(pool: Pool, clientRowId: string): Promi
     let connectionsEnded = 0;
     for (const g of grants) if (g.live && (await revokeGrant(client, g.id, "client_deleted", null))) connectionsEnded++;
     await client.query(`delete from oauth_clients where id = $1`, [clientRowId]);
-    const audited = grants.length > 0 || row.verified_at !== null;
+    const audited = grants.length > 0 || row.approved_at !== null;
     if (audited) {
       await appendAudit(client, {
         actorUserId: null,
         action: "mcp.client_deleted",
         targetType: "mcp_client",
         targetId: clientRowId,
-        after: { client: row.client_name, destinations: destinationLabels(row.redirect_uris), connectionsEnded, verified: row.verified_at !== null },
+        after: { client: row.client_name, leadsTo: [...new Set(row.redirect_uris.map(leadsTo))], connectionsEnded, approved: row.approved_at !== null },
       });
     }
     return { status: "deleted", connectionsEnded, audited };
@@ -317,21 +388,23 @@ export async function consumePendingAuthorization(
 
 // ── Consent → grant → code ───────────────────────────────────────────────────────────────
 
-export type ApproveResult = { status: "ok"; code: string; grantCreated: boolean } | { status: "blocked" };
+export type ApproveResult = { status: "ok"; code: string; grantCreated: boolean } | { status: "blocked" } | { status: "not_approved" };
 
 /**
  * Approve: writes or refreshes the person's live grant for the client and mints a single-use,
  * 60-second authorization code bound to the PKCE challenge, redirect URI and resource. A new grant
- * is audited `mcp.grant_created` and earns the person's one `agent_connected` (§25.12).
+ * is audited `mcp.grant_created` and earns the person's one `agent_connected` (§25.12). A deleted
+ * or blocked client is `blocked`; a client that is not approved (§47.5) gets no code either.
  */
 export async function approveAuthorization(pool: Pool, userId: string, clientRowId: string, request: ValidatedAuthorization): Promise<ApproveResult> {
   return inTransaction(pool, async (client) => {
-    const { rows: clients } = await client.query<{ client_name: string; blocked_at: Date | null }>(
-      `select client_name, blocked_at from oauth_clients where id = $1 for share`,
+    const { rows: clients } = await client.query<{ client_name: string; blocked_at: Date | null; approved_at: Date | null }>(
+      `select client_name, blocked_at, approved_at from oauth_clients where id = $1 for share`,
       [clientRowId],
     );
     const oauthClient = clients[0];
     if (!oauthClient || oauthClient.blocked_at) return { status: "blocked" };
+    if (!oauthClient.approved_at) return { status: "not_approved" };
     const { rows: existing } = await client.query<{ id: string }>(
       `select id from oauth_grants where user_id = $1 and client_id = $2 and revoked_at is null for update`,
       [userId, clientRowId],
@@ -573,17 +646,67 @@ export interface AgentConnection {
   clientName: string;
   authorizedAt: string;
   lastUsedAt: string | null;
+  /** The client registered itself before approval was required and no admin has approved it
+   *  (§47.8): the connection keeps working, but the client can't start a new sign-in. */
+  unreviewed: boolean;
 }
 
 export async function listConnections(db: Db, userId: string): Promise<AgentConnection[]> {
-  const { rows } = await db.query<{ id: string; client_name: string; created_at: Date; last_used_at: Date | null }>(
-    `select g.id, c.client_name, g.created_at, g.last_used_at
+  const { rows } = await db.query<{ id: string; client_name: string; created_at: Date; last_used_at: Date | null; unreviewed: boolean }>(
+    `select g.id, c.client_name, g.created_at, g.last_used_at, (c.approved_at is null) as unreviewed
        from oauth_grants g join oauth_clients c on c.id = g.client_id
       where g.user_id = $1 and g.revoked_at is null
       order by g.created_at desc`,
     [userId],
   );
-  return rows.map((r) => ({ id: r.id, clientName: r.client_name, authorizedAt: r.created_at.toISOString(), lastUsedAt: r.last_used_at?.toISOString() ?? null }));
+  return rows.map((r) => ({
+    id: r.id,
+    clientName: r.client_name,
+    authorizedAt: r.created_at.toISOString(),
+    lastUsedAt: r.last_used_at?.toISOString() ?? null,
+    unreviewed: r.unreviewed,
+  }));
+}
+
+/** One tool block of the AI agents page (§47.8): null when no approved client holds the tag. */
+export type ToolClientView = { source: ClientSource; blocked: boolean; clientId?: string } | null;
+
+export interface OtherClientView {
+  clientName: string;
+  source: ClientSource;
+  clientId?: string;
+  redirectUris?: string[];
+}
+
+export interface ToolClients {
+  claude_code: ToolClientView;
+  claude: ToolClientView;
+  vscode: ToolClientView;
+  others: OtherClientView[];
+}
+
+/** What the AI agents page renders its blocks from (§47.8, §47.11). A `metadata` client presents
+ *  its own identity, so its URL is never handed out as something to paste. */
+export async function toolClients(db: Db): Promise<ToolClients> {
+  const { rows } = await db.query<{ client_id: string; client_name: string; redirect_uris: string[]; source: ClientSource; app: ToolTag | null; blocked_at: Date | null }>(
+    `select client_id, client_name, redirect_uris, source, app, blocked_at
+       from oauth_clients
+      where approved_at is not null and (app is not null or blocked_at is null)
+      order by lower(client_name), client_id`,
+  );
+  const out: ToolClients = { claude_code: null, claude: null, vscode: null, others: [] };
+  for (const r of rows) {
+    if (r.app && (TOOL_TAGS as readonly string[]).includes(r.app)) {
+      out[r.app] = { source: r.source, blocked: r.blocked_at !== null, ...(r.source === "metadata" || r.blocked_at ? {} : { clientId: r.client_id }) };
+    } else if (!r.app) {
+      out.others.push(
+        r.source === "metadata"
+          ? { clientName: r.client_name, source: r.source }
+          : { clientName: r.client_name, source: r.source, clientId: r.client_id, redirectUris: r.redirect_uris },
+      );
+    }
+  }
+  return out;
 }
 
 export async function hasLiveConnection(db: Db, userId: string): Promise<boolean> {
@@ -602,106 +725,365 @@ export async function revokeOwnGrant(pool: Pool, userId: string, grantId: string
   });
 }
 
-// ── Platform admin (§25.10) ──────────────────────────────────────────────────────────────
+// ── Platform admin (§25.10, §47.9–§47.12) ────────────────────────────────────────────────
 
-export interface AdminClientRow {
+export interface AdminClient {
   id: string;
-  /** Shown as text, never a link; `client_uri` and `logo_uri` are never returned (§25.14). */
+  clientId: string;
   clientName: string;
-  /** One per distinct redirect target: "This computer", an `https` host, `<scheme>://`. */
-  destinations: string[];
-  /** The one chip: blocked, verified, waiting (held and a person has tried) or unverified. */
-  state: ClientState;
-  createdAt: string;
-  verifiedAt: string | null;
-  /** The first person shown the client's consent or waiting page — platform admins only. Null
-   *  when nobody has been, and when that person has since been erased (the moment stays). */
-  firstOpenedBy: { id: string; name: string } | null;
-  firstOpenedAt: string | null;
-  lastUsedAt: string | null;
-  liveConnections: number;
+  source: ClientSource;
+  app: ToolTag | null;
+  redirectUris: RedirectView[];
   blocked: boolean;
   blockedAt: string | null;
+  liveConnections: number;
+  createdAt: string;
+  lastUsedAt: string | null;
+  approvedAt: string | null;
+  approvedBy: { id: string; name: string } | null;
+  /** Approved at upgrade: a `metadata` or `manual` row no admin approved (§47.7). */
+  builtIn: boolean;
+  metadataFetchedAt: string | null;
+  /** §47.16, unreviewed clients: the first person refused for it (null after an erasure, and while
+   *  nobody has been), and when. Shown to platform admins on the card and nowhere else. */
+  firstOpenedBy: { id: string; name: string } | null;
+  firstOpenedAt: string | null;
+  /** §47.16: someone has been refused for this unreviewed client — it is waiting for approval. */
+  waiting: boolean;
 }
 
 const ADMIN_CLIENT_SELECT = `
-  select c.id, c.client_name, c.redirect_uris, c.created_at, c.last_used_at, c.blocked_at, c.verified_at,
-         c.first_requested_by, c.first_requested_at, u.display_name as first_requested_name,
+  select c.id, c.client_id, c.client_name, c.source, c.app, c.redirect_uris, c.blocked_at, c.created_at,
+         c.last_used_at, c.approved_at, c.approved_by_user_id, c.metadata_fetched_at,
+         c.first_requested_by, c.first_requested_at,
+         coalesce(u.display_name, u.user_name) as approver_name,
+         coalesce(o.display_name, o.user_name) as opener_name,
          (select count(*)::int from oauth_grants g where g.client_id = c.id and g.revoked_at is null) as live
     from oauth_clients c
-    left join users u on u.id = c.first_requested_by`;
+    left join users u on u.id = c.approved_by_user_id
+    left join users o on o.id = c.first_requested_by`;
 
 type AdminClientQueryRow = {
   id: string;
+  client_id: string;
   client_name: string;
+  source: ClientSource;
+  app: ToolTag | null;
   redirect_uris: string[];
+  blocked_at: Date | null;
   created_at: Date;
   last_used_at: Date | null;
-  blocked_at: Date | null;
-  verified_at: Date | null;
+  approved_at: Date | null;
+  approved_by_user_id: string | null;
+  metadata_fetched_at: Date | null;
   first_requested_by: string | null;
   first_requested_at: Date | null;
-  first_requested_name: string | null;
+  approver_name: string | null;
+  opener_name: string | null;
   live: number;
 };
 
-const toAdminClient = (r: AdminClientQueryRow, setting: McpUnverifiedClients): AdminClientRow => ({
+const toAdminClient = (r: AdminClientQueryRow): AdminClient => ({
   id: r.id,
+  clientId: r.client_id,
   clientName: r.client_name,
-  destinations: destinationLabels(r.redirect_uris),
-  state: clientState(setting, {
-    blocked: r.blocked_at !== null,
-    verified: r.verified_at !== null,
-    redirectUris: r.redirect_uris,
-    firstRequested: r.first_requested_at !== null,
-  }),
-  createdAt: r.created_at.toISOString(),
-  verifiedAt: r.verified_at?.toISOString() ?? null,
-  firstOpenedBy: r.first_requested_by && r.first_requested_name !== null ? { id: r.first_requested_by, name: r.first_requested_name } : null,
-  firstOpenedAt: r.first_requested_at?.toISOString() ?? null,
-  lastUsedAt: r.last_used_at?.toISOString() ?? null,
-  liveConnections: r.live,
+  source: r.source,
+  app: r.app,
+  redirectUris: r.redirect_uris.map(redirectView),
   blocked: r.blocked_at !== null,
   blockedAt: r.blocked_at?.toISOString() ?? null,
+  liveConnections: r.live,
+  createdAt: r.created_at.toISOString(),
+  lastUsedAt: r.last_used_at?.toISOString() ?? null,
+  approvedAt: r.approved_at?.toISOString() ?? null,
+  approvedBy: r.approved_by_user_id ? { id: r.approved_by_user_id, name: r.approver_name ?? "Unknown user" } : null,
+  builtIn: r.source !== "self_registered" && r.approved_at !== null && r.approved_by_user_id === null,
+  metadataFetchedAt: r.metadata_fetched_at?.toISOString() ?? null,
+  firstOpenedBy: r.approved_at === null && r.first_requested_by ? { id: r.first_requested_by, name: r.opener_name ?? "Unknown user" } : null,
+  firstOpenedAt: r.approved_at === null ? (r.first_requested_at?.toISOString() ?? null) : null,
+  waiting: r.approved_at === null && r.blocked_at === null && r.first_requested_at !== null,
 });
 
-/** §25.14 order: waiting clients first, the longest-waiting at the top; then the rest, newest
- *  first. The state depends on the setting, so the order is settled here, not in SQL. */
-export async function listAdminClients(db: Db): Promise<AdminClientRow[]> {
-  const { unverifiedClients } = await getMcpSettings(db);
-  const { rows } = await db.query<AdminClientQueryRow>(`${ADMIN_CLIENT_SELECT} order by c.created_at desc`);
-  const all = rows.map((r) => toAdminClient(r, unverifiedClients));
-  // ISO timestamps of one shape: the plain string order is the time order.
-  const opened = (c: AdminClientRow): string => c.firstOpenedAt ?? "";
-  const waiting = all.filter((c) => c.state === "waiting").sort((a, b) => (opened(a) < opened(b) ? -1 : opened(a) > opened(b) ? 1 : 0));
-  return [...waiting, ...all.filter((c) => c.state !== "waiting")];
+/** §47.9: how many of the clients that registered themselves the card lists. */
+export const UNREVIEWED_LIST_MAX = 200;
+
+export interface AdminClientList {
+  approved: AdminClient[];
+  /** Up to 200 clients that registered themselves and are not approved: those someone was refused
+   *  for first, the longest-waiting at the top, then the most recently used (§47.16). */
+  unreviewed: AdminClient[];
+  unreviewedTotal: number;
+  /** §47.16: identity URLs someone was refused for, oldest first. */
+  waiting: WaitingRequest[];
 }
 
-async function adminClientById(db: Db, id: string): Promise<AdminClientRow | null> {
-  const { unverifiedClients } = await getMcpSettings(db);
+export async function listAdminClients(db: Db): Promise<AdminClientList> {
+  const { rows: approved } = await db.query<AdminClientQueryRow>(
+    `${ADMIN_CLIENT_SELECT} where c.approved_at is not null
+      order by array_position(array['claude_code','claude','vscode']::text[], c.app) nulls last, lower(c.client_name), c.id`,
+  );
+  const { rows: unreviewed } = await db.query<AdminClientQueryRow>(
+    `${ADMIN_CLIENT_SELECT} where c.approved_at is null
+      order by (c.first_requested_at is not null and c.blocked_at is null) desc, c.first_requested_at nulls last,
+               coalesce(c.last_used_at, c.created_at) desc, c.id
+      limit $1`,
+    [UNREVIEWED_LIST_MAX],
+  );
+  const { rows: total } = await db.query<{ n: number }>(`select count(*)::int as n from oauth_clients where approved_at is null`);
+  return {
+    approved: approved.map(toAdminClient),
+    unreviewed: unreviewed.map(toAdminClient),
+    unreviewedTotal: total[0]?.n ?? 0,
+    waiting: await listWaitingRequests(db),
+  };
+}
+
+export async function getAdminClient(db: Db, id: string): Promise<AdminClient | null> {
+  if (!UUID_RE.test(id)) return null;
   const { rows } = await db.query<AdminClientQueryRow>(`${ADMIN_CLIENT_SELECT} where c.id = $1`, [id]);
-  return rows[0] ? toAdminClient(rows[0], unverifiedClients) : null;
+  return rows[0] ? toAdminClient(rows[0]) : null;
 }
 
-/** The card's three counts. A client is waiting for verification when it is held and a person has
- *  tried to connect it; only unverified, unblocked clients somebody opened can be, so the held rule
- *  runs over those rows alone. */
-export async function mcpCounts(db: Db): Promise<{ liveConnections: number; registeredClients: number; waitingClients: number }> {
-  const { unverifiedClients } = await getMcpSettings(db);
-  const { rows } = await db.query<{ live: number; clients: number }>(
-    `select (select count(*)::int from oauth_grants where revoked_at is null) as live, (select count(*)::int from oauth_clients) as clients`,
+/** The card's counts. `waitingClients` (§47.16): the waiting-list entries plus the unreviewed,
+ *  unblocked clients someone has been refused for. */
+export async function mcpCounts(db: Db): Promise<{ liveConnections: number; approvedClients: number; waitingClients: number }> {
+  const { rows } = await db.query<{ live: number; clients: number; waiting: number }>(
+    `select (select count(*)::int from oauth_grants where revoked_at is null) as live,
+            (select count(*)::int from oauth_clients where approved_at is not null) as clients,
+            (select count(*)::int from oauth_client_requests)
+              + (select count(*)::int from oauth_clients where approved_at is null and blocked_at is null and first_requested_at is not null) as waiting`,
   );
-  const { rows: opened } = await db.query<{ redirect_uris: string[] }>(
-    `select redirect_uris from oauth_clients where verified_at is null and blocked_at is null and first_requested_at is not null`,
+  return { liveConnections: rows[0]?.live ?? 0, approvedClients: rows[0]?.clients ?? 0, waitingClients: rows[0]?.waiting ?? 0 };
+}
+
+/** Takes a tool tag from whichever client holds it (§47.3), in the caller's transaction. Returns
+ *  the client it left, for the audit row. Two tag moves at once take turns (a transaction-scoped
+ *  advisory lock): the second sees the first's new holder, so neither trips the unique index. */
+async function takeTag(client: PoolClient, app: ToolTag, exceptId: string | null): Promise<{ id: string; client: string } | null> {
+  await client.query(`select pg_advisory_xact_lock(hashtextextended('innobox:mcp_client_tag', 0))`);
+  const { rows } = await client.query<{ id: string; client_name: string }>(
+    `update oauth_clients set app = null where app = $1 and ($2::uuid is null or id <> $2) returning id, client_name`,
+    [app, exceptId],
   );
-  const waitingClients = opened.filter((c) => isClientHeld(unverifiedClients, { verified: false, redirectUris: c.redirect_uris })).length;
-  return { liveConnections: rows[0]?.live ?? 0, registeredClients: rows[0]?.clients ?? 0, waitingClients };
+  return rows[0] ? { id: rows[0].id, client: rows[0].client_name } : null;
+}
+
+export type CreateClientInput =
+  | {
+      source: "metadata";
+      clientId: string;
+      clientName: string;
+      redirectUris: string[];
+      clientUri: string | null;
+      logoUri: string | null;
+      app: ToolTag | null;
+    }
+  | { source: "manual"; clientName: string; redirectUris: string[]; app: ToolTag | null };
+
+/** `approvedFor` (§47.16): the first person refused for the identity URL this approval took off
+ *  the waiting list — whom event 30 may be owed to; the caller decides after the commit. */
+export type CreateClientResult = { status: "ok"; client: AdminClient; approvedFor: string | null } | { status: "client_exists" };
+
+/** §47.4 / §47.9: a platform admin approves a client by identity URL or by hand. Audited
+ *  `mcp.client_approved`; a tag it takes names the client it left. An identity URL on the waiting
+ *  list leaves it in the same transaction (§47.16). */
+export async function createClient(pool: Pool, input: CreateClientInput, actorUserId: string): Promise<CreateClientResult> {
+  try {
+    return await insertClient(pool, input, actorUserId);
+  } catch (err) {
+    // Two approvals of one identity URL at once: the loser's transaction (and its tag move) is
+    // rolled back, and it answers as a second approval does.
+    if ((err as { code?: string }).code === "23505" && String((err as { constraint?: string }).constraint ?? "").includes("client_id")) return { status: "client_exists" };
+    throw err;
+  }
+}
+
+async function insertClient(pool: Pool, input: CreateClientInput, actorUserId: string): Promise<CreateClientResult> {
+  return inTransaction(pool, async (client) => {
+    const clientId = input.source === "metadata" ? input.clientId : mintManualClientId();
+    const { rows: existing } = await client.query(`select 1 from oauth_clients where client_id = $1`, [clientId]);
+    if (existing.length > 0) return { status: "client_exists" };
+    const tagTakenFrom = input.app ? await takeTag(client, input.app, null) : null;
+    const { rows } = await client.query<{ id: string }>(
+      `insert into oauth_clients (client_id, client_name, redirect_uris, client_uri, logo_uri, source, app, approved_at, approved_by_user_id, metadata_fetched_at)
+       values ($1, $2, $3, $4, $5, $6, $7, now(), $8, $9)
+       returning id`,
+      [
+        clientId,
+        input.clientName,
+        input.redirectUris,
+        input.source === "metadata" ? input.clientUri : null,
+        input.source === "metadata" ? input.logoUri : null,
+        input.source,
+        input.app,
+        actorUserId,
+        input.source === "metadata" ? new Date() : null,
+      ],
+    );
+    const id = rows[0]!.id;
+    await appendAudit(client, {
+      actorUserId,
+      action: "mcp.client_approved",
+      targetType: "mcp_client",
+      targetId: id,
+      after: { client: input.clientName, clientId, source: input.source, app: input.app, redirectUris: input.redirectUris, ...(tagTakenFrom ? { tagTakenFrom } : {}) },
+    });
+    const { rows: request } =
+      input.source === "metadata"
+        ? await client.query<{ first_requested_by: string | null }>(`delete from oauth_client_requests where client_id = $1 returning first_requested_by`, [clientId])
+        : { rows: [] };
+    const { rows: full } = await client.query<AdminClientQueryRow>(`${ADMIN_CLIENT_SELECT} where c.id = $1`, [id]);
+    return { status: "ok", client: toAdminClient(full[0]!), approvedFor: request[0]?.first_requested_by ?? null };
+  });
+}
+
+export interface UpdateClientInput {
+  clientName?: string;
+  app?: ToolTag | null;
+  /** Already checked by the route: against a fresh fetch for a `metadata` client (§47.4). */
+  redirectUris?: string[];
+  /** With `redirectUris` on a `metadata` client: the refreshed document's https links. */
+  refreshed?: { clientUri: string | null; logoUri: string | null };
+  approved?: true;
+}
+
+/** `approvedFor` (§47.16): on an Approve, the client's first opener — whom event 30 may be owed to. */
+export type UpdateClientResult =
+  | { status: "ok"; client: AdminClient; approvedFor: string | null }
+  | { status: "not_found" }
+  | { status: "invalid"; error: string; detail: string };
+
+/**
+ * §47.9 Edit, Refresh and Approve. Approving a `self_registered` client keeps its client ID and
+ * writes `mcp.client_approved`; a change of name, tag or return addresses writes
+ * `mcp.client_updated` with the changed fields before and after (a tag that moved names the
+ * client it left). A `self_registered` client's addresses are approved as they are, or it is
+ * deleted; one that is not approved cannot be edited.
+ */
+export async function updateClient(pool: Pool, id: string, input: UpdateClientInput, actorUserId: string): Promise<UpdateClientResult> {
+  if (!UUID_RE.test(id)) return { status: "not_found" };
+  return inTransaction(pool, async (client) => {
+    const { rows } = await client.query<{
+      client_id: string;
+      client_name: string;
+      source: ClientSource;
+      app: ToolTag | null;
+      redirect_uris: string[];
+      approved_at: Date | null;
+      first_requested_by: string | null;
+      first_requested_at: Date | null;
+    }>(
+      `select client_id, client_name, source, app, redirect_uris, approved_at, first_requested_by, first_requested_at
+         from oauth_clients where id = $1 for update`,
+      [id],
+    );
+    const row = rows[0];
+    if (!row) return { status: "not_found" };
+    const invalid = (error: string, detail: string): UpdateClientResult => ({ status: "invalid", error, detail });
+    if (input.approved && (row.source !== "self_registered" || row.approved_at)) return invalid("invalid", "Only a client that registered itself and isn't approved yet can be approved.");
+    const willBeApproved = row.approved_at !== null || input.approved === true;
+    const edits = input.clientName !== undefined || input.app !== undefined || input.redirectUris !== undefined;
+    if (edits && !willBeApproved) return invalid("invalid", "Approve this client before you change it.");
+    if (input.redirectUris !== undefined && row.source === "self_registered") {
+      return invalid("invalid", "A client that registered itself is approved with the return addresses it has, or deleted.");
+    }
+
+    if (input.approved) {
+      // Approving cleans the self-declared name: it is what the consent page will show (§47.9).
+      const cleaned = cleanClientNameForApproval(row.client_name);
+      await client.query(`update oauth_clients set approved_at = now(), approved_by_user_id = $2, client_name = $3 where id = $1`, [id, actorUserId, cleaned]);
+      await appendAudit(client, {
+        actorUserId,
+        action: "mcp.client_approved",
+        targetType: "mcp_client",
+        targetId: id,
+        after: { client: cleaned, clientId: row.client_id, source: row.source, app: row.app, redirectUris: row.redirect_uris },
+      });
+      row.client_name = cleaned;
+    }
+
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    if (input.clientName !== undefined && input.clientName !== row.client_name) {
+      before.client = row.client_name;
+      after.client = input.clientName;
+      await client.query(`update oauth_clients set client_name = $2 where id = $1`, [id, input.clientName]);
+    }
+    if (input.app !== undefined && input.app !== row.app) {
+      before.app = row.app;
+      after.app = input.app;
+      if (input.app) {
+        const taken = await takeTag(client, input.app, id);
+        if (taken) after.tagTakenFrom = taken;
+      }
+      await client.query(`update oauth_clients set app = $2 where id = $1`, [id, input.app]);
+    }
+    if (input.redirectUris !== undefined) {
+      const changed = input.redirectUris.length !== row.redirect_uris.length || input.redirectUris.some((u, i) => u !== row.redirect_uris[i]);
+      if (changed) {
+        before.redirectUris = row.redirect_uris;
+        after.redirectUris = input.redirectUris;
+      }
+      await client.query(`update oauth_clients set redirect_uris = $2 where id = $1`, [id, input.redirectUris]);
+      if (row.source === "metadata") {
+        await client.query(
+          `update oauth_clients set metadata_fetched_at = now(), client_uri = $2, logo_uri = $3 where id = $1`,
+          [id, input.refreshed?.clientUri ?? null, input.refreshed?.logoUri ?? null],
+        );
+        if (!changed) after.refreshed = true;
+      }
+    }
+    if (Object.keys(after).length > 0) {
+      await appendAudit(client, {
+        actorUserId,
+        action: "mcp.client_updated",
+        targetType: "mcp_client",
+        targetId: id,
+        before: { clientId: row.client_id, ...before },
+        after: { clientId: row.client_id, ...after },
+      });
+    }
+    const { rows: full } = await client.query<AdminClientQueryRow>(`${ADMIN_CLIENT_SELECT} where c.id = $1`, [id]);
+    const approvedFor = input.approved && row.first_requested_at ? row.first_requested_by : null;
+    return { status: "ok", client: toAdminClient(full[0]!), approvedFor };
+  });
+}
+
+/** The approved name of a self-declared one: control and bidirectional-override characters
+ *  removed and cut to the limit; a name with nothing left keeps a neutral placeholder. */
+function cleanClientNameForApproval(name: string): string {
+  return cleanClientName(name, { cut: true }) ?? "Unnamed client";
+}
+
+/** §47.9 Delete: the row goes, and its grants, tokens and pending consents with it (ON DELETE
+ *  CASCADE). Audited `mcp.client_deleted` with the live connections it ended. */
+export async function deleteClient(pool: Pool, id: string, actorUserId: string): Promise<boolean> {
+  if (!UUID_RE.test(id)) return false;
+  return inTransaction(pool, async (client) => {
+    const { rows } = await client.query<{ client_id: string; client_name: string; source: ClientSource; redirect_uris: string[]; live: number }>(
+      `select c.client_id, c.client_name, c.source, c.redirect_uris,
+              (select count(*)::int from oauth_grants g where g.client_id = c.id and g.revoked_at is null) as live
+         from oauth_clients c where c.id = $1 for update`,
+      [id],
+    );
+    const row = rows[0];
+    if (!row) return false;
+    await client.query(`delete from oauth_clients where id = $1`, [id]);
+    await appendAudit(client, {
+      actorUserId,
+      action: "mcp.client_deleted",
+      targetType: "mcp_client",
+      targetId: id,
+      before: { client: row.client_name, clientId: row.client_id, source: row.source, redirectUris: row.redirect_uris, liveConnections: row.live },
+    });
+    return true;
+  });
 }
 
 /** Block or unblock one client. Its grants stay either way (unblocking restores them). Audited
  *  `mcp.client_blocked` / `mcp.client_unblocked` when the state actually changes. */
-export async function setClientBlocked(pool: Pool, id: string, blocked: boolean, actorUserId: string): Promise<AdminClientRow | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+export async function setClientBlocked(pool: Pool, id: string, blocked: boolean, actorUserId: string): Promise<AdminClient | null> {
+  if (!UUID_RE.test(id)) return null;
   return inTransaction(pool, async (client) => {
     const { rows: changed } = await client.query<{ client_name: string }>(
       blocked
@@ -718,49 +1100,6 @@ export async function setClientBlocked(pool: Pool, id: string, blocked: boolean,
         after: { client: changed[0].client_name },
       });
     }
-    return adminClientById(client, id);
-  });
-}
-
-export interface VerifyResult {
-  client: AdminClientRow;
-  /** Set when this call verified a client that was HELD just before it and somebody had opened:
-   *  the person event 30 may be owed to. The caller decides after the commit (§25.14). */
-  releasedFor: string | null;
-}
-
-/**
- * Verify one registration, or remove its verification (§25.14) — one row, never a name, a host or a
- * software id. Verify sets `verified_at` and `verified_by` and is audited `mcp.client_verified`
- * with the client name and its destinations (what the admin vouched for); Remove verification
- * clears both and is audited `mcp.client_unverified`. Idempotent like Block and Unblock: a repeat
- * changes nothing and writes no audit row. A blocked client can be verified; it stays blocked, and
- * being blocked it was not held, so it releases nobody. Live connections are untouched either way.
- */
-export async function setClientVerified(pool: Pool, id: string, verified: boolean, actorUserId: string): Promise<VerifyResult | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  return inTransaction(pool, async (client) => {
-    const { rows } = await client.query<ClientRow>(`select ${CLIENT_COLS} from oauth_clients where id = $1 for update`, [id]);
-    if (!rows[0]) return null;
-    const before = toClient(rows[0]);
-    let releasedFor: string | null = null;
-    if (verified !== before.verified) {
-      if (verified) {
-        const { unverifiedClients } = await getMcpSettings(client);
-        if (!before.blocked && isClientHeld(unverifiedClients, before)) releasedFor = before.firstRequestedBy;
-        await client.query(`update oauth_clients set verified_at = now(), verified_by = $2 where id = $1`, [id, actorUserId]);
-      } else {
-        await client.query(`update oauth_clients set verified_at = null, verified_by = null where id = $1`, [id]);
-      }
-      await appendAudit(client, {
-        actorUserId,
-        action: verified ? "mcp.client_verified" : "mcp.client_unverified",
-        targetType: "mcp_client",
-        targetId: id,
-        after: verified ? { client: before.clientName, destinations: destinationLabels(before.redirectUris) } : { client: before.clientName },
-      });
-    }
-    const row = await adminClientById(client, id);
-    return row ? { client: row, releasedFor } : null;
+    return getAdminClient(client, id);
   });
 }

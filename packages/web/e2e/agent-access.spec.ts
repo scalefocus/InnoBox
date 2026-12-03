@@ -1,15 +1,13 @@
-// Agent access e2e (INNOBOX_SPEC.md §25.13): with agent access on, a person connects an MCP client
-// from /agents through the browser consent page; the agent submits a challenge that appears in the
-// triage queue with "via agent · <client>"; the person earns Plugged In and Co-Pilot; and revoking
-// the connection on /agents stops the agent's next call. The client redirect is read off the
-// browser's request (no listener is needed on the loopback port). Agent access and gamification are global
-// switches, so the spec turns both back off whatever happens.
-//
-// §25.14: under the default Unverified applications setting that loopback client connects by URL
-// alone and its consent page carries the notice (the first test). An application hosted elsewhere
-// is held: the person gets the waiting page, a platform admin gets the notice, verifies it on the
-// AI agents card, and the person then connects with no notice; the registrant can then delete its
-// own registration, which ends that connection (the second test).
+// Agent access e2e (INNOBOX_SPEC.md §25.13, §47.13): with agent access on, a platform admin approves
+// an MCP client (no client registers itself any more), a person connects it from /agents through
+// the browser consent page; the agent submits a challenge that appears in the triage queue with
+// "via agent · <client>"; the person earns Plugged In and Co-Pilot; and revoking the connection on
+// /agents stops the agent's next call. Then the retired registration endpoint, the client-management
+// guard, the refusal for an unapproved identity URL — with its closing line, the platform admin's
+// notice and the entry under Waiting for approval, which the admin dismisses (§47.16) — the admin
+// card's Add/Delete, and the AI agents page's tool blocks. The client redirect is read off the browser's request (no listener is needed
+// on the loopback port). Agent access and gamification are global switches, so each test turns them
+// back off whatever happens.
 import { createHash, randomBytes } from "node:crypto";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { signIn } from "./helpers/auth";
@@ -41,9 +39,9 @@ test("connect from /agents through consent; the agent's challenge shows via agen
   await signIn(personCtx, { name: `E2E Agents Person ${stamp}` });
 
   const patch = (path: string, data: Record<string, unknown>) => adminCtx.request.patch(`${base()}${path}`, { data, headers: { "content-type": "application/json" } });
+  let clientRowId: string | null = null;
   try {
-    // §25.14: the default — a tool on the person's own computer connects without waiting.
-    expect((await patch("/api/admin/mcp", { enabled: true, restrictedContentEnabled: false, unverifiedClients: "loopback" })).status()).toBe(200);
+    expect((await patch("/api/admin/mcp", { enabled: true, restrictedContentEnabled: false })).status()).toBe(200);
     expect((await patch("/api/admin/settings", { gamificationEnabled: true })).status()).toBe(200);
 
     // The /agents page offers the server URL and the account menu links to it.
@@ -52,11 +50,21 @@ test("connect from /agents through consent; the agent's challenge shows via agen
     await expect(page.getByTestId("agents-server-url")).toContainText("/mcp");
     await expect(page.getByTestId("agents-snippet-claude-code")).toContainText("claude mcp add --transport http innobox");
 
-    // The client discovers the server and registers itself.
+    // A platform admin approves the client by hand (§47); InnoBox issues its client ID. The client
+    // discovers the server and finds no registration endpoint.
+    const approved = await adminCtx.request.post(`${base()}/api/admin/mcp/clients`, {
+      data: { source: "manual", clientName, redirectUris: [REDIRECT] },
+      headers: { "content-type": "application/json" },
+    });
+    expect(approved.status()).toBe(201);
+    const approvedClient = (await approved.json()).client as { id: string; clientId: string };
+    clientRowId = approvedClient.id;
+    const clientId = approvedClient.clientId;
+    expect(clientId).toMatch(/^mcp_[0-9a-f]{24}$/);
     const resource = (await (await agent.get(`${base()}/.well-known/oauth-protected-resource`)).json()).resource as string;
-    const registered = await agent.post(`${base()}/oauth/register`, { data: { client_name: clientName, redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" } });
-    expect(registered.status()).toBe(201);
-    const clientId = (await registered.json()).client_id as string;
+    const asMeta = await (await agent.get(`${base()}/.well-known/oauth-authorization-server`)).json();
+    expect(asMeta.registration_endpoint).toBeUndefined();
+    expect(asMeta.client_id_metadata_document_supported).toBe(true);
 
     // The person approves it in the browser.
     const verifier = randomBytes(40).toString("base64url");
@@ -74,13 +82,14 @@ test("connect from /agents through consent; the agent's challenge shows via agen
     });
     await page.goto(authorize.toString());
     // The heading names the destination (a loopback redirect: this computer), not just the client;
-    // a client nobody has approved before carries the unverified notice; Approve needs the tick.
+    // the page says platform admins approved the client (no unverified notice); Approve needs the tick.
     // The heading is matched on its text, not its accessible name: the destination is an
     // inline-block span, and Playwright pads non-inline children with spaces when it computes a
     // name — "… on this computer ?" — so a `name:` match never finds it.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Connect ${clientName} on this computer?`);
     await expect(page.getByText("Approving sends an access code to an application on this computer.")).toBeVisible();
-    await expect(page.getByText("Unverified application")).toBeVisible();
+    await expect(page.getByText("Approved for InnoBox by its administrators.")).toBeVisible();
+    await expect(page.getByText("Unverified application")).toHaveCount(0);
     await expect(page.getByText("It cannot like, change a status, assign, triage or administer.")).toBeVisible();
     await page.getByRole("checkbox", { name: "I started this connection from my own AI tool" }).check();
     // §25.13: the answer is a page, never a redirect. This runs with the policy enforced — the base
@@ -130,6 +139,7 @@ test("connect from /agents through consent; the agent's challenge shows via agen
     await expect(connection).toHaveCount(0);
     expect((await mcpCall(agent, token, "ping")).status()).toBe(401);
   } finally {
+    if (clientRowId) await adminCtx.request.delete(`${base()}/api/admin/mcp/clients/${clientRowId}`);
     await patch("/api/admin/mcp", { enabled: false });
     await patch("/api/admin/settings", { gamificationEnabled: false });
     await agent.dispose();
@@ -138,124 +148,138 @@ test("connect from /agents through consent; the agent's challenge shows via agen
   }
 });
 
-test("an application hosted elsewhere waits for an admin, who verifies it on the card; it then connects with no notice", async ({ browser, playwright }) => {
+test("registration is retired; client management is platform-admin only; an unapproved identity URL is refused and waits for approval", async ({
+  browser,
+  playwright,
+}) => {
   const stamp = uniqueStamp();
-  const clientName = `E2E Hosted ${stamp}`;
-  const personName = `E2E Hosted Person ${stamp}`;
-  const HOST = "hosted-agent.example.test";
-  const HOSTED = `https://${HOST}/oauth/callback`;
+  const clientName = `E2E Would-Register ${stamp}`;
+  const personName = `E2E Agents Person2 ${stamp}`;
   const adminCtx = await browser.newContext();
-  // Pages only, with exactly the headers a real browser sends (see the first test).
-  const personCtx = await browser.newContext({ extraHTTPHeaders: {} });
+  // The suite's forced Origin stays on: the 403s below must come from the role gate, not the
+  // Origin check.
+  const personCtx = await browser.newContext();
   const agent = await playwright.request.newContext();
-  await signIn(adminCtx, { name: `E2E Hosted Admin ${stamp}`, admin: true });
+  await signIn(adminCtx, { name: `E2E Agents Admin2 ${stamp}`, admin: true });
   await signIn(personCtx, { name: personName });
-
-  const patch = (path: string, data: Record<string, unknown>) => adminCtx.request.patch(`${base()}${path}`, { data, headers: { "content-type": "application/json" } });
-  const inbox = async (ctx: typeof adminCtx, type: string) => {
-    const res = await ctx.request.get(`${base()}/api/notifications`, { headers: { accept: "application/json" } });
-    return ((await res.json()) as { notifications: { type: string; message: string; link: string }[] }).notifications.filter((n) => n.type === type);
-  };
+  const json = { "content-type": "application/json" };
   try {
-    expect((await patch("/api/admin/mcp", { enabled: true, unverifiedClients: "loopback" })).status()).toBe(200);
-    // Anything but the three values is refused.
-    expect((await patch("/api/admin/mcp", { unverifiedClients: "everyone" })).status()).toBe(422);
+    // §47.2: 410 to a body the old endpoint accepted, to a GET, and with agent access off.
+    expect((await adminCtx.request.patch(`${base()}/api/admin/mcp`, { data: { enabled: false }, headers: json })).status()).toBe(200);
+    const off = await agent.post(`${base()}/oauth/register`, { data: { client_name: clientName, redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" } });
+    expect(off.status()).toBe(410);
+    expect((await adminCtx.request.patch(`${base()}/api/admin/mcp`, { data: { enabled: true }, headers: json })).status()).toBe(200);
+    const post = await agent.post(`${base()}/oauth/register`, { data: { client_name: clientName, redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" } });
+    expect(post.status()).toBe(410);
+    expect((await post.json()).error).toBe("registration_not_supported");
+    expect(post.headers()["cache-control"]).toBe("no-store");
+    expect((await agent.get(`${base()}/oauth/register`)).status()).toBe(410);
+    const all = await (await adminCtx.request.get(`${base()}/api/admin/mcp/clients`)).json();
+    const names = [...all.approved, ...all.unreviewed].map((c: { clientName: string }) => c.clientName);
+    expect(names).not.toContain(clientName);
 
-    // The application registers itself — no credential — and is handed its registration token.
-    const resource = (await (await agent.get(`${base()}/.well-known/oauth-protected-resource`)).json()).resource as string;
-    const registered = await agent.post(`${base()}/oauth/register`, { data: { client_name: clientName, redirect_uris: [HOSTED], token_endpoint_auth_method: "none" } });
-    expect(registered.status()).toBe(201);
-    const registration = (await registered.json()) as { client_id: string; registration_access_token: string; registration_client_uri: string };
-    expect(registration.registration_access_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(registration.registration_client_uri.endsWith(`/oauth/register/${registration.client_id}`)).toBe(true);
-    const ownUrl = `${base()}/oauth/register/${registration.client_id}`;
-    const ownAuth = { authorization: `Bearer ${registration.registration_access_token}` };
-    // It can read its own registration, never change it, and nobody reads it without the token.
-    const own = await agent.get(ownUrl, { headers: ownAuth });
-    expect(own.status()).toBe(200);
-    expect((await own.json()).redirect_uris).toEqual([HOSTED]);
-    expect((await agent.get(ownUrl)).status()).toBe(401);
-    expect((await agent.get(`${base()}/oauth/register/no-such-client`, { headers: ownAuth })).status()).toBe(401);
-    const update = await agent.put(ownUrl, { headers: ownAuth, data: { client_name: "Renamed", redirect_uris: ["https://elsewhere.example.test/cb"] } });
-    expect(update.status()).toBe(405);
-    expect(update.headers()["allow"]).toBe("GET, DELETE");
+    // §47.11: a person with no role gets 403 from every client-management route.
+    const someId = all.approved[0].id as string;
+    const asPerson = [
+      await personCtx.request.get(`${base()}/api/admin/mcp/clients`),
+      await personCtx.request.post(`${base()}/api/admin/mcp/clients`, { data: { source: "manual", clientName, redirectUris: [REDIRECT] }, headers: json }),
+      await personCtx.request.post(`${base()}/api/admin/mcp/clients/preview`, { data: { url: "https://tool.example/x.json" }, headers: json }),
+      await personCtx.request.patch(`${base()}/api/admin/mcp/clients/${someId}`, { data: { clientName: "x" }, headers: json }),
+      await personCtx.request.delete(`${base()}/api/admin/mcp/clients/${someId}`),
+    ];
+    expect(asPerson.map((r) => r.status())).toEqual([403, 403, 403, 403, 403]);
 
-    const verifier = randomBytes(40).toString("base64url");
-    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    // §47.5: an identity URL nobody approved gets a page that names it — as text, never a link.
+    const unknownUrl = `https://unknown-${stamp}.example/oauth/client.json`;
     const authorize = new URL(`${base()}/oauth/authorize`);
-    for (const [k, v] of Object.entries({ response_type: "code", client_id: registration.client_id, redirect_uri: HOSTED, code_challenge: challenge, code_challenge_method: "S256", state: stamp, resource })) {
+    for (const [k, v] of Object.entries({ response_type: "code", client_id: unknownUrl, redirect_uri: REDIRECT, code_challenge: "x".repeat(43), code_challenge_method: "S256" })) {
       authorize.searchParams.set(k, v);
     }
-
-    // The person is told it is waiting — nothing to approve, and the browser goes nowhere.
     const page = await personCtx.newPage();
-    let callback: URL | null = null;
-    page.on("request", (r) => {
-      if (r.url().startsWith(HOSTED)) callback = new URL(r.url());
-    });
-    const waiting = await page.goto(authorize.toString());
-    expect(waiting!.status()).toBe(403);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${clientName} at ${HOST} is waiting for an administrator`);
-    await expect(page.getByText("An administrator has to verify this application before anyone can connect it.")).toBeVisible();
-    await expect(page.getByText("The administrators have been told. You'll get a notice when it is verified")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
-    expect(callback).toBeNull();
+    const res = await page.goto(authorize.toString());
+    expect(res?.status()).toBe(400);
+    await expect(page.getByText("This AI tool isn't approved for InnoBox.", { exact: false })).toBeVisible();
+    await expect(page.getByText(unknownUrl, { exact: false })).toBeVisible();
+    await expect(page.locator(`a[href="${unknownUrl}"]`)).toHaveCount(0);
+    // §47.16: the closing lines — this person is the first to ask and a platform admin was told, so
+    // they will get a notice; and the line for a link they did not start themselves.
+    await expect(page.getByText("The administrators have been told. You'll get a notice when it is approved", { exact: false })).toBeVisible();
+    await expect(page.getByText("If you did not start this from your own AI tool, close this page.", { exact: false })).toBeVisible();
 
-    // The platform admin is told who tried — and nothing the application said about itself.
-    const waitingNotices = (await inbox(adminCtx, "mcp_client_waiting")).filter((n) => n.message.startsWith(personName));
-    expect(waitingNotices).toHaveLength(1);
-    expect(waitingNotices[0]!.message).toBe(`${personName} tried to connect an AI application that is waiting for verification.`);
-    expect(waitingNotices[0]!.link).toBe("/admin/settings#ai-agents");
-    expect(JSON.stringify(waitingNotices)).not.toContain(clientName);
-    expect(JSON.stringify(waitingNotices)).not.toContain(HOST);
+    // The platform admin is told who tried — and nothing the identity URL says.
+    const inboxRes = await adminCtx.request.get(`${base()}/api/notifications`, { headers: { accept: "application/json" } });
+    const notices = ((await inboxRes.json()) as { notifications: { type: string; message: string; link: string }[] }).notifications.filter(
+      (n) => n.type === "mcp_client_waiting" && n.message.startsWith(personName),
+    );
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.message).toBe(`${personName} tried to connect an AI tool that isn't approved yet.`);
+    expect(notices[0]!.link).toBe("/admin/settings#ai-agents");
+    expect(JSON.stringify(notices)).not.toContain(`unknown-${stamp}`);
 
-    // The notice opens the card, where the admin reads the destination and verifies it.
-    const adminPage = await adminCtx.newPage();
-    await adminPage.goto(waitingNotices[0]!.link);
-    const row = adminPage.getByTestId("mcp-client").filter({ hasText: clientName });
-    await expect(row.getByTestId("mcp-client-state")).toHaveText("Waiting for verification");
-    await expect(row.getByTestId("mcp-client-destinations")).toHaveText(`Sends people to: ${HOST}`);
-    await expect(row).toContainText(`first opened by ${personName}`);
-    await expect(adminPage.getByTestId("mcp-waiting-count")).not.toHaveText("0 waiting for verification");
-    let question = "";
-    adminPage.once("dialog", (d) => {
-      question = d.message();
-      void d.accept();
-    });
-    await row.getByRole("button", { name: "Verify" }).click();
-    await expect(row.getByTestId("mcp-client-state")).toHaveText("Verified");
-    expect(question).toBe(`Verify ${clientName}? People will be able to connect it at ${HOST} without a warning.`);
-    await expect(row.getByRole("button", { name: "Remove verification" })).toBeVisible();
-
-    // The first person who tried is told, and connects — with no warning on the approval page.
-    await expect.poll(async () => (await inbox(personCtx, "mcp_client_verified")).length).toBe(1);
-    const verifiedNotice = (await inbox(personCtx, "mcp_client_verified"))[0]!;
-    expect(verifiedNotice.message).toBe("The AI application you tried to connect has been verified. Start the connection again from your AI tool.");
-    expect(verifiedNotice.link).toBe("/agents");
-    await page.goto(authorize.toString());
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Connect ${clientName} at ${HOST}?`);
-    await expect(page.getByText("Unverified application")).toHaveCount(0);
-    await page.getByRole("checkbox", { name: "I started this connection from my own AI tool" }).check();
-    await page.getByRole("button", { name: "Approve" }).click();
-    await expect.poll(() => callback?.searchParams.get("code") ?? null).not.toBeNull();
-
-    const tokenRes = await agent.post(`${base()}/oauth/token`, {
-      form: { grant_type: "authorization_code", code: callback!.searchParams.get("code")!, code_verifier: verifier, client_id: registration.client_id, redirect_uri: HOSTED, resource },
-    });
-    expect(tokenRes.status()).toBe(200);
-    const token = (await tokenRes.json()).access_token as string;
-    expect((await mcpCall(agent, token, "ping")).status()).toBe(200);
-
-    // The registrant deletes its own registration: the connection made through it ends with it.
-    expect((await agent.delete(ownUrl, { headers: ownAuth })).status()).toBe(204);
-    expect((await mcpCall(agent, token, "ping")).status()).toBe(401);
-    expect((await agent.get(ownUrl, { headers: ownAuth })).status()).toBe(401);
-    await adminPage.reload();
-    await expect(adminPage.getByTestId("mcp-card")).toBeVisible();
-    await expect(adminPage.getByTestId("mcp-client").filter({ hasText: clientName })).toHaveCount(0);
+    // The notice opens the card: the URL waits for approval, as text with its first opener; Dismiss
+    // takes it off the list.
+    const admin = await adminCtx.newPage();
+    await admin.goto(notices[0]!.link);
+    const card = admin.getByTestId("mcp-card");
+    const entry = card.getByTestId("mcp-waiting-entry").filter({ hasText: unknownUrl });
+    await expect(entry).toHaveCount(1);
+    await expect(entry).toContainText(`first opened by ${personName}`);
+    await expect(entry.locator("a")).toHaveCount(0);
+    await expect(card.getByTestId("mcp-waiting-count")).not.toHaveText("0 waiting for approval");
+    await entry.getByRole("button", { name: "Dismiss" }).click();
+    await expect(card.getByTestId("mcp-waiting-entry").filter({ hasText: unknownUrl })).toHaveCount(0);
   } finally {
-    await patch("/api/admin/mcp", { enabled: false, unverifiedClients: "loopback" });
+    await adminCtx.request.patch(`${base()}/api/admin/mcp`, { data: { enabled: false }, headers: json });
     await agent.dispose();
+    await adminCtx.close();
+    await personCtx.close();
+  }
+});
+
+test("the admin card adds a client by hand and deletes it; /agents shows each tool's block", async ({ browser }) => {
+  const stamp = uniqueStamp();
+  const clientName = `E2E Hand Client ${stamp}`;
+  const adminCtx = await browser.newContext();
+  const personCtx = await browser.newContext();
+  await signIn(adminCtx, { name: `E2E Agents Admin3 ${stamp}`, admin: true });
+  await signIn(personCtx, { name: `E2E Agents Person3 ${stamp}` });
+  const json = { "content-type": "application/json" };
+  try {
+    expect((await adminCtx.request.patch(`${base()}/api/admin/mcp`, { data: { enabled: true }, headers: json })).status()).toBe(200);
+
+    // Add by hand → the new client ID is shown → delete it from its row.
+    const admin = await adminCtx.newPage();
+    await admin.goto("/admin/settings");
+    const card = admin.getByTestId("mcp-card");
+    await card.getByTestId("mcp-add-client").click();
+    const form = card.getByTestId("mcp-add-form");
+    await form.getByRole("radio", { name: "By hand" }).check();
+    await form.getByLabel("Client name").fill(clientName);
+    await form.getByLabel("Return addresses").fill("https://tool.example/oauth/callback");
+    await form.getByRole("button", { name: "Approve" }).click();
+    await expect(card.getByTestId("mcp-new-client-id")).toHaveText(/^mcp_[0-9a-f]{24}$/);
+    const row = card.getByTestId("mcp-client").filter({ hasText: clientName });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByTestId("mcp-client-id")).toHaveText(/^mcp_[0-9a-f]{24}$/);
+    admin.once("dialog", (d) => void d.accept());
+    await row.getByRole("button", { name: "Delete" }).click();
+    await expect(card.getByTestId("mcp-client").filter({ hasText: clientName })).toHaveCount(0);
+
+    // The built-in entries: Claude takes a client ID through its connector settings; Claude Code
+    // presents its own identity and needs the server URL alone.
+    const person = await personCtx.newPage();
+    await person.goto("/agents");
+    const claude = person.getByTestId("agents-snippet-claude");
+    await expect(claude).toContainText("Use your own OAuth client");
+    await expect(person.getByTestId("agents-client-id-claude")).toContainText(/mcp_[0-9a-f]{24}/);
+    await expect(person.getByRole("button", { name: "Copy the Claude client ID" })).toBeVisible();
+    const claudeCode = person.getByTestId("agents-snippet-claude-code");
+    await expect(claudeCode).toContainText("claude mcp add --transport http innobox");
+    await expect(claudeCode).not.toContainText("--client-id");
+    await expect(person.getByTestId("agents-snippet-vscode")).toBeVisible();
+    await expect(person.getByText("claude_desktop_config.json")).toHaveCount(0);
+  } finally {
+    await adminCtx.request.patch(`${base()}/api/admin/mcp`, { data: { enabled: false }, headers: json });
     await adminCtx.close();
     await personCtx.close();
   }

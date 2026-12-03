@@ -49,45 +49,41 @@ export async function revokeUserGrants(db: DbClient, userId: string, reason: "de
 }
 
 /** §3 erasure: the live grants are revoked (audited, reason `erased`), then every grant row of the
- *  person is deleted — their tokens and pending authorizations cascade. §25.14: a client's "first
- *  opened by" stops naming them. The moment stays, so a client that was waiting for verification
- *  still is, and nobody else is recorded in their place. */
+ *  person is deleted — their tokens and pending authorizations cascade. §47.16: "first opened by"
+ *  — on a client and on a waiting-list entry — stops naming them. The moment stays, so what was
+ *  waiting still is, and nobody else is recorded in their place. */
 export async function eraseUserGrants(db: DbClient, userId: string, actorUserId: string | null): Promise<void> {
   await revokeUserGrants(db, userId, "erased", actorUserId);
   await db.query(`delete from oauth_pending_authorizations where user_id = $1`, [userId]);
   await db.query(`delete from oauth_grants where user_id = $1`, [userId]);
   await db.query(`update oauth_clients set first_requested_by = null where first_requested_by = $1`, [userId]);
+  await db.query(`update oauth_client_requests set first_requested_by = null where first_requested_by = $1`, [userId]);
 }
 
 export interface OauthSweepSummary {
   tokens: number;
   pending: number;
-  clients: number;
+  /** Waiting-list entries nobody asked for in STALE_REQUEST_DAYS (§47.16). */
+  requests: number;
 }
 
-/** A client with no grant at all this long after registering is deleted, unless a platform admin
- *  has verified it (§25.3, §25.14). */
-export const UNUSED_CLIENT_DAYS = 7;
+/** A waiting-list entry nobody has asked for this long is forgotten (§47.16). */
+export const STALE_REQUEST_DAYS = 30;
 
 /**
  * The worker's hourly housekeeping (§25.13): expired codes and access tokens; consumed or expired
  * pending authorizations; refresh lineage past its idle lifetime (a rotated refresh token is kept
- * until then, so presenting it again is still detected as reuse); and clients that never got a
- * grant within 7 days of registering — except a verified one, which is never swept (§25.14). A held
- * client nobody verified in that time goes with the rest. Revoked grants themselves stay, as the
- * record of a person's connections; their tokens were deleted at revocation.
+ * until then, so presenting it again is still detected as reuse); and waiting-list entries nobody
+ * has asked for in 30 days (§47.16). Revoked grants themselves stay, as the record of a person's
+ * connections; their tokens were deleted at revocation. Clients are never deleted here (§47.2):
+ * platform admins approve them, and an approved client nobody has used yet — a built-in entry
+ * included — must stay.
  */
 export async function sweepOauth(db: DbClient): Promise<OauthSweepSummary> {
   const tokens = await db.query(`delete from oauth_tokens where expires_at < now()`);
   const pending = await db.query(
     `delete from oauth_pending_authorizations where consumed_at is not null or created_at < now() - interval '10 minutes'`,
   );
-  const clients = await db.query(
-    `delete from oauth_clients c
-      where c.created_at < now() - make_interval(days => $1)
-        and c.verified_at is null
-        and not exists (select 1 from oauth_grants g where g.client_id = c.id)`,
-    [UNUSED_CLIENT_DAYS],
-  );
-  return { tokens: tokens.rowCount ?? 0, pending: pending.rowCount ?? 0, clients: clients.rowCount ?? 0 };
+  const requests = await db.query(`delete from oauth_client_requests where last_requested_at < now() - make_interval(days => $1)`, [STALE_REQUEST_DAYS]);
+  return { tokens: tokens.rowCount ?? 0, pending: pending.rowCount ?? 0, requests: requests.rowCount ?? 0 };
 }

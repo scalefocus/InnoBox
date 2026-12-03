@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.34 — draft for review** (2026-12-01; v0.2 added the UI and CI/CD
+> Status: **v0.35 — draft for review** (2026-12-02; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -156,7 +156,14 @@
 > application* notice now lasts until an admin verifies, not until the first approval;
 > the registered-clients list gains destinations, a state and *first opened by*; and a
 > registrant can read or delete its own registration through an RFC 7592 endpoint, never
-> change it (§25.14)).
+> change it (§25.14); v0.35 (2026-12-02) specified **MCP clients approved by
+> administrators** (§47): dynamic client registration is retired (`/oauth/register`
+> answers 410), a platform admin approves each client by its published identity URL or
+> by hand, Claude Code, VS Code and Claude are approved at upgrade, and the AI agents
+> page builds each tool's block from its approved client. It replaces v0.34's verified
+> applications: a verified client becomes an approved one, the *Unverified applications*
+> setting and the waiting page go, and events 29 and 30, *first opened by* and the
+> client-configuration endpoint carry over, re-anchored on approval (§47.16)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
 > and a requirements interview with the product owner. This is a **brand-new
@@ -291,10 +298,11 @@ Cross-cutting requirements:
    submission into a separate intake table and **reads nothing** — no challenge,
    solution, user, namespace, impact area, count or setting other than its own privacy
    notice ever reaches it. The agent-access protocol endpoints (§25.2) are not a third
-   surface: the ones that take no credential — OAuth metadata, client registration,
-   token exchange and revocation — read no application data; the client-configuration
-   endpoint (§25.14) takes a registration token bound to one client and reads that
-   client's own registration and nothing else; and the MCP endpoint
+   surface: the ones that take no credential — OAuth metadata, the retired
+   client-registration endpoint (§47.2), token exchange and revocation — read no
+   application data; the client-configuration endpoint (§47.16) takes a registration
+   token bound to one client and reads that client's own registration and nothing else;
+   and the MCP endpoint
    itself requires a bearer token bound to a person and applies this same filter.
 3. **Anonymity is enforced at the API layer, everywhere** — lists, details, search,
    exports, e-mails, in-app notifications, webhook payloads (§12.4) and MCP tool
@@ -842,7 +850,7 @@ these rules close the generic web-platform paths by which it could.
   The JSON `Content-Type` rule likewise does not apply to the report sink, which takes
   the two CSP report media types instead (above). The §25 agent-access routes sit
   outside `/api/*`: `POST /oauth/consent` carries this same `Origin` check, while
-  `/mcp`, `/oauth/register` (with the §25.14 client-configuration path beneath it),
+  `/mcp`, `/oauth/register` (with the §47.16 client-configuration path beneath it),
   `/oauth/token` and `/oauth/revoke` are exempt — they are
   called by programs, carry no cookie and never read a session (§25.3). The consent
   page carries the base `form-action` like every other page — its approval is
@@ -869,13 +877,16 @@ these rules close the generic web-platform paths by which it could.
     `PROXY_MAX_BODY_SIZE`. The per-route limits above are the real ones.
   - The CSP report sink: **64 KB** (above).
 - **Outbound requests.** The only user-configured outbound HTTP the platform makes is
-  the channel webhook (§12.4) and the §22 AI provider, which obeys the same rules (with
-  its own timeouts, §22.6). Each is `https` on port 443 only, refuses private,
+  the channel webhook (§12.4), the §22 AI provider, which obeys the same rules (with
+  its own timeouts, §22.6), and the MCP client identity document a platform admin asks
+  to fetch (§47.4), which obeys them too as a single `GET` with a 5 s timeout and a
+  64 KiB body cap. Each is `https` on port 443 only, refuses private,
   loopback, link-local and other non-public addresses after DNS resolution, connects to
   the vetted address, follows no redirects, ignores proxy environment variables, and
   times out after 10 s. The one exception is an AI provider host an operator lists in
   `AI_ALLOWED_PRIVATE_HOSTS` (§2.3, §22.2), which may resolve to private addresses —
-  never loopback or link-local. Channel webhooks have no such exception.
+  never loopback or link-local. Channel webhooks and identity documents have no such
+  exception.
 - **Rate limiting** — per signed-in user, token-bucket, held in the web process
   (v1 runs one web instance; the buckets reset on restart, which is acceptable for an
   abuse brake). Limits:
@@ -901,6 +912,9 @@ these rules close the generic web-platform paths by which it could.
   - sending a real-user-monitoring beacon (§14.12) — **20 per minute** (the `rum`
     bucket; its 429s are **not** recorded in the system log — telemetry must never
     turn into log noise);
+  - previewing, approving or refreshing an MCP client by its identity URL (§47.11) —
+    **30 per minute** per platform admin (the `mcp-client-fetch` bucket: each may make
+    InnoBox fetch a document);
   - every other state-changing API request — **120 per minute**.
   An exceeded limit answers **429** with `Retry-After` and a plain message ("Too many
   requests — try again shortly."). Rate-limit rejections are **logged** (structured
@@ -2927,8 +2941,8 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 26 | Mentioned in a solution (§43.6) | The mentioned person only — once per person per solution, at the first moment they can see it, and never while it is `rejected`, `not_selected` or `withdrawn`; not written for a member of the solution's team or while their *Mentions* preference is off. Names the sender unless the solution is anonymous. Actionable: immediate, never digested |
 | 27 | Mentioned in a comment (§44.6) | The mentioned person only — once per person per comment, at the save that mentions them; only someone who can read the thread at that moment can be mentioned. Written **instead of** event 6 for that person and that comment; not written while their *Mentions* preference is off, and event 6 then reaches them by its own rules. Always names the commenter. Actionable: immediate, never digested |
 | 28 | Added to the innovation board (§45.6) | The person a platform admin added — never an admin who added themselves, and nobody on a removal. Actionable: immediate, never digested, not mutable |
-| 29 | AI application waiting for verification (§25.14) | All platform admins, except the person who ran into the hold — an admin attention event: never mutable, never digested. Once per application, and at most three that one person can cause in 24 hours |
-| 30 | AI application verified (§25.14) | The person recorded as the application's *first opened by*, when the application was held and they are not connected through it — never the admin who verified it. Actionable: immediate, never digested, not mutable |
+| 29 | AI tool waiting for approval (§47.16) | All platform admins, except the person who was refused — an admin attention event: never mutable, never digested. Once per waiting identity URL or older registration, and at most three that one person can cause in 24 hours |
+| 30 | AI tool approved (§47.16) | The person recorded as its *first opened by*, when they are not connected through it — never the admin who approved it. Actionable: immediate, never digested, not mutable |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
@@ -5249,13 +5263,12 @@ delegated per namespace.**
   notice entered and an e-mail transport available), the privacy notice, and the
   read-only public address. Audited as `settings.public_submissions_changed`.
 - **AI agents (MCP)** — the §25.10 card: *Allow AI agents to connect* (**off** by
-  default), *Allow restricted content over MCP* (**off** by default), *Unverified
-  applications* (which ones may ask a person for a connection — by default only those
-  on the person's own computer, §25.14), the
-  access- and refresh-token lifetimes, the read-only server URL, and the registered
-  clients with Verify / Remove verification and Block / Unblock. Audited as
-  `settings.mcp_changed`, `mcp.client_verified`, `mcp.client_unverified`,
-  `mcp.client_blocked` and `mcp.client_unblocked`.
+  default), *Allow restricted content over MCP* (**off** by default), the
+  access- and refresh-token lifetimes, the read-only server URL, the MCP clients a
+  platform admin approves, edits, refreshes, blocks and deletes (§47.9), and the AI
+  tools waiting for approval (§47.16). Audited as
+  `settings.mcp_changed`, `mcp.client_approved`, `mcp.client_updated`,
+  `mcp.client_deleted`, `mcp.client_blocked` and `mcp.client_unblocked`.
 - **Hype** — one switch, *Weekly hype*, **off by default** (§26.8): shows or hides
   every §26 surface and closes the hype route; existing hypes, awards and badges are
   kept. Audited as `settings.hype_enabled_changed`.
@@ -6247,13 +6260,12 @@ anomalies. Since v0.10 also:
 - **gamification** — `settings.gamification_enabled_changed` and the one-time
   `gamification.backfilled` (actor system, counts only, §23.11);
 - **agent access** — `mcp.grant_created`, `mcp.grant_revoked` (with its reason),
-  `mcp.client_blocked`, `mcp.client_unblocked`, `mcp.client_verified`,
-  `mcp.client_unverified`, `mcp.client_deleted` (a registrant deleting its own
-  registration, when that ended a connection or removed a verified application —
-  §25.14) and `settings.mcp_changed`; and every
+  `mcp.client_approved`, `mcp.client_updated`, `mcp.client_deleted` (by a platform
+  admin, or by a registrant deleting its own registration — §47.12, §47.16),
+  `mcp.client_blocked`, `mcp.client_unblocked` and `settings.mcp_changed`; and every
   write made through MCP keeps its usual action name with `source: "mcp"` and the
-  client name in the payload (§25.13). Reads, client registrations and token issue and
-  rotation are not audited;
+  client name in the payload (§25.13). Reads and token issue and rotation are not
+  audited;
 - **hype** — `hype.given` (actor the hyper, target the item, `after: { weight }`; under
   All only, as `like.*`) and `settings.hype_enabled_changed` (§26.11). The awards, the
   Talent Scout badge and event 16 are not audited, as no award is;
@@ -6662,9 +6674,10 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   **`admin/ai/display-name`**, **`admin/ai/timeouts`**, **`admin/ai/switches`** (§22.9);
   **`admin/trash`** (`GET`, §10.4); **`admin/public-submissions`** with its `:id`,
   `accept`, `decline`, `discard`, `erase-contact` and `count` routes (§24.9);
-  **`admin/mcp`** (`GET`/`PATCH`), **`admin/mcp/clients`** (`GET`),
-  **`admin/mcp/clients/:id/block`** / **`…/unblock`** (`POST`) (§25.13) and
-  **`admin/mcp/clients/:id/verify`** / **`…/unverify`** (`POST`) (§25.14);
+  **`admin/mcp`** (`GET`/`PATCH`), **`admin/mcp/clients`** (`GET`/`POST`),
+  **`admin/mcp/clients/preview`** (`POST`), **`admin/mcp/clients/:id`**
+  (`PATCH`/`DELETE`), **`admin/mcp/clients/:id/block`** / **`…/unblock`** (`POST`) and
+  **`admin/mcp/clients/waiting/:id`** (`DELETE`) (§25.13, §47.11, §47.16);
   **`admin/topics`** (`GET`/`POST`) and **`admin/topics/:id`** (`PATCH`/`DELETE`)
   (§34.9);
   **`admin/feature-ideas`** (`GET ?tab=`), `admin/feature-ideas/count`, and
@@ -6691,9 +6704,10 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/token`,
   `/oauth/revoke` (no session; read no application data), `GET` and `DELETE
   /oauth/register/:client_id` (that client's own registration token; its own
-  registration only — §25.14), `/oauth/authorize` and
+  registration only — §47.16), `/oauth/authorize` and
   `/oauth/consent` (session), and `POST /mcp` (bearer token only) — all **503** while
-  agent access is off (§25.2, §25.10)
+  agent access is off (§25.2, §25.10), except `/oauth/register`, which is retired and
+  answers **410** to every method, on or off (§47.2)
 - `ai/draft` (`GET` availability, `POST` a draft — §22.10), `ai/summary/:parentType/:number`
   (`GET` the cached summary, `POST` to make or refresh it — §22.13); triage notes ride on
   the challenge detail and triage-queue payloads for the roles that may see them (§22.11)
@@ -8382,7 +8396,7 @@ administration is reachable through it (§25.6).
 |---|---|---|
 | 1 | **Read + contribute.** Agents search and read; they submit challenges, propose solutions, edit and resubmit the person's own items, comment and follow. Nothing else. | The useful work is drafting and finding; deciding stays with people. |
 | 2 | **No status transitions, assignment, triage, reveal, withdraw, delete or administration** — for any role, including committee members, assignees and admins. | Closes agent-speed triage and the self-approval path where one identity authors and validates. |
-| 3 | **InnoBox is its own OAuth 2.1 authorization server**; the person signs in with Entra and consents in the browser. PKCE, open dynamic client registration, short-lived rotating tokens. | No secret in any client config; every connection is visible and revocable. |
+| 3 | **InnoBox is its own OAuth 2.1 authorization server**; the person signs in with Entra and consents in the browser. PKCE, clients approved by platform admins (§47; open dynamic client registration until v2.0.0), short-lived rotating tokens. | No secret in any client config; every connection is visible and revocable; every client has an accountable approver. |
 | 4 | **Off by default.** A platform admin switches it on in Platform settings. | Sending InnoBox content to agents is a per-deployment choice. |
 | 5 | **Restricted content (namespace-only or shared with specific people) is invisible through MCP** unless a platform admin turns on *"Allow restricted content over MCP"* (off by default). | The agent's model is outside InnoBox's control — the same rule as the AI provider (§22.7). |
 | 6 | **Any active user** may connect once it is on. | Consumption is universal (§4.2); per-connection revoke and per-client block cover incidents. |
@@ -8392,7 +8406,7 @@ administration is reachable through it (§25.6).
 | 10 | **Visible attribution.** Items and comments created through MCP carry a **"via agent"** tag wherever people read them. | Reviewers and readers should know how a contribution arrived. The person is still the author. |
 | 11 | **Points as normal, plus four "first" badges.** MCP contributions earn §23 points like any other; four one-off badges mark a person's first agent milestones. | The person is responsible for what their agent submits; the badges encourage trying it. |
 | 12 | **Tools only.** No MCP resources and no prompts in v1. | Tools cover the use cases; resources would be a second read path to keep masked. |
-| 13 | **Registration stays open; a platform admin verifies applications**, and a setting decides which unverified ones may ask a person for a connection — by default only those that return to the person's own computer (§25.14). | An MCP client registers itself before anyone has signed in, so a credential on registration would end connecting by URL alone. A registration is harmless until it is put in front of a person; that is where the gate sits. |
+| 13 | **Platform admins approve every client; nothing registers itself** (§47). v1.33.0 kept registration open behind an admin's verification (§25.14); v2.0.0 replaced that. | An endpoint that creates state for an anonymous caller cannot be made attributable. Tools that publish an identity document still connect with the server URL alone. |
 
 ### §25.2 Shape and placement
 
@@ -8403,9 +8417,9 @@ expired rows (§25.13).
 |---|---|---|
 | `GET /.well-known/oauth-protected-resource` | none | RFC 9728 resource metadata for `<PUBLIC_BASE_URL>/mcp` — also served at the path-suffixed `/.well-known/oauth-protected-resource/mcp` (RFC 9728 §3.1), where MCP clients look first |
 | `GET /.well-known/oauth-authorization-server` | none | RFC 8414 server metadata |
-| `POST /oauth/register` | none | RFC 7591 dynamic client registration |
-| `GET`, `DELETE /oauth/register/:client_id` | that client's registration token | RFC 7592: a registrant reads or deletes its own registration (§25.14) |
-| `GET /oauth/authorize` | session | Validates the request, then shows the consent page (signed out → Entra sign-in, then back) — or the waiting page for a held client (§25.14) |
+| `/oauth/register` | none | Retired: **410** to every method (§47.2) |
+| `GET`, `DELETE /oauth/register/:client_id` | that client's registration token | RFC 7592: a client that registered itself under v1.33.0 reads or deletes its own registration (§47.16) |
+| `GET /oauth/authorize` | session | Validates the request, then shows the consent page (signed out → Entra sign-in, then back) |
 | `POST /oauth/consent` | session | Approve or deny; answers with the forwarding page that sends the browser on to the client's `redirect_uri` (§25.3) |
 | `POST /oauth/token` | none (PKCE) | Code exchange and refresh-token rotation |
 | `POST /oauth/revoke` | none | RFC 7009 token revocation |
@@ -8425,10 +8439,11 @@ expired rows (§25.13).
   session.
 - **The bundled proxy** needs no change: all of these paths already reach `web`.
 - **Invariant 2 still holds.** The endpoints that need no credential (the two metadata
-  documents, register, token and revoke) read no challenge, solution, user, namespace,
-  count or setting other than the `mcp_enabled` switch; the client-configuration
-  endpoint reads the one registration its token belongs to (§25.14); `/mcp` is
-  authenticated; `/oauth/authorize` and `/oauth/consent` need a session.
+  documents, the retired register endpoint, token and revoke) read no challenge, solution,
+  user, namespace, count or setting other than the `mcp_enabled` switch; the
+  client-configuration endpoint reads the one registration its token belongs to
+  (§47.16); `/mcp` is authenticated; `/oauth/authorize` and `/oauth/consent` need a
+  session.
 
 ### §25.3 Authorization
 
@@ -8436,25 +8451,22 @@ expired rows (§25.13).
   client-credentials grant. **Resource indicators (RFC 8707)** are required: the
   `resource` must be exactly `<PUBLIC_BASE_URL>/mcp`, and a token minted for it is
   accepted nowhere else.
-- **Open dynamic client registration.** Any MCP client may register and receives a
-  `client_id`. Registration alone grants nothing — a person still has to sign in and
-  consent, and an application that no platform admin has verified may be **held**
-  before it can even ask (§25.14). Limited to **10 registrations per IP per hour**; a
-  client with **no grant after 7 days** that no admin has verified is deleted by the
-  worker's hourly housekeeping sweep (§2). The response also carries a
-  `registration_access_token` and a `registration_client_uri`, with which the
-  registrant can read or delete its own registration — never change it (§25.14).
+- **Clients are approved by platform admins (§47).** Nothing registers itself: a client
+  exists because a platform admin approved its identity URL or entered it by hand, and
+  `/oauth/authorize` serves approved, unblocked clients only. (Until v2.0.0 registration
+  was open: any MCP client could register, 10 per IP per hour, and a client with no
+  grant after 7 days was swept; v1.33.0 added an admin's verification and a hold on
+  unverified hosted applications, which §47 replaced. `/oauth/register` now answers
+  410, §47.2.)
 - **Public clients only** (`token_endpoint_auth_method = none`): desktop and CLI
   clients cannot keep a secret; PKCE is the compensating control.
-- **Redirect URIs are exact-match**, registered up front. Loopback
+- **Redirect URIs are exact-match**, approved up front (§47.6). Loopback
   (`http://127.0.0.1:<port>`, `http://[::1]:<port>` and `http://localhost:<port>` — the
-  form Claude Code and the MCP SDKs register) matches **on any port**, with the same
-  host, path and query, as MCP desktop and CLI clients require; every other URI must be
-  `https` or a custom app scheme. No wildcards. `client_name` is required, 1–80 printable characters.
-  `client_uri` and `logo_uri`, when sent, must be well-formed **`https:` URLs** (≤ 2048
-  characters, no credentials); anything else is `invalid_client_metadata`. They are still
-  never fetched or rendered — the rule exists so that a future admin view cannot be
-  handed a `javascript:` value.
+  form Claude Code and the MCP SDKs use) matches **on any port**, with the same host,
+  path and query, as MCP desktop and CLI clients require; every other URI must be
+  `https` or a custom app scheme. No wildcards. A client's name and its `client_uri` and
+  `logo_uri` follow §47.3 and §47.4; the last two are stored only when `https` and are
+  never fetched or rendered.
 - **A parameter supplied twice is rejected** on `/oauth/authorize`, before
   `client_id` or `redirect_uri` is read, with the non-redirecting error page — a
   duplicated `redirect_uri` can never be resolved to the registered one.
@@ -8467,30 +8479,25 @@ expired rows (§25.13).
   challenges are not shared with agents."* It says the connection can be revoked on
   **AI agents** (§25.9). **Approve** writes or refreshes the `oauth_grants` row;
   **Deny** returns the person to the client with `access_denied`.
-  **Against consent phishing (added in v1.16)** — registration is open, so a
-  look-alike `client_name` costs an attacker nothing; the page therefore makes the
-  *destination* the thing the person reads, not the name:
+  **Against consent phishing (added in v1.16, revised in v2.0.0 — §47.5)** — the page
+  makes the *destination* the thing the person reads, not the name:
   - the heading is the destination, not the client: for a loopback redirect
     *"Connect <client> on **this computer**?"*; for an `https` or custom-scheme redirect
     *"Connect <client> at **<host>** (or *<scheme>://*)?"* with the host (or scheme)
     rendered as the most prominent text on the page, and the sentence *"Approving
     sends an access code to <host>. Only approve a connection you started from your own
     AI tool."* beneath it;
-  - a client that **no platform admin has verified** (§25.14) carries an
-    **"Unverified application"** notice above the buttons, in the warn tone: *"An
-    administrator has not verified this application."*, then *"Nobody in your
-    organization has connected it before."* while it has no `oauth_grants` row
-    (revoked or not), and *"It was registered <n> minutes ago."* (or hours) while it
-    is under 24 hours old. **Only an admin's verification removes the notice.** Before
-    §25.14 it went away once any one person had approved the client and a day had
-    passed, so a single approval cleared the warning for everyone who came after. A
-    verified client shows nothing extra, whatever its age;
+  - one muted line above the buttons: *"Approved for InnoBox by its administrators."*
+    It replaces, since v2.0.0, the **"Unverified application"** notice, which warned
+    about a client no platform admin had verified (v1.33.0; before that, one nobody had
+    approved or that had registered under 24 hours earlier); every client that reaches
+    the page is now approved (§47.5);
   - the **Approve** button is secondary-styled until the person ticks *"I started this
     connection from my own AI tool"* (the checkbox is part of the form and the handler
     refuses an approve without it — **400**); **Deny** needs nothing.
-  Platform admins verify a client, hold unverified ones back (§25.14) and block one
-  (§25.10). There is still no allow-list of names — it would only be matched by the
-  next look-alike: verification is given to one registration, never to a name.
+  Platform admins approve, block and delete clients (§47.9). There is still no
+  allow-list of names — it would only be matched by the next look-alike: approval is
+  given to one client, never to a name.
 - **The validated request travels through the database, not the form.** Rendering
   `/oauth/authorize` stores the validated request in `oauth_pending_authorizations`
   and the form carries only that row's id and the approve/deny choice. The consent
@@ -8601,10 +8608,10 @@ expired rows (§25.13).
 - **Blocked clients.** A client a platform admin has blocked (§25.10) cannot obtain a
   new grant, exchange a code, refresh or call `/mcp`; its grants stay, so unblocking
   restores them.
-- **Held clients.** A client the *Unverified applications* setting holds back
-  (§25.14) cannot ask for a new grant: `/oauth/authorize` answers with the waiting
-  page. Nothing else about it changes — the grants it already has keep exchanging,
-  refreshing and calling `/mcp`. Block is what stops a client that is in use.
+- **Unapproved clients.** A client that registered itself and was never approved
+  (§47.7) cannot ask for a new grant: `/oauth/authorize` refuses it (§47.5). Nothing
+  else about it changes — the grants it already has keep exchanging, refreshing and
+  calling `/mcp`. Block is what stops a client that is in use.
 
 ### §25.4 One code path
 
@@ -8745,10 +8752,12 @@ the server is on or while the person still holds a connection. Any authenticated
 
 - **Connect.** The server URL (`<PUBLIC_BASE_URL>/mcp`) and ready-to-copy
   configuration for **Claude Code** (`claude mcp add --transport http innobox <url>`),
-  **Claude Desktop** and **VS Code** (JSON). No snippet contains a credential — the
-  client registers itself and the person approves it in the browser. Each snippet is
-  one copy target with a *"Copied"* confirmation, and none renders before the URL has
-  loaded.
+  **Claude** (the custom-connector steps; until v2.0.0 a Claude Desktop JSON snippet)
+  and **VS Code** (JSON), each built from the client a platform admin approved for that
+  tool (§47.8). No snippet contains a credential — a client ID, where a tool needs one,
+  is not a secret — and the person approves the connection in the browser. Each
+  snippet is one copy target with a *"Copied"* confirmation, and none renders before
+  the URL has loaded.
 - **Connections.** One row per live grant: client name, when it was authorized, last
   used (through the shared formatter), and **Revoke** — immediate, ends the grant and
   every token under it, audited `mcp.grant_revoked`.
@@ -8767,17 +8776,13 @@ A **platform-admin** card on `/admin/settings` — **AI agents (MCP)** (§14.3):
   user runs. InnoBox does not control that model."*
 - **Access token lifetime** (minutes, 5–1440, default 60) and **refresh token
   lifetime** (days, 1–365, default 90), validated server-side.
-- **Unverified applications** — `mcp_unverified_clients`: which applications that no
-  admin has verified may ask a person for a connection. *Any application* / *Only on
-  the person's own computer* (the default) / *None — verify first* (§25.14).
-- The read-only **server URL**, the number of live connections, of registered clients
-  and of applications **waiting for verification**, and the **registered clients**
-  list — name, destinations, state, registration date, first opened by, last used,
-  live connections — with **Verify** / **Remove verification** and **Block** /
-  **Unblock** per client (§25.14).
+- The read-only **server URL**, the number of live connections, of approved clients
+  and of AI tools **waiting for approval** (§47.16), and the **clients** list of §47.9
+  — add, approve, edit, refresh, **Block** / **Unblock** and delete.
 - **Off means dormant, not revoked.** Clients, grants and refresh tokens survive; every
   `/mcp`, `/oauth/*` and `/.well-known/oauth-*` request answers **503** *"Agent access
-  is turned off."*; turning it back on resumes every connection with no new consent.
+  is turned off."* (except the retired `/oauth/register`, which answers 410 either way,
+  §47.2); turning it back on resumes every connection with no new consent.
 - **No "revoke everything" button.** Per-client block and per-person revoke cover an
   incident at the right size; an organization-wide purge only forces everyone to
   reconnect.
@@ -8791,22 +8796,23 @@ A **platform-admin** card on `/admin/settings` — **AI agents (MCP)** (§14.3):
   on, and each (person, client) bucket allows **half** of it. Read tools take the
   `search` bucket's limits; write tools the bucket of their `/api` route — `create` for
   `submit_challenge` and `propose_solution`, `comment` for `post_comment`, `mutation`
-  for the rest — so an agent gets no more throughput than a person. Registration:
-  10 per IP per hour; `/oauth/token`, the client-configuration endpoint (§25.14) and
-  unauthenticated `/mcp` calls: 60 per IP per minute, one shared bucket.
+  for the rest — so an agent gets no more throughput than a person. `/oauth/token`,
+  the client-configuration endpoint (§47.16) and unauthenticated `/mcp` calls: 60 per
+  IP per minute, one shared bucket. (The registration limit went with registration,
+  §47.2.)
 - **Body cap:** the §2.4 JSON limit (1 MB) on `/mcp` and every OAuth route.
 - **System log (§14.7).** Tool calls follow its rules — a 403, 409, 422 or 429 from a
   tool is recorded with `route = /mcp`, the tool name in the message and the person.
-  Three carve-outs beyond its usual set: `mcp_refresh_reuse_detected` (the grant was
-  revoked), `mcp_client_blocked` (a blocked client tried again) and `mcp_client_held`
-  (an unverified client was held at `/oauth/authorize`, with the person — §25.14), all
-  naming the client. Ordinary 401s are not recorded.
+  Carve-outs beyond its usual set: `mcp_refresh_reuse_detected` (the grant was
+  revoked) and `mcp_client_blocked` (a blocked client tried again), both naming the
+  client, and the throttled `mcp_client_not_approved` and
+  `mcp_client_redirect_mismatch` (§47.5). Ordinary 401s are not recorded.
 - **Never logged anywhere:** access tokens, refresh tokens, authorization codes,
   `code_verifier`, or any `Authorization` header value.
 - **Metrics (§2):** `innobox_mcp_tool_calls_total{tool,outcome}`,
-  `innobox_mcp_tokens_total{event="issued|refreshed|revoked|reuse"}`,
-  `innobox_mcp_registrations_total`, and — with §25.14 —
-  `innobox_mcp_registrations_deleted_total` and `innobox_mcp_clients_held_total`.
+  `innobox_mcp_tokens_total{event="issued|refreshed|revoked|reuse"}` and
+  `innobox_mcp_registrations_deleted_total` (§47.16). (`innobox_mcp_registrations_total`
+  and v1.33.0's `innobox_mcp_clients_held_total` were removed in v2.0.0, §47.12.)
 
 ### §25.12 Gamification — points and the agent badges
 
@@ -8844,7 +8850,11 @@ A **platform-admin** card on `/admin/settings` — **AI agents (MCP)** (§14.3):
 - **`oauth_clients`** — id (uuid PK), `client_id` (opaque, unique), `client_name`,
   `client_uri`, `logo_uri` (stored, never fetched or shown), `redirect_uris` (text[]),
   `software_id`, `software_version`, `registered_ip`, `created_at`, `last_used_at`,
-  `blocked_at` (nullable).
+  `blocked_at` (nullable); since v1.33.0, `first_requested_by`, `first_requested_at`,
+  `hold_notified_at` and `registration_token_hash` (§47.16); and, since v2.0.0,
+  `source`, `app`, `approved_at`, `approved_by_user_id` and `metadata_fetched_at`
+  (§47.10).
+- **`oauth_client_requests`** — the waiting list of identity URLs (§47.16).
 - **`oauth_grants`** — id, `user_id` (FK `users`, cascade), `client_id` (FK
   `oauth_clients`, cascade), `scope`, `created_at`, `last_used_at`, `revoked_at`,
   `revoked_by` (nullable FK `users`, set null). **One live grant per (person, client)**
@@ -8863,19 +8873,19 @@ A **platform-admin** card on `/admin/settings` — **AI agents (MCP)** (§14.3):
 - **`platform_settings`** gains `mcp_enabled` (false), `mcp_restricted_content_enabled`
   (false), `mcp_access_token_ttl_minutes` (60), `mcp_refresh_token_ttl_days` (90).
 - **Sweep.** The worker's hourly housekeeping sweep (§2) deletes expired codes and
-  access tokens, consumed or expired pending authorizations, refresh lineage older than
-  `mcp_refresh_token_ttl_days`, and clients with no grant after 7 days that no admin
-  has verified (§25.14).
-- **§25.14 adds** its own columns, setting, notification types and routes; they are
-  listed there.
-- **Erasure (§3)** deletes the person's grants (their tokens cascade).
+  access tokens, consumed or expired pending authorizations, refresh lineage older
+  than `mcp_refresh_token_ttl_days`, and waiting-list entries nobody has asked for in
+  30 days (§47.16). It no longer deletes clients (§47.2).
+- **Erasure (§3)** deletes the person's grants (their tokens cascade) and clears
+  *first opened by* where it names them, keeping the date (§47.16).
   `mcp_client_name` is not personal data and stays.
 
 **API (§16).** The OAuth and MCP endpoints of §25.2; `GET /api/me/agents` (server URL,
 on/off, the person's connections) and `DELETE /api/me/agents/:grantId` (revoke);
 `GET`/`PATCH /api/admin/mcp` (the §25.10 settings and counts),
-`GET /api/admin/mcp/clients`, `POST /api/admin/mcp/clients/:id/block` and `…/unblock`
-— platform admin only (**403** for namespace admins). Detail payloads gain `viaAgent`
+`GET /api/admin/mcp/clients`, `POST /api/admin/mcp/clients/:id/block` and `…/unblock`,
+and the client-management routes of §47.11 — platform admin only (**403** for
+namespace admins). Detail payloads gain `viaAgent`
 (§25.8).
 
 **Audit (§15).** Writes made through MCP keep the existing action names
@@ -8883,10 +8893,11 @@ on/off, the person's connections) and `DELETE /api/me/agents/:grantId` (revoke);
 add `source: "mcp"` and `client: "<client name>"` to the payload, so the audit browser
 can find them. New rows: `mcp.grant_created`; `mcp.grant_revoked` with `reason:
 "user" | "deactivated" | "erased" | "refresh_reuse" | "code_reuse" | "client_deleted"`;
-`mcp.client_blocked`; `mcp.client_unblocked`; `mcp.client_verified`,
-`mcp.client_unverified` and `mcp.client_deleted` (§25.14); and `settings.mcp_changed`
-(`after` carries the five settings).
-All `mcp.*` rows sit under the Admin chip. **Not audited:** reads, registrations, token
+`mcp.client_blocked`; `mcp.client_unblocked`; `mcp.client_approved`, `mcp.client_updated`
+and `mcp.client_deleted` (§47.12, §47.16); and `settings.mcp_changed` (`after` carries
+the four settings). Rows `mcp.client_verified` and `mcp.client_unverified` written under
+v1.33.0 stay, as every audit row does. All `mcp.*` rows sit under the Admin chip.
+**Not audited:** reads, token
 issue and rotation (they are metrics), and follows (as on the web).
 
 **Tests.**
@@ -8894,10 +8905,10 @@ issue and rotation (they are metrics), and follows (as on the web).
   `https`, custom schemes, no wildcards); duplicate-parameter rejection; refresh
   rotation and reuse detection; TTL bounds; the restricted-content filter; the "via
   agent" masking on anonymous items; the four badges, including the replay on
-  self-reveal and the `agent_connected` ledger check; `client_uri`/`logo_uri` must be
-  `https`; the consent page's destination heading, loopback wording and unverified
-  notice (shown until an admin verifies, with its never-approved and under-24-h lines
-  — §25.14) and the approve checkbox requirement; the
+  self-reveal and the `agent_connected` ledger check; an identity document's
+  `client_uri`/`logo_uri` are stored only when `https`; the consent page's destination
+  heading, loopback wording, approval line (§47.5) and the approve checkbox
+  requirement; the
   consent, forwarding and error pages carry the `same-origin` referrer policy and
   never `no-referrer`; the forwarding page's refresh target and its **Continue** link
   are one and the same HTML-escaped URL (a redirect URI and a `state` full of markup
@@ -8913,7 +8924,8 @@ issue and rotation (they are metrics), and follows (as on the web).
   target is the pending row's redirect URI with `code`/`state`/`iss` or
   `error=access_denied`/`state`/`iss`; a second submit of the same form is 400 and
   carries no target.
-- *Integration:* register → authorize → consent → token → `/mcp` → refresh → revoke;
+- *Integration:* an approved client (§47) → authorize → consent → token → `/mcp` →
+  refresh → revoke;
   the pending authorization is single-use, expires and is bound to its person; a
   session cookie on `/mcp` is ignored; every tool's RBAC and visibility, **including
   negative cases** — a restricted challenge is invisible to every tool for an outsider,
@@ -8936,280 +8948,19 @@ issue and rotation (they are metrics), and follows (as on the web).
   forwarding page, with the policy enforced** — the base `form-action`, which names
   no client origin, so a regression to a redirect fails this step.
 
-### §25.14 Verified applications and self-service registration
+### §25.14 Verified applications (v1.33.0) — replaced by §47
 
-`POST /oauth/register` answers anyone with a working `client_id` for a name and a
-callback address the caller chose. That is how MCP clients connect by URL alone, and it
-is also what a security review reports: nothing vouches for a registered client, a
-look-alike name can be put in front of a person, and the list of clients fills with
-entries nobody in the organization created. This section keeps registration open and
-adds what was missing around it — an admin's **verification**, a **hold** on
-applications nobody has verified, a name to ask about each one, and a way for a
-registrant to **remove its own registration**.
+v1.33.0 kept dynamic client registration open and added a platform admin's
+**verification** of each registration, a setting (*Unverified applications*) that held
+unverified hosted applications back behind a waiting page, two notifications (events
+29 and 30), a record of who first opened each application, and an RFC 7592 endpoint
+through which a registrant could read or delete its own registration.
 
-**Decisions.**
-
-| # | Decision | Why |
-|---|---|---|
-| 1 | **Registration stays open and takes no credential.** | An MCP client registers itself before anyone has signed in. A session or an initial access token on `/oauth/register` would end connecting by URL alone, for every client. |
-| 2 | **A platform admin verifies a registration** — one row, never a name, a host or a software id. | A name costs an attacker nothing, and a rule that matches names is matched by the next look-alike (§25.3). |
-| 3 | **A setting decides which unverified applications may ask a person for a connection:** any, only those that return to the person's own computer, or none. **Default: own computer only.** | With PKCE, a code sent to a loopback address reaches only software already running on that person's machine, so a remote attacker gains nothing by registering one. An `https` or custom-scheme destination is where a look-alike can collect a code — those wait for an admin. |
-| 4 | **A hold stops new consents only.** Connections that already exist keep working. | Tightening the setting must never cut off working agents. Block (§25.10) is the tool for a client that is in use. |
-| 5 | **Platform admins are told once per held application** (event 29); **the first person who tried is told when it is verified** (event 30). | Without the first, a held application waits unseen. Without the second, the person can only keep retrying. |
-| 6 | **Neither notification carries the application's name or destination.** | Both are text an anonymous registrant chose. A message InnoBox sends must not carry it into an admin's inbox; the admin reads it on the card, beside the destination. |
-| 7 | **The first person to open an application's approval page is recorded** and shown to platform admins as *first opened by*. | It gives the admin someone to ask before verifying. It is who opened the page — which a crafted link can cause — not who registered. |
-| 8 | **A registrant can read and delete its own registration (RFC 7592), never change it.** | What an admin verified and what people approved cannot change underneath them. A client that wants other redirect URIs registers again. |
-| 9 | **Deleting a registration ends every connection made through it.** | A deleted client that kept working tokens would not be deleted. The audit log keeps who was connected. |
-
-**The setting — `mcp_unverified_clients`.** On the §25.10 card as **Unverified
-applications**, a three-way choice:
-
-| Value | Label | An unverified application may ask for a connection… |
-|---|---|---|
-| `any` | *Any application* | always (the behaviour before this section) |
-| `loopback` | *Only on the person's own computer* | only when **every** redirect URI it registered is a loopback address (§25.3) |
-| `none` | *None — verify first* | never |
-
-- **Default `loopback`**, for new and existing deployments alike. Helper text under the
-  control: *"Tools that run on a person's own computer, such as Claude Code, connect
-  without waiting. Applications hosted elsewhere wait for you to verify them."*
-- A change is audited as `settings.mcp_changed` and applies to the next
-  `/oauth/authorize` request; nothing is cached across requests.
-- **Each registration is verified on its own.** Most tools register once per install,
-  so under `loopback` every install of a web-hosted tool needs its own verification,
-  and under `none` every install of every tool does. That is the cost of the stricter
-  levels; `any` removes it and leaves the consent page's notice as the only warning.
-
-**Verified, held, waiting.**
-
-- A client is **verified** while `verified_at` is set. Verification survives a block and
-  an unblock; it is removed only by *Remove verification* or with the registration.
-- An unverified client is **held** when the setting is `none`, or when the setting is
-  `loopback` and **any** of its registered redirect URIs is not loopback. It is a
-  property of the client and the setting, never of one request — a client that
-  registered both a loopback and an `https` URI is held under `loopback` whichever one
-  it asks with.
-- A held client is **waiting** once a person has tried to connect it
-  (`first_requested_at` set).
-- **Blocked wins.** A blocked client is refused as in §25.3, verified or not, and is
-  never shown as held or waiting.
-
-**The hold — `GET /oauth/authorize` only.** After the 503, session, duplicate-parameter,
-unknown-client and blocked checks of §25.3, and **before anything else about the
-request is validated**, a held client is answered with the **waiting page**:
-
-- **403**, standalone, in the shell of the consent page's error page (outside AppShell,
-  §2.2 tokens, no script, `Cache-Control: no-store`, the `same-origin` referrer policy).
-- **The browser is never sent to a held client's redirect URI** — not with a code, and
-  not with an error. A request that would otherwise be answered through the redirect
-  URI (a missing `code_challenge`, a wrong `resource`) gets the waiting page too.
-- **No `oauth_pending_authorizations` row is written**, so there is nothing to approve.
-- **What it says.** Heading: *"<client> at <host> is waiting for an administrator"* —
-  the destination worded as on the consent page (*on this computer*, *at <host>*, *at
-  <scheme>://*) and every value HTML-escaped. The destinations are the ones the client
-  **registered**, each once (*"on this computer and at <host>"*), never the request's
-  own `redirect_uri`, which has not been validated at this point. Then *"An administrator has to verify
-  this application before anyone can connect it."* Then one of:
-  - *"The administrators have been told. You'll get a notice when it is verified — then
-    start the connection again from your AI tool."* — to the person recorded as *first
-    opened by*, once event 29 has been written for this client;
-  - *"The administrators have been told. Start the connection again from your AI tool
-    once it is verified."* — to anyone else, once event 29 has been written;
-  - *"Ask a platform administrator to verify it on Platform settings."* — while no
-    event 29 has been written for it (the cap below).
-
-  And last: *"If you did not start this from your own AI tool, close this page."*, with
-  the link to **AI agents** (§25.9).
-- **System log:** a `mcp_client_held` row per held request (§25.11), and
-  `innobox_mcp_clients_held_total` counts it.
-- **Token exchange, refresh and `/mcp` are untouched.** A grant made before the client
-  was held keeps working until it is revoked or the client is blocked.
-
-**First opened by.** The first time InnoBox shows a signed-in person the consent page or
-the waiting page for a client, it stamps `first_requested_by` and `first_requested_at`
-on the client, once (`… where first_requested_at is null`); later people change
-nothing. A blocked client is never stamped. Platform admins see it on the registered
-clients list and nowhere else; no other role, API or agent tool returns it. Erasure
-(§3) clears `first_requested_by` where it names the erased person and keeps
-`first_requested_at`: a client that was waiting still is, the list shows the date
-without a name, and nobody else is recorded in their place.
-
-**Event 29 — "AI application waiting for verification."** A new row of the §12.1 matrix.
-
-- **When:** a person runs into the hold on a client whose `hold_notified_at` is null.
-  The stamp and the event are written in one transaction (`update … set
-  hold_notified_at = now() where id = $1 and hold_notified_at is null returning`), so
-  two requests at once tell the admins once. **Once per client, ever** — a client held,
-  released and held again tells nobody a second time.
-- **Cap:** one person can cause **3 in 24 hours** (a §2.4 bucket per person, in memory
-  per instance). Past it nothing is written and `hold_notified_at` stays null, so the
-  next person to try can still cause the notice; the waiting page then says to ask an
-  administrator.
-- **Recipients:** every platform admin except the person who ran into the hold. When
-  that leaves nobody — the only platform admin ran into it themselves — nothing is
-  written and `hold_notified_at` stays null, as past the cap.
-- **In-app:** *"Ana Petrova tried to connect an AI application that is waiting for
-  verification."*, linked to the **AI agents (MCP)** card on `/admin/settings`.
-- **E-mail:** subject *"An AI application is waiting for verification"*. The body says
-  who tried to connect it and when, that nobody can connect it until an administrator
-  verifies it, and *"Read where it sends people before you verify it"*, with the link
-  to the card.
-- **Neither names the application or its destination** (decision 6): no `client_name`,
-  redirect host, `client_uri` or `software_id` in the inbox line, the subject or the
-  body.
-- **Admin attention:** always immediate, never held for a digest, not mutable; the
-  e-mail switch applies. The row names no item, so the read-time gates leave it alone.
-
-**Event 30 — "AI application verified."** A new row of the §12.1 matrix.
-
-- **When:** after commit of a **Verify** on a client that was **held** just before it.
-- **Recipient:** the client's *first opened by* person — only while they are active,
-  hold no live grant on that client, and are not the admin who verified it. Nobody else
-  who ran into the hold is told; the waiting page did not promise them a notice.
-- **In-app:** *"The AI application you tried to connect has been verified. Start the
-  connection again from your AI tool."*, linked to `/agents`.
-- **E-mail:** subject *"Your AI application can now connect"*; the body says the same
-  and links to `/agents`. No application name or destination, as event 29.
-- **Actionable:** always immediate, never held for a digest, not mutable; the e-mail
-  switch applies. A client whose verification was removed and given again tells the
-  person again, if it was held again in between.
-- **Nothing is sent on a block,** on a removed verification, or when a held client is
-  swept or deletes itself.
-
-**Verify and Remove verification.** Per client on the registered clients list, platform
-admins only.
-
-- **Verify** asks first, naming what the admin is vouching for: *"Verify <name>? People
-  will be able to connect it <destinations> without a warning."* — the destinations
-  worded as on the consent page. On confirm it sets `verified_at` and `verified_by`,
-  audited `mcp.client_verified` (`after`: the client name and its destinations).
-- **Remove verification** clears both, audited `mcp.client_unverified`. The consent
-  notice returns and the client may be held again; its live connections are untouched.
-- Both are idempotent like Block and Unblock: a repeat changes nothing and writes no
-  audit row. A blocked client can be verified; it stays blocked.
-- **There is no admin delete.** Block stops a client, and the sweep removes the ones
-  nobody uses.
-
-**The registered clients list** (§25.10) shows, per client:
-
-- **Name** — as text, never a link. `client_uri` and `logo_uri` are still never shown
-  or fetched.
-- **Destinations** — one per distinct redirect target, worded as on the consent page:
-  *This computer*, the host of an `https` URI, `<scheme>://` for a custom scheme.
-- **State** — one chip: **Blocked**, **Verified**, **Waiting for verification** (held,
-  and a person has tried) or **Unverified** (everything else, including a held client
-  nobody has tried yet).
-- **Registered**, **First opened by** (the person's name and the date, or *"not
-  opened by anyone yet"*), **Last used**, **Live connections**.
-- **Order:** waiting clients first, the longest-waiting at the top; then the rest,
-  newest first, as today. The card's **waiting for verification** count is the number
-  of waiting clients.
-
-**The sweep.** The hourly sweep (§25.13) deletes a client that has no grant row, is not
-verified and registered more than 7 days ago. A verified client is never swept. A held
-client nobody verified in that time goes with the rest; the person starts again and the
-admins are told about the new registration.
-
-**A registration's own endpoint — RFC 7592.**
-
-- **Registration** (`POST /oauth/register`, **201**) additionally returns
-  **`registration_access_token`** — opaque, 256 random bits, shown this once and
-  stored only as its SHA-256 hash — and **`registration_client_uri`**,
-  `<PUBLIC_BASE_URL>/oauth/register/<client_id>`. The token does not expire and is
-  never rotated; it ends with the registration. A client registered before this
-  section has none and cannot use the endpoint.
-- **`GET /oauth/register/:client_id`** → **200** with the client's registered metadata,
-  the members of the registration response, plus `registration_client_uri` and the
-  `registration_access_token` **as presented** (the server holds no plaintext to echo).
-- **`DELETE /oauth/register/:client_id`** → **204**. In one transaction: every live
-  grant on the client is revoked (`mcp.grant_revoked`, `reason: "client_deleted"`, no
-  actor), every token under it is deleted, and the client row is deleted — its grants
-  and pending authorizations go with it. **`mcp.client_deleted`** is audited (no actor;
-  `after`: the client name, its destinations, how many connections ended and whether
-  it was verified) **only when the client had a grant row or was verified**. An
-  unused, unverified registration leaves as the sweep would have taken it: no audit
-  row, counted by `innobox_mcp_registrations_deleted_total`.
-  - The people who were connected are not notified; the connection is gone from their
-    **AI agents** page. Items created through the client keep their "via agent" tag
-    (`mcp_client_name` is a copy, §25.8).
-- **Any other method** — `PUT` included → **405** with `Allow: GET, DELETE`. A
-  registration cannot be updated (decision 8).
-- **Authentication:** `Authorization: Bearer <registration_access_token>`, compared by
-  hash in constant time. A missing token, a wrong one, an unknown `client_id` and a
-  client that has no token all answer the **same 401** with `WWW-Authenticate:
-  Bearer`, so the endpoint never says whether a `client_id` exists.
-- **A blocked client** with a valid token is answered **403** on both methods: a
-  blocked registration stays, as the admin's record of it.
-- **Like the other protocol routes** (§25.2): no session is read and a cookie is
-  ignored; exempt from the `Origin` check (§2.4); **503** while agent access is off;
-  `Cache-Control: no-store`; the shared 60-per-minute per-IP bucket (§25.11). The
-  middleware admits `/oauth/register/<one path segment>` to the auth-free allowlist
-  by that exact shape.
-- **It reads one registration** — the one its token belongs to — and no challenge,
-  solution, user, namespace, count or setting other than `mcp_enabled` (invariant 2).
-  *First opened by*, the verification and the block state are not in its response.
-- The RFC 8414 metadata document is unchanged; RFC 7592 defines no member for it.
-
-**What stays out.**
-
-- No credential, approval step or allow-list on `POST /oauth/register` itself.
-- No update of a registration, and no rotation of its token.
-- No verification by name, host or software id, and none that carries over to another
-  registration of the same tool.
-- No admin delete, and no cap on the number of registrations beyond the per-IP limit
-  and the sweep — absorbing a distributed flood is the edge's job, as in §24.
-- No change to a client that has ever been granted: it is still never swept.
-- No notice to the people whose connection ends through a delete or a block.
-
-**Data model** (one migration):
-
-- **`oauth_clients`** gains `verified_at` (timestamptz, null), `verified_by` (FK
-  `users`, set null), `first_requested_by` (FK `users`, set null),
-  `first_requested_at`, `hold_notified_at` and `registration_token_hash` (text, null).
-  **No backfill:** no existing client becomes verified, and none gets a token.
-- **`platform_settings`** gains `mcp_unverified_clients` (text, one of `any`,
-  `loopback`, `none`; default `loopback`).
-- **`notifications.type`** gains `mcp_client_waiting` (event 29; payload `clientRowId`,
-  `openedById`) and `mcp_client_verified` (event 30; payload `clientRowId`). Neither
-  payload holds the client's name or a redirect URI.
-
-**API (§16).** `GET` and `DELETE /oauth/register/:client_id` (above).
-`POST /api/admin/mcp/clients/:id/verify` and `…/unverify` — platform admin only
-(**403** for namespace admins), `Origin`-checked, the `mutation` bucket, **404** for an
-unknown id, the updated row in the response. `GET /api/admin/mcp` gains
-`unverifiedClients` and `waitingClients`, and `PATCH` accepts `unverifiedClients`
-(**422** for any other value). `GET /api/admin/mcp/clients` rows gain `destinations`,
-`state`, `verifiedAt`, `firstOpenedBy` (`{ id, name }` or null) and `firstOpenedAt`.
-
-**Tests.**
-
-- *Unit:* the held rule across the three setting values, verified or not, for
-  loopback-only, `https`, custom-scheme and mixed registrations; blocked wins; the
-  waiting page — its three closing lines, the destination wording, every value
-  escaped, no script, the `same-origin` referrer policy; the consent notice shown for
-  every unverified client with its two extra lines, and nothing for a verified one;
-  the destinations wording of the list; events 29 and 30 render no client name, host,
-  `client_uri` or `software_id`.
-- *Integration:* registration returns the token and the URI, and only the hash is
-  stored; `GET` with the token answers the registration; a wrong token, a missing
-  one, an unknown `client_id` and a client without a token answer one identical 401;
-  `PUT` is 405; `DELETE` revokes the live grants with `client_deleted`, removes the
-  row, and the client's access and refresh tokens stop working; a `DELETE` of an
-  unused unverified client writes no audit row; a blocked client is 403; off is 503.
-  At `/oauth/authorize`: a held client gets the 403 waiting page, no pending row and
-  no redirect, also for a request that is malformed in a way that would otherwise
-  redirect; the stamp of *first opened by* is written once and not for a blocked
-  client; event 29 is written once per client, never to the person who caused it,
-  once for two requests at once, and not past three in 24 hours; **Verify** shows the
-  consent page with no notice and writes event 30 to the first person only — not when
-  they verified it themselves, and not when they already hold a live grant; **Remove
-  verification** brings the notice and the hold back while a live grant still
-  refreshes and calls `/mcp`; a setting change is audited and takes effect on the next
-  request; the sweep spares a verified client with no grant and takes an unverified
-  one; the admin routes are 403 for a namespace admin.
-- *E2e:* under the default setting a loopback client connects by URL alone and its
-  consent page carries the notice; an `https` client is held, a platform admin gets
-  the notice, verifies it on the card, and the person then connects with no notice.
+**v2.0.0 replaced it with §47**, which retires registration altogether: a platform admin
+approves every client. A verified client became an approved one at the upgrade, and the
+setting, the waiting page and *Verify* / *Remove verification* were removed. Events 29
+and 30, *first opened by* and the client-configuration endpoint (for the registrations
+that already hold a token) carry over in the form §47.16 gives them.
 
 ---
 
@@ -13766,3 +13517,780 @@ as before. Still 15 tools. No AI task (§22) reads the board.
     and the challenge's page reads *Solved*; the link under *Implemented* opens the
     gallery on **Completed**; Home's **See the implementation board** and Quick start's
     link both open the board.
+
+## §47 MCP clients are approved by administrators
+
+Agent access (§25) has let any MCP client register itself: `POST /oauth/register` gives
+any caller, signed in or not, a working `client_id` for a client whose name and return
+addresses the caller chooses. §25.3 accepted that because a person still has to sign in
+and consent, and v1.16 added consent-phishing measures to compensate; v1.33.0 added an
+admin's verification and held unverified hosted applications back (§25.14). It still
+leaves an endpoint that creates state for an anonymous caller, and a consent page that
+names a client nobody accountable chose. This section closes it. **Nothing registers itself any
+more.** A platform admin approves each client on the **AI agents (MCP)** card of
+Platform settings (§25.10), and `/oauth/authorize` serves approved clients only.
+
+Most people notice nothing. Claude Code and VS Code each publish a **client identity
+document** at an `https` URL and present that URL as their `client_id` (the MCP
+authorization specification of 2025-11-25 calls it a *Client ID Metadata Document*). A
+platform admin approves the URL once, and those tools keep connecting with the server
+URL alone. A tool with no published identity gets a **client ID** that InnoBox issues
+and its users paste.
+
+Where this section differs from §25, this section is authoritative; §2.1, §2.4, §12.1,
+§14.3, §15, §16 and §25 are edited to match. It replaces v1.33.0's verified applications
+(§25.14); §47.16 says what carries over.
+
+### §47.1 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **Dynamic client registration is retired.** `/oauth/register` refuses every request, and the server metadata advertises no registration endpoint. | An endpoint that creates state for an anonymous caller cannot be made attributable. Removing it closes the gap; hardening it would leave it open. |
+| 2 | **Only platform admins add clients**, on the AI agents (MCP) card. People register nothing. | Every client has an accountable approver, and the consent page can only name a client an admin chose. |
+| 3 | A client is approved **by its identity URL** or **by hand** (a name and return addresses, for which InnoBox issues a client ID). | The first keeps URL-only setup for the tools that publish an identity; the second covers every other tool. |
+| 4 | An identity document is **fetched only when a platform admin asks**, through the §2.4 outbound guard, and InnoBox keeps a **snapshot** of the name and the approved return addresses. It is never fetched during a sign-in. | A sign-in must not make InnoBox call a URL the caller picked. A vendor that later adds a return address does not widen what was approved. |
+| 5 | The admin approves **each return address**, not the document as a whole. Addresses on the person's own computer arrive ticked; every other address arrives unticked. | A published document can list hosts that have nothing to do with the tool the admin has in mind. |
+| 6 | **The three tools on the AI agents page are approved at upgrade** as built-in entries: Claude Code and VS Code by identity URL, Claude by client ID. A platform admin can block, edit or delete any of them. | Connecting keeps working on the day of the upgrade. What is approved is visible and removable. |
+| 7 | Clients that **registered themselves before this release** keep the connections they have and accept **no new sign-in** until a platform admin approves them. Registrations that never led to a connection are deleted at upgrade. | Nobody's working agent stops. An unattributed client cannot gain a new person. |
+| 8 | The consent page keeps the **destination heading** and the **"I started this connection" checkbox** (§25.3). Its **"Unverified application"** notice is replaced by one line: *"Approved for InnoBox by its administrators."* | The notice warned about an anonymous registration — one nobody had connected before or that was new, and from v1.33.0 one no admin had verified. On an admin-approved client the warning would contradict the approval. |
+| 9 | **No registration API and no new registration tokens.** A client that is not approved is refused with a page that names it, and the refusal goes to the System log. **Platform admins are told once** when someone is refused for an AI tool they could approve, and that person is told when it is (§47.16). | No registrant is left to manage a registration. The notice makes a refused tool visible to the people who can approve it, and carries no text the caller chose. |
+| 10 | **Deleting a client ends its connections.** Blocking stays the reversible control. | A deleted client must not leave working tokens behind. |
+| 11 | **Sign-in still comes first** on `/oauth/authorize`: the client is checked after the session, as today. | The page stays a session surface, so invariant 2 is untouched; a signed-out caller learns nothing about which clients exist. |
+| 12 | **v1.33.0's verified applications are replaced, not kept beside approval** (§47.16). A verified client becomes an approved one; the *Unverified applications* setting, the waiting page, *Verify* and *Remove verification* go. Events 29 and 30, *first opened by* and the client-configuration endpoint for registrations that hold a token carry over. | Two gates on one question would confuse admins and people alike. What carries over is what still has a job once registration is retired. |
+
+### §47.2 The registration endpoint is retired
+
+- `/oauth/register` answers **every method** with **`410 Gone`**, `Cache-Control:
+  no-store` and the body `{ "error": "registration_not_supported",
+  "error_description": "InnoBox does not accept client registrations. A platform
+  administrator approves AI agent clients." }`.
+- It reads no request body and touches no database, so it needs no rate limit. It
+  answers the same whether agent access is on or off — the one `/oauth/*` path that
+  does not answer 503 while off (§25.10).
+- It stays on the auth-free allowlist and keeps its exemption from the §2.4 `Origin`
+  check, so a program that still calls it gets the 410, not a sign-in redirect or a 403.
+- **`/oauth/register/:client_id` is not retired.** It serves the registrations that hold
+  a v1.33.0 registration token, and no other (§47.16).
+- `GET /.well-known/oauth-authorization-server` drops **`registration_endpoint`** and
+  gains **`"client_id_metadata_document_supported": true`**.
+  `token_endpoint_auth_methods_supported` stays `["none"]`.
+- A client that follows the MCP order of preference (a configured client ID, then its
+  identity document, then registration, then asking the person) therefore never
+  attempts registration. InnoBox advertises identity documents and accepts **approved
+  URLs only**; the MCP specification lets an authorization server keep such an
+  allow-list.
+- Removed with it: the `mcp-register` rate bucket (10 per IP per hour), the
+  `innobox_mcp_registrations_total` metric, and the worker's sweep of clients with no
+  grant after 7 days — it would delete an approved client nobody had used yet, the
+  built-in entries included.
+
+### §47.3 Clients
+
+Each `oauth_clients` row has a **source**.
+
+| Source | `client_id` | How the row comes to exist | Name and return addresses |
+|---|---|---|---|
+| `metadata` | the identity URL | a platform admin approves the URL (§47.4) | a snapshot of the document; the addresses are the ones the admin ticked |
+| `manual` | `mcp_` and 24 random characters, issued by InnoBox | a platform admin enters it by hand | what the admin typed |
+| `self_registered` | as the old endpoint issued it | the client registered itself before this release | as it registered them; self-declared until a platform admin approves the client (§47.7) |
+
+- **Approved** means `approved_at` is set. `metadata` and `manual` rows are approved
+  from creation; a `self_registered` row only when a platform admin approves it.
+- A client is **usable for a new sign-in** when it is approved and not blocked.
+- **Every client is public** (`token_endpoint_auth_method = none`), with PKCE as
+  before. InnoBox issues no client secret.
+- **A client ID is an identifier, not a credential.** It may appear in a snippet and in
+  a configuration file. By itself it does nothing: a code only ever goes to an approved
+  return address, and only after a person consents.
+- **Tool tag.** A client may carry one tag: `claude_code`, `claude` or `vscode`. The tag
+  tells the AI agents page which client that tool's block uses (§47.8). At most one
+  client holds each tag; giving a tag to a client takes it from the client that had it,
+  in the same transaction. Usable clients with no tag are listed on the page under
+  *Other approved clients*.
+- **Limits.** A name is 1–80 characters after trimming, with control and
+  bidirectional-override characters removed (§25.3 asked the same of a registered name).
+  A client has 1–10 return addresses, each valid under §47.6. An identity URL is at most
+  512 characters.
+
+### §47.4 Approving a client by its identity URL
+
+An identity URL must be `https` on the default port, have a path other than `/`, and
+carry no fragment, username or password.
+
+**Fetching** happens on the web tier, and only for a platform admin's *Preview*,
+*Approve* or *Refresh*. It uses the §2.4 *Outbound requests* guard that channel
+webhooks use (§12.4):
+
+- the host is resolved and refused if any address is not public (private, loopback,
+  link-local and the rest); the connection is pinned to the vetted address, with the
+  host name kept for TLS; proxy environment variables are ignored;
+  `AI_ALLOWED_PRIVATE_HOSTS` does not apply;
+- one `GET` with `Accept: application/json`, no cookie and no credential. **No redirect
+  is followed.** The timeout is 5 seconds and the body is read up to **64 KiB**;
+- the answer must be `200` with a JSON object.
+
+**Validating.** The document must have:
+
+- `client_id` equal to the URL, character for character;
+- `client_name`, a non-empty string (cleaned and cut to 80 characters as §47.3 says);
+- `redirect_uris`, an array of 1–32 strings;
+- if present, `token_endpoint_auth_method` equal to `none`, because InnoBox has no
+  confidential clients;
+- if present, `grant_types` including `authorization_code`, and `response_types`
+  including `code`. Other entries are ignored (VS Code lists a device-code grant);
+  InnoBox offers what §25.3 offers and nothing more.
+
+`client_uri` and `logo_uri` are stored when they are `https` URLs, and are never shown as
+the client's identity.
+
+A failure names its reason to the admin: `not_https`, `blocked_host`, `unreachable`,
+`redirected`, `too_large`, `not_json`, `client_id_mismatch`, `missing_field`,
+`confidential_client` or `no_usable_redirect` (no listed address passes §47.6).
+
+**Preview and approve.**
+
+1. The admin pastes a URL, or picks a documented tool, which fills it in. *Preview*
+   fetches the document and shows its name and every return address.
+2. Each return address is a checkbox labelled with where it leads: *this computer* for
+   loopback, the host for `https`, the scheme for an app scheme. Loopback addresses
+   arrive ticked; all others unticked. An address §47.6 refuses is shown disabled, with
+   the reason.
+3. *Approve* sends the URL and the ticked addresses. The server **fetches the document
+   again** and accepts only addresses found in the document it just fetched — never the
+   list the browser sent. At least one and at most ten addresses must be ticked.
+4. The row is written with the document's name (the admin may edit it first),
+   `metadata_fetched_at = now()` and the approving admin.
+
+**Refresh.** A `metadata` client has a *Refresh* action. It fetches the document, shows
+it beside the snapshot with added and removed addresses marked, and saves the admin's
+new ticks. An address the document no longer lists cannot stay ticked. Refresh never
+runs by itself. If the document no longer validates, the snapshot stays as it is and
+the admin is told why.
+
+**A stale snapshot.** When an approved `metadata` client sends a return address that is
+not in its snapshot, the sign-in fails as any mismatch does (§47.5), and a
+`mcp_client_redirect_mismatch` event names the client, so a platform admin knows to
+refresh it.
+
+**No outbound access.** A deployment that cannot reach the vendor approves the tool **by
+hand** with the same return addresses; the tool then takes a pasted client ID (§47.8).
+The built-in entries of §47.7 need no fetch.
+
+### §47.5 Sign-in and consent
+
+`GET /oauth/authorize` keeps its order (§25.3): the agent-access switch, then the
+session (a signed-out visitor goes through sign-in and back), then the
+duplicate-parameter check, then the client. The client check runs before the rest of
+the request is read. Each failure renders the non-redirecting error page; none
+redirects.
+
+| Case | The page says | System log |
+|---|---|---|
+| `client_id` is an `https` URL with no row | **This AI tool isn't approved for InnoBox:** `<the URL>` — then the closing line of §47.16 | `mcp_client_not_approved`, reason `unknown_url` |
+| any other `client_id` with no row | **This application isn't registered with InnoBox.** Remove InnoBox from your AI tool and add it again from AI agents. | none |
+| blocked | as today (§25.3) | `mcp_client_blocked`, as today |
+| `self_registered` and not approved | **This application registered itself before InnoBox required administrator approval**, so it can't be used to sign in until an administrator approves it. To connect now, remove InnoBox from your AI tool and add it again from AI agents. Then the closing line of §47.16 | `mcp_client_not_approved`, reason `unreviewed` |
+| approved, but the request's `redirect_uri` is not one of its approved addresses | **The application asked to return to an address it isn't approved for.** | `mcp_client_redirect_mismatch` |
+
+- The URL in the first row is printed as text, cut to 200 characters. It is never a
+  link.
+- The first and the fourth row may also record a waiting-list entry, stamp *first
+  opened by* and tell the platform admins (event 29) — §47.16.
+- `mcp_client_not_approved` and `mcp_client_redirect_mismatch` are status `400` and
+  carry the signed-in person. They are throttled to **one event per client ID, reason
+  and hour**, and to **60 events an hour in total** per web instance, because anyone
+  signed in can cause them with a crafted link. The client ID in the message is cut to
+  200 characters.
+- `mcp_client_redirect_mismatch` carries the requested address **without its query
+  string**.
+- A request that passes continues as §25.3 describes.
+
+**The consent page** (§25.3) changes in one place: the **"Unverified application"**
+notice is removed with its triggers (v1.33.0's and the earlier ones), and in its place,
+above the checkbox, one muted line: *"Approved for InnoBox by its administrators."* It carries no name and no
+date. Unchanged: the heading names the destination, worded from **this request's
+`redirect_uri`**, never from another address the client has; the heading's client name
+is the approved name (an admin typed it, or accepted it from the identity document); the
+checkbox; and the forwarding page.
+
+`POST /oauth/consent` reads the client again at submit, as today. A client deleted or
+blocked since the page rendered gets the existing answers. A client that is not approved
+is refused with **400** and the error page *"This application is no longer approved for
+InnoBox."* The UI offers no way to reach that state, so the check is defence in depth. The
+pending request's return address is also checked against the client's approved addresses as they
+are at submit: an address a platform admin removed since the page rendered (an Edit, a Refresh)
+gets **400** and *"The application asked to return to an address it isn't approved for."*, and no
+code — a code only ever goes to an approved return address (§47.3).
+
+**The token endpoint and `/mcp` are unchanged.** `client_id` is compared as an opaque
+string, so an identity URL needs no special case; a blocked client is refused as before.
+An unapproved `self_registered` client **still refreshes its tokens and calls `/mcp`**
+(decision 7). It cannot obtain a code, so it cannot start a new grant.
+
+### §47.6 Return addresses
+
+The §25.3 rules stand: loopback `http` on `127.0.0.1`, `[::1]` or `localhost`, matched on
+any port with the same host, path and query; `https` anywhere; an app scheme for a
+native client; never a wildcard, a fragment, credentials or a refused scheme
+(`javascript:`, `data:` and the rest). `localhost` and `127.0.0.1` are different hosts,
+and each must be approved. One clarification: a loopback address may be approved with no
+port (`http://localhost/callback`), and then matches the same path on any port.
+
+Only platform admins enter return addresses now, so these rules guard against a mistake
+where before they guarded against a hostile registrant.
+
+### §47.7 Upgrade
+
+Migration **0066** (§47.10) does four things.
+
+1. It **deletes** every existing client that has **no grant row at all**, unless a
+   platform admin verified it under v1.33.0. Nobody ever approved a connection for
+   these.
+2. It **keeps** every other existing client as `self_registered` and not approved —
+   except one a platform admin verified under v1.33.0, which is kept **approved**, with
+   that admin and that date as its approval. Its grants, tokens and history are
+   untouched:
+   - its live connections keep working — access tokens validate and refresh tokens
+     rotate;
+   - it cannot be used for a new sign-in (§47.5);
+   - it is listed on the card under *Registered before approval was required* (§47.9),
+     where a platform admin approves, blocks or deletes it;
+   - approving it makes it an ordinary approved client with the same client ID, so
+     nobody reconnects.
+3. It **inserts three built-in clients**, approved, with no approving user.
+4. It **retires v1.33.0's verification**: once step 2 has copied it, the
+   `verified_at` and `verified_by` columns are dropped and the `mcp_unverified_clients`
+   setting is deleted. v1.33.0's other columns stay (§47.16), and it adds the
+   `oauth_client_requests` table.
+
+| Tag | Name | Source | Client ID | Return addresses |
+|---|---|---|---|---|
+| `claude_code` | Claude Code | `metadata` | `https://claude.ai/oauth/claude-code-client-metadata` | `http://localhost/callback`, `http://127.0.0.1/callback` |
+| `vscode` | Visual Studio Code | `metadata` | `https://vscode.dev/oauth/client-metadata.json` | `http://127.0.0.1:33418/`, `https://vscode.dev/redirect` |
+| `claude` | Claude | `manual` | issued by the migration | `https://claude.ai/api/mcp/auth_callback` |
+
+- **The values are the vendors' own, read on 2026-12-02**: the two identity documents as
+  served, and Anthropic's help article on custom connectors for Claude's callback. They
+  are copy, not contract; a platform admin corrects a built-in entry like any other
+  (§47.9).
+- **Two built-in addresses are not on the person's computer**: `vscode.dev` and
+  `claude.ai`. They are those vendors' own hosts, the tools need them, and they received
+  codes under open registration too. They are approved at upgrade as an exception to
+  decision 5, and a platform admin can remove either.
+- **Claude is `manual`.** Claude can present a published identity of its own, but its URL
+  is not documented. When someone tries it, the refusal page and the System log show the
+  URL, and a platform admin can approve it and move the `claude` tag to it.
+- A fresh install runs the same migration and gets the same three entries.
+
+**What people see after the upgrade.**
+
+- Someone already connected notices nothing until their tool next has to sign in from
+  the start. If it had registered itself, it is then refused (§47.5), and they add
+  InnoBox again from AI agents.
+- Someone connecting for the first time follows the AI agents page, as before.
+- A registration many people share — a Claude connector an organization owner added — is
+  one row on the card. Approving it keeps everyone connected and lets new colleagues
+  join.
+
+### §47.8 The AI agents page — Connect
+
+The Connect card of `/agents` (§25.9) changes:
+
+- **Its opening sentence** becomes: *"Add InnoBox to your agent, then approve the
+  connection in the browser window it opens. No password or key goes into your
+  configuration. Some tools need a client ID, which tells InnoBox which tool is
+  connecting and is not a secret."*
+- **Three blocks — Claude Code, Claude and VS Code** — each rendered from the client that
+  holds its tag:
+
+  | The tagged client is | The block shows |
+  |---|---|
+  | `metadata`, usable | the snippet with the server URL alone; the tool presents its own identity |
+  | `manual` or an approved `self_registered` one, usable | the snippet and the client ID (below) |
+  | blocked | *"A platform administrator has blocked this tool."* No snippet. |
+  | missing | *"This tool isn't set up for InnoBox yet. A platform administrator can approve it in Platform settings."* No snippet. |
+
+- **Claude Code** — `claude mcp add --transport http innobox <url>`; with a client ID,
+  `claude mcp add --transport http --client-id <id> innobox <url>`.
+- **VS Code** — the JSON of §25.9; with a client ID, the same JSON and the client ID in a
+  copy field with the hint *"If VS Code asks for a client ID, paste this one."*
+- **Claude** (claude.ai and Claude Desktop) **replaces the Claude Desktop JSON
+  snippet.** Claude Desktop's configuration file only starts local servers; a remote
+  server such as InnoBox is added as a **custom connector**. The block lists the steps:
+  1. In Claude, open **Customize → Connectors** and choose **+ Add → Add custom
+     connector**. On a Team or Enterprise plan, an owner adds it once under
+     **Organization settings → Connectors**, and members then connect.
+  2. Name it InnoBox and paste the server URL.
+  3. Under **OAuth client**, choose **Use your own OAuth client**, paste the client ID
+     below and leave the client secret empty. (When the `claude` tag is on a `metadata`
+     client, this step reads: keep **Use Claude's published identity**.)
+
+  The client ID is a copy field with the accessible name *"Copy the Claude client ID"*. A
+  muted note: *"Claude connects from Anthropic's servers, so this works only while
+  InnoBox is reachable from the internet."* The labels are Anthropic's (help article on
+  custom connectors, checked 2026-12-02). They are copy, not contract.
+- **Other approved clients.** Shown under the three blocks when a usable client has no
+  tag. A `manual` client shows its name, a copy field with its client ID (accessible
+  name *"Copy the client ID for <name>"*) and its return addresses as text. A `metadata`
+  client shows its name and *"Connects with the server URL alone."* Neither shows a
+  snippet: InnoBox does not know that tool's configuration format.
+- **Connections.** A row whose client is an unapproved `self_registered` one carries a
+  muted note: *"Older registration. It keeps working. When your tool next asks you to
+  sign in, remove InnoBox from it and add it again from this page."*
+- Unchanged: each snippet is one copy target, and none renders before the URL has
+  loaded.
+
+### §47.9 The AI agents (MCP) card — clients
+
+The client list of the Platform settings card (§25.10) becomes three parts.
+
+**Approved clients.** One row per approved client:
+
+- the name;
+- pills for the source (*identity URL* or *client ID*), for *built-in* where no admin
+  approved it, and for *blocked*;
+- the tool tag, if any;
+- the client ID, in mono;
+- each return address with where it leads;
+- the number of live connections, and when it was last used;
+- *"Approved by <name> on <date>"* (through the shared formatter), or *"Added at
+  upgrade"*.
+
+Its actions:
+
+- **Block / Unblock** — as today (§25.10).
+- **Edit** (a `manual` or approved `self_registered` client) — the name, the tag and,
+  for `manual`, the return addresses.
+- **Refresh** (a `metadata` client) — §47.4. The name and the tag are editable there too.
+- **Delete** — confirms with: *"Delete <name>? Its N live connection(s) end now, and
+  those people will have to connect again. This can't be undone."* It deletes the row;
+  the client's grants, tokens and pending consents go with it.
+
+**Add a client.** A button that opens a form with three choices:
+
+- **A documented tool** — Claude Code, VS Code or Claude. Picking one fills the form with
+  that tool's built-in values (§47.7) and its tag. If a client already holds the tag,
+  the form says so, and saving moves the tag.
+- **By identity URL** — §47.4.
+- **By hand** — a name, the return addresses (one per line) and an optional tag. After
+  saving, the card shows the new client ID in a copy field.
+
+**Registered before approval was required.** Shown only while such clients exist, under
+the text: *"These clients registered themselves before InnoBox required approval. The
+connections they have keep working. None can be used for a new sign-in until you
+approve it."*
+
+- One row per client: its name **in quotation marks with the note "self-declared"**,
+  where its return addresses lead, its live connections, when it registered and when it
+  was last used.
+- Actions: **Approve**, **Block / Unblock**, **Delete**. *Approve* confirms with the
+  name, because that name is then shown on the consent page. Approving removes control
+  and bidirectional-override characters from it (§47.3); the admin can rename the client
+  afterwards.
+- The list shows the 200 most recently used and the total.
+
+The card's counts become live connections, **approved clients** (in place of
+registered clients) and **waiting for approval** (§47.16). The waiting list and *first
+opened by* are added to the card as §47.16 describes.
+
+### §47.10 Data model — migration 0066 `mcp_approved_clients`
+
+`oauth_clients` gains:
+
+- `source text NOT NULL`, one of `metadata`, `manual`, `self_registered`. Existing rows
+  become `self_registered`; the column has no default afterwards, so every insert names
+  its source.
+- `app text NULL`, one of `claude_code`, `claude`, `vscode`, with a unique partial index
+  where it is not null.
+- `approved_at timestamptz NULL` and `approved_by_user_id uuid NULL` (FK → `users`,
+  `ON DELETE SET NULL`).
+- `metadata_fetched_at timestamptz NULL`.
+- a check that a `metadata` or `manual` row has `approved_at`;
+- a check that a `metadata` row's `client_id` starts with `https://`.
+
+The migration then runs the three steps of §47.7. Like every migration it is idempotent
+(`db/migrations/README.md`): run again, it changes nothing.
+
+Unchanged: `redirect_uris`, `blocked_at`, `last_used_at`, `created_at`; `client_uri`,
+`logo_uri`, `software_id`, `software_version` and `registered_ip`, which stay for the rows
+that have them and are never shown as a client's identity; and the foreign keys from
+`oauth_grants` and `oauth_pending_authorizations`, both `ON DELETE CASCADE`, which make a
+delete end a client's connections.
+
+**v1.33.0 (migration 0065, §25.14)** is carried over in the same migration, as §47.7
+step 4 says: `verified_at` / `verified_by` become `approved_at` / `approved_by_user_id`
+and are dropped; `mcp_unverified_clients` is deleted; `first_requested_by`,
+`first_requested_at`, `hold_notified_at` and `registration_token_hash` stay.
+
+**`oauth_client_requests`** (new) — the waiting list of §47.16: `id` (uuid PK),
+`client_id` (text, unique, starts with `https://`, at most 512 characters),
+`first_requested_by` (FK → `users`, `ON DELETE SET NULL`), `first_requested_at`,
+`last_requested_at` and `notified_at` (null until event 29 is written). The app role
+gets `SELECT`, `INSERT`, `UPDATE` and `DELETE` on it.
+
+**Erasure (§3).** Erasure keeps the approver's user row as *Deleted User*, so the card
+then reads *"Approved by Deleted User"*. The audit row keeps the approver (invariant 5).
+It clears `first_requested_by` on `oauth_clients` and `oauth_client_requests` where it
+names the person, and keeps the date (§47.16).
+
+No new platform setting.
+
+### §47.11 API
+
+**Platform admin only** (**403** otherwise, namespace admins included), on the session:
+
+- **`GET /api/admin/mcp`** — `registeredClients` becomes `approvedClients`, and it gains
+  `waitingClients` (§47.16).
+- **`GET /api/admin/mcp/clients`** → `{ approved[], unreviewed[], unreviewedTotal,
+  waiting[] }` (`waiting[]` and the unreviewed rows' *first opened by*: §47.16).
+  Each client: `id`, `clientId`, `clientName`, `source`, `app`, `redirectUris[{ uri,
+  leadsTo, loopback }]`, `blocked`, `liveConnections`, `createdAt`, `lastUsedAt`,
+  `approvedAt`, `approvedBy { id, name } | null`, `builtIn` and `metadataFetchedAt`.
+- **`POST /api/admin/mcp/clients/preview`** `{ url }` → `200 { clientId, clientName,
+  clientUri, redirectUris[{ uri, leadsTo, loopback, allowed, reason? }] }`, or **422**
+  `{ error, detail }` where `error` is a reason of §47.4 and `detail` says what it means.
+  It writes nothing. With `{ id }` in place of `url` it previews a refresh of that client
+  and adds `current: string[]`.
+- **`POST /api/admin/mcp/clients`** — `{ source: "metadata", url, redirectUris,
+  clientName?, app? }` or `{ source: "manual", clientName, redirectUris, app? }` →
+  **201** with the client. **409** `client_exists` when the identity URL already has a
+  row; **422** for a validation failure.
+- **`PATCH /api/admin/mcp/clients/:id`** — any of `clientName`, `app` (`null` clears it)
+  and `redirectUris`; and `approved: true` for a `self_registered` client.
+  - For a `metadata` client, `redirectUris` triggers a new fetch and the rule of §47.4.
+  - For a `self_registered` client, `redirectUris` is **422**: it is approved as it is,
+    or deleted.
+- **`DELETE /api/admin/mcp/clients/:id`** → **204**.
+- **`DELETE /api/admin/mcp/clients/waiting/:id`** → **204** (§47.16).
+- The block and unblock routes are unchanged. v1.33.0's `…/verify` and `…/unverify`
+  routes are removed (§47.16).
+- Preview, create and a `PATCH` that carries `redirectUris` for a `metadata` client draw
+  on a new **`mcp-client-fetch`** bucket, **30 per minute** per admin, since each may make
+  InnoBox fetch a document (§2.4). The other calls use `mutation`.
+- Every **409** and **422** from these routes is `{ error, detail }`.
+
+**Every signed-in user:**
+
+- **`GET /api/me/agents`** gains `clients: { claude_code, claude, vscode, others[] }`.
+  - Each tagged entry is `null` or `{ source, blocked, clientId? }`; `clientId` is
+    present unless the client is a `metadata` one.
+  - `others[]` holds `{ clientName, source, clientId?, redirectUris? }` for usable
+    clients with no tag.
+  - Each connection gains `unreviewed: boolean`.
+
+**No credential:**
+
+- `/oauth/register` — **410** (§47.2).
+- `GET /.well-known/oauth-authorization-server` — §47.2.
+
+### §47.12 Audit and telemetry
+
+- **Audit (§15)**, with the admin as actor, under the Admin chip:
+  - `mcp.client_approved` — a client was created, or a `self_registered` one was
+    approved. `after`: `{ client, clientId, source, app, redirectUris }`.
+  - `mcp.client_updated` — the name, the tag or the return addresses changed, a refresh
+    included. `before` and `after` carry the changed fields; a tag that moved names the
+    client it left.
+  - `mcp.client_deleted` — `before`: `{ client, clientId, source, redirectUris,
+    liveConnections }`. Also written, with no actor, when a registrant deletes its own
+    registration (§47.16).
+  - `mcp.client_blocked` and `mcp.client_unblocked` — unchanged.
+- **The built-in entries and the upgrade's deletions have no audit rows.** A migration
+  has no actor; the migration file is their record. Rows `mcp.client_verified` and
+  `mcp.client_unverified` written under v1.33.0 stay.
+- **System log (§14.7):** `mcp_client_not_approved` and `mcp_client_redirect_mismatch`
+  (§47.5) join the §25.11 carve-outs, and v1.33.0's `mcp_client_held` is no longer
+  written. The 410 is not recorded.
+- **Metrics:** `innobox_mcp_registrations_total` and v1.33.0's
+  `innobox_mcp_clients_held_total` are removed; `innobox_mcp_registrations_deleted_total`
+  stays (§47.16).
+- **Logs:** each identity-document fetch writes one structured line with the URL, the
+  outcome and the duration. The document's body is not logged.
+
+### §47.13 Tests (ship with the change)
+
+- **Unit:**
+  - the identity-document validator: every failure reason; extra grant types ignored;
+    `client_id` compared exactly (a trailing slash, a case change and a query string
+    each fail);
+  - the identity-document fetch against a stubbed resolver and transport: every failure
+    reason, nothing requested for a host with a private address, one request (no
+    follow) for a redirect, and the read stopped at 64 KiB;
+  - which return-address boxes arrive ticked, for a new client and for a refresh;
+  - the *leads to* label for a loopback, an `https` and an app-scheme address;
+  - redirect matching: `http://localhost/callback` (no port) matches any port; it does
+    not match an approved `127.0.0.1`, nor the reverse; `http://127.0.0.1:33418/`
+    matches `http://127.0.0.1:50123/`;
+  - name cleaning removes control and bidirectional-override characters;
+  - the server metadata has no `registration_endpoint` and has
+    `client_id_metadata_document_supported: true`;
+  - `/oauth/register`: 410 from every method, without reading the request;
+  - the event throttle (one per client ID, reason and hour; 60 an hour in total);
+  - the consent page carries *"Approved for InnoBox by its administrators."*, never
+    *"Unverified application"*, still refuses an approve without the checkbox, and
+    words the destination from the request's address when the client has several;
+  - the AI agents snippets for each tool with and without a client ID: the Claude Code
+    command carries `--client-id` only with one; the Claude block lists the connector
+    steps and never a `claude_desktop_config.json` snippet.
+- **Integration (web + DB):**
+  - client management: create a `manual` client; create a `metadata` client against a
+    stubbed fetch; a ticked address that is not in the fetched document is refused; a
+    host with a private address is refused before any request; a redirect answer and an
+    oversized body are refused; **409** on a second approval of one URL; a tag moves
+    between clients in one transaction; delete removes grants, tokens and pending
+    consents and writes `mcp.client_deleted` with the live count; approving a
+    `self_registered` client keeps its `client_id`; every route is 403 to a namespace
+    admin and to a person with no role;
+  - `/oauth/authorize`: an unknown identity URL, an unknown opaque ID, an unapproved
+    `self_registered` client, a blocked client, an unapproved return address and an
+    approved client each get the answer of §47.5; each system event is written once per
+    throttle window;
+  - `POST /oauth/consent` refuses an unapproved client;
+  - `/oauth/token`: a code exchange and a refresh with an identity-URL `client_id`; a
+    refresh still rotates for an unapproved `self_registered` client, and its access
+    token still reaches `/mcp`;
+  - the worker's sweep no longer deletes clients;
+  - the migration, on a database seeded with a never-granted client (deleted), a client
+    with a live grant (kept, unapproved) and a client with only a revoked grant (kept,
+    unapproved); the three built-in rows exist afterwards with their tags; a second run
+    changes nothing.
+- **E2e (`agent-access.spec.ts`):**
+  - the spec creates its client through `POST /api/admin/mcp/clients`, in place of the
+    retired endpoint;
+  - `/oauth/register` answers 410 to a `POST` with a body the old endpoint accepted, to
+    a `GET`, and with agent access off; no client by that name exists afterwards;
+  - the consent page shows the approval line and no unverified notice;
+  - an unknown identity URL gets the *"isn't approved"* page;
+  - the card adds a client by hand, shows its client ID and deletes it;
+  - `/agents` shows the Claude block with a client ID and the Claude Code block without
+    one.
+- **§47.16** — the tests it lists, in the same three layers. They replace v1.33.0's
+  hold tests; its client-configuration endpoint tests stay.
+- **No test fetches an identity document over the network.**
+
+### §47.14 Release
+
+- `APP_VERSION` takes a **major** bump, to **2.0.0**: `/oauth/register` is removed, and a
+  client that registered itself cannot start a new sign-in until it is added afresh or a
+  platform admin approves it.
+- The changelog entry tells platform admins that Claude Code, VS Code and Claude are
+  approved, that applications they verified under v1.33.0 are now approved clients, and
+  where to review older registrations; and tells everyone to add InnoBox again from AI
+  agents if their tool asks them to sign in and is refused.
+
+### §47.15 Out of scope and accepted trade-offs
+
+- **Out of scope:**
+  - a registration API and initial access tokens; RFC 7592 only for the registrations
+    that already hold a v1.33.0 token (§47.16);
+  - personal clients a person registers for themselves;
+  - confidential clients and client secrets;
+  - fetching an identity document at sign-in, caching it by its HTTP headers, or
+    refreshing it on a schedule;
+  - a notice or a waiting-list entry for an unknown opaque client ID (most often a stale
+    configuration), a blocked client or an unapproved return address (§47.16);
+  - trust by domain, such as "anything on `vscode.dev`"; approval is per client;
+  - Cursor and other tools as built-in entries; a platform admin adds them by hand or by
+    identity URL.
+- **Accepted trade-offs:**
+  - **A new AI tool needs a platform admin** before anyone can connect it. That is the
+    purpose of the change.
+  - **A built-in entry can go stale** when a vendor changes its callback. Sign-ins from
+    that tool then fail until a platform admin refreshes or edits the entry; the System
+    log says so.
+  - **Claude needs a pasted client ID** in its connector settings.
+  - **People with an older registration add InnoBox again** when their tool next signs
+    in from the start, unless a platform admin approved that registration.
+  - **Deleting a client deletes its connection history** (its grant rows). The audit log
+    keeps `mcp.grant_created` and `mcp.client_deleted`.
+  - **The refusal page repeats the identity URL it was sent.** It reveals nothing the
+    caller did not supply.
+  - **Two vendor hosts are approved at upgrade** (`vscode.dev`, `claude.ai`), as §47.7
+    explains.
+  - **The waiting list holds URLs a signed-in person chose.** It is never fetched, is
+    shown only to platform admins and only as text, holds at most 100 entries, takes at
+    most 3 a day from one person, and forgets an entry nobody has asked for in 30 days.
+  - **A held v1.33.0 registration nobody had connected is deleted at upgrade**, like any
+    unused registration. A platform admin who was told about it (event 29) finds it gone;
+    the person's tool is refused at its next attempt and the person adds InnoBox again.
+
+### §47.16 Carried over from v1.33.0 — waiting, notices, and a registration's own endpoint
+
+v1.33.0 (§25.14) answered the same finding while keeping registration open. Four of its
+parts still have a job once registration is retired, and carry over in the form below:
+*first opened by*, event 29, event 30 and the client-configuration endpoint. The rest
+goes with migration 0066 (§47.7): the *Unverified applications* setting
+(`mcp_unverified_clients`), the 403 waiting page, *Verify* and *Remove verification* with
+their routes, registration tokens for new clients, the `mcp_client_held` System log event
+and the `innobox_mcp_clients_held_total` metric.
+
+**Who is waiting.** Two of the refusals of §47.5 are ones a platform admin can resolve:
+
+- an **identity URL with no client** (`unknown_url`) — the request records a
+  **waiting-list entry** for that URL;
+- an **older registration that isn't approved** (`unreviewed`) — the client row itself is
+  the entry.
+
+Nothing is recorded, and nobody is told, for an unknown opaque client ID (most often a
+stale configuration), a blocked client or an unapproved return address.
+
+**First opened by.** The first signed-in person refused for a waiting entry or an
+unreviewed client is recorded with the date, once (`… where first_requested_at is
+null`); later people change nothing. A blocked client is never stamped. Platform admins
+see it on the card and nowhere else; no other role, API or agent tool returns it. It is
+who opened the link — which a crafted link can cause — not who installed the tool.
+Erasure (§3) clears the name and keeps the date: the card then shows the date alone, and
+nobody else is recorded in that person's place.
+
+**The waiting list** — `oauth_client_requests`, one row per identity URL:
+
+- written only for a `client_id` that passes the identity-URL rules of §47.4 (`https`,
+  the default port, a path, no fragment or credentials, at most 512 characters); stored
+  as sent and **never fetched** — fetching stays an admin's action (decision 4);
+- a repeat request for the same URL updates `last_requested_at` and nothing else;
+- **caps.** Each request that adds an entry or causes event 29 takes one from the
+  person's bucket of **3 in 24 hours** (a §2.4 bucket per person, in memory per
+  instance), and the list holds at most **100 entries**. Past either cap nothing is
+  recorded or sent;
+- an entry leaves the list when a platform admin approves that URL (event 30, below),
+  when a platform admin **dismisses** it, or when nobody has asked for it in **30
+  days** (the hourly sweep, §25.13).
+
+**Event 29 — "AI tool waiting for approval"** (type `mcp_client_waiting`, the key kept
+from v1.33.0). A row of the §12.1 matrix.
+
+- **When:** a person is refused for a waiting entry or an unreviewed client whose notice
+  has not been written (`notified_at` on the entry, `hold_notified_at` on the client).
+  The stamp and the event are written in one transaction (`update … set … = now() where
+  id = $1 and … is null returning`), so two requests at once tell the admins once.
+  **Once per entry or client, ever**; a client notified under v1.33.0 is not notified
+  again.
+- **Cap:** the person's bucket above. Past it nothing is written and the stamp stays
+  null, so the next person to be refused can still cause the notice.
+- **Recipients:** every platform admin except the person who was refused. When that
+  leaves nobody — the only platform admin was refused themselves — nothing is written
+  and the stamp stays null.
+- **In-app:** *"Ana Petrova tried to connect an AI tool that isn't approved yet."*,
+  linked to the **AI agents (MCP)** card on `/admin/settings` (`#ai-agents`).
+- **E-mail:** subject *"An AI tool is waiting for approval"*. The body says who tried to
+  connect it and when, that nobody can connect it until an administrator approves it,
+  and *"Check where it sends people before you approve it"*, with the link to the card.
+- **Neither names the tool, its identity URL or a return address.** All three are text
+  the caller chose; the admin reads them on the card.
+- **Payload:** `{ openedById, clientRowId }` for a client, `{ openedById, requestId }`
+  for an entry — never a name, a URL or a redirect URI.
+- **Admin attention:** always immediate, never held for a digest, not mutable; the
+  e-mail switch applies. The row names no item, so the read-time gates leave it alone.
+
+**Event 30 — "AI tool approved"** (type `mcp_client_verified`, the key kept from
+v1.33.0). A row of the §12.1 matrix.
+
+- **When:** after commit of an **Approve** of an unreviewed client (§47.9), or of a
+  **create** of a `metadata` client whose identity URL has a waiting-list entry — however
+  the admin reached the form. The entry is deleted in the same transaction as the
+  create.
+- **Recipient:** the *first opened by* person — only while they are active, hold no live
+  grant on that client, and are not the admin who approved it. Nobody else who was
+  refused is told; their page promised no notice.
+- **In-app:** *"The AI tool you tried to connect has been approved. Start the connection
+  again from your AI tool."*, linked to `/agents`.
+- **E-mail:** subject *"Your AI tool can now connect"*; the body says the same and links
+  to `/agents`. No name, URL or return address, as event 29.
+- **Actionable:** always immediate, never held for a digest, not mutable; the e-mail
+  switch applies. Nothing is sent on a block, a dismissal, an edit, a delete or the
+  sweep.
+
+**The refusal page's closing line.** On the `unknown_url` and `unreviewed` pages of
+§47.5, after the reason, one of:
+
+- *"The administrators have been told. You'll get a notice when it is approved — then
+  start the connection again from your AI tool."* — to the *first opened by* person,
+  once event 29 has been written;
+- *"The administrators have been told. Start the connection again from your AI tool once
+  it is approved."* — to anyone else, once event 29 has been written;
+- *"Ask a platform administrator to approve it in Platform settings, under AI agents."*
+  — while no event 29 has been written (a cap, or no other admin to tell).
+
+And last: *"If you did not start this from your own AI tool, close this page."*
+
+**The card** (§47.9) gains:
+
+- **Waiting for approval**, shown only while entries exist. One row per entry: the
+  identity URL as mono text, never a link; *first opened by* (the name and the date, or
+  the date alone after an erasure); when it was last asked for. Oldest first. Actions:
+  **Approve…**, which opens *Add a client* by identity URL with the URL filled in (the
+  fetch, the ticks and the approval are §47.4's), and **Dismiss**, which deletes the
+  entry.
+- On **Registered before approval was required**, each row's *first opened by* and a
+  *waiting* marker when someone has been refused for it; those rows come first, the
+  longest-waiting at the top, then the rest as before.
+- The **waiting for approval** count: the entries, plus the unreviewed clients someone
+  has been refused for.
+- The card keeps `id="ai-agents"`, which event 29 links to.
+
+**The client-configuration endpoint — RFC 7592, for v1.33.0 registrations.** Clients that
+registered under v1.33.0 hold a registration access token (stored only as its SHA-256
+hash). They keep `GET` and `DELETE /oauth/register/:client_id` as v1.33.0 specified
+them; no other client gets a token.
+
+- `GET` → **200** with the client's registered metadata, `registration_client_uri` and
+  the token as presented.
+- `DELETE` → **204**. In one transaction every live grant on the client is revoked
+  (`mcp.grant_revoked`, `reason: "client_deleted"`, no actor), its tokens are deleted and
+  the row is deleted, its pending consents with it. `mcp.client_deleted` is audited (no
+  actor; `after`: the client name, where its return addresses lead, how many connections
+  ended and whether it was approved) **only when the client had a grant row or was
+  approved**. `innobox_mcp_registrations_deleted_total` counts every delete. The people
+  who were connected are not notified; the connection is gone from their AI agents page.
+- Any other method — `PUT` included → **405** with `Allow: GET, DELETE`. A registration
+  cannot be changed.
+- **Authentication:** `Authorization: Bearer <token>`, compared by hash in constant time.
+  A missing token, a wrong one, an unknown `client_id` and a client with no token answer
+  the **same 401** with `WWW-Authenticate: Bearer`, so the endpoint never says whether a
+  `client_id` exists. A blocked client with a valid token gets **403**.
+- Like the other protocol routes (§25.2): no session is read and a cookie is ignored;
+  exempt from the `Origin` check (§2.4); **503** while agent access is off;
+  `Cache-Control: no-store`; the shared 60-per-minute per-IP bucket (§25.11). The
+  middleware admits `/oauth/register/<one path segment>` by that exact shape; the bare
+  `/oauth/register` answers 410 (§47.2).
+- It reads the one registration its token belongs to — never *first opened by*, the
+  approval or the block state.
+
+**Data** (migration 0066, §47.10). `oauth_clients` keeps v1.33.0's `first_requested_by`
+(FK → `users`, set null), `first_requested_at`, `hold_notified_at` and
+`registration_token_hash`; `oauth_client_requests` is new.
+
+**API (§16).**
+
+- `GET /api/admin/mcp` gains `waitingClients` (the count above) and loses v1.33.0's
+  `unverifiedClients`; `PATCH` no longer accepts `unverifiedClients` (**422**).
+- `GET /api/admin/mcp/clients` gains `waiting[]`: `{ id, clientId, firstOpenedBy: { id,
+  name } | null, firstOpenedAt, lastRequestedAt }`. Each `unreviewed` client gains
+  `firstOpenedBy`, `firstOpenedAt` and `waiting`.
+- **`DELETE /api/admin/mcp/clients/waiting/:id`** → **204** — platform admin only,
+  `Origin`-checked, the `mutation` bucket, **404** for an unknown id. Not audited: an
+  entry is not a client and grants nothing.
+- v1.33.0's `POST /api/admin/mcp/clients/:id/verify` and `…/unverify` are removed
+  (**404**).
+
+**Tests.**
+
+- *Unit:* the closing line for each of the three cases; events 29 and 30 render no
+  client name, identity URL, host or return address.
+- *Integration:* an unknown identity URL records one entry, stamps *first opened by*
+  once and writes event 29 once — never to the person who caused it, once for two
+  requests at once, not past 3 in 24 hours, not when that leaves no recipient, and no
+  entry past 100; a malformed URL records nothing; an unreviewed client is stamped and
+  notified the same way, a blocked one never; creating a `metadata` client for a waiting
+  URL deletes the entry and writes event 30 to its first opener — not when they approved
+  it themselves, and not when they hold a live grant on it; approving an unreviewed
+  client does the same; *Dismiss* deletes an entry and writes nothing else; the sweep
+  deletes an entry nobody asked for in 30 days and keeps a newer one; erasure clears both
+  kinds of *first opened by* and keeps the date; the client-configuration endpoint as
+  v1.33.0 tested it (one identical 401, 405, 403 when blocked, 503 when off, `DELETE`
+  ends the connections and audits only a used or approved client); the migration
+  carries a verified client over as approved with its verifier and keeps its token and
+  stamps, deletes an unverified unused one, and removes the setting and the two columns;
+  the verify and unverify routes are gone.
+- *E2e:* an unknown identity URL is refused with the closing line, and a platform admin
+  finds it under **Waiting for approval** and dismisses it.

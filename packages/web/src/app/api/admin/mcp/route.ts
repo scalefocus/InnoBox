@@ -1,10 +1,10 @@
-// GET/PATCH /api/admin/mcp (INNOBOX_SPEC.md §25.10, §25.14): the AI agents (MCP) card — the two
-// switches, the two token lifetimes (validated server-side), which unverified applications may ask
-// for a connection (`unverifiedClients`: any / loopback / none — 422 for anything else), the
-// read-only server URL and the counts of live connections, registered clients and clients waiting
-// for verification. Platform admin only (403 for everyone else, namespace admins included). Every
-// change is audited `settings.mcp_changed` with all five settings. Off means dormant: nothing is
-// revoked, and switching back on resumes every connection.
+// GET/PATCH /api/admin/mcp (INNOBOX_SPEC.md §25.10, §47.9, §47.16): the AI agents (MCP) card — the
+// two switches, the two token lifetimes (validated server-side), the read-only server URL and the
+// counts of live connections, approved clients and AI tools waiting for approval. Platform admin
+// only (403 for everyone else, namespace admins included). Every change is audited
+// `settings.mcp_changed` with all four settings; v1.33.0's `unverifiedClients` is no longer a
+// setting and is refused with 422. Off means dormant: nothing is revoked, and switching back on
+// resumes every connection.
 import { parseMcpSettingsPatch } from "@innobox/shared/mcp";
 import { publicBaseUrl } from "@innobox/shared/public-url";
 import { requirePlatformAdmin } from "@/lib/auth";

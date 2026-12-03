@@ -1,5 +1,6 @@
 // The shared handler behind POST /api/admin/mcp/clients/:id/block and …/unblock (INNOBOX_SPEC.md
-// §25.10). Platform admin only; an unknown client is a 404.
+// §25.10). Platform admin only; an unknown client is a 404. Answers with the client as the §47.11
+// list shows it.
 import { requirePlatformAdmin } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { setClientBlocked } from "@/lib/mcp/store";
