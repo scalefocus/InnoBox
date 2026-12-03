@@ -22,9 +22,9 @@ export type RateLimitBucket =
   | "public-read"
   | "public-submit"
   | "public-confirm"
-  | "mcp-register"
   | "mcp-ip"
-  | "mcp-hold-notice";
+  | "mcp-client-fetch"
+  | "mcp-waiting-notice";
 
 /** §2.4 limits: `limit` requests per `windowMs`, refilled continuously. */
 export const RATE_LIMITS: Record<RateLimitBucket, { limit: number; windowMs: number }> = {
@@ -50,15 +50,18 @@ export const RATE_LIMITS: Record<RateLimitBucket, { limit: number; windowMs: num
   // The public CSP report sink — keyed per client IP, not per user (there is none), and taken
   // via takeToken() directly: its 429s are not logged individually (app/api/csp-report).
   "csp-report": { limit: 120, windowMs: 60 * 1000 },
-  // §25.11 agent access, keyed per client IP: dynamic client registration, and /oauth/token, the
-  // §25.14 client-configuration endpoint plus unauthenticated /mcp calls. Taken via takeToken()
-  // directly by those routes.
-  "mcp-register": { limit: 10, windowMs: 60 * 60 * 1000 },
+  // §25.11 agent access, keyed per client IP: /oauth/token, the §47.16 client-configuration
+  // endpoint and unauthenticated /mcp calls. Taken via takeToken() directly by those routes. (The
+  // registration bucket went with registration.)
   "mcp-ip": { limit: 60, windowMs: 60 * 1000 },
-  // §25.14 event 29, keyed per person: how many "AI application waiting for verification" notices
-  // one person can cause — each reaches every platform admin, and an application costs nothing to
-  // register. Taken via takeToken() directly; a refusal is not an error, the notice is just not sent.
-  "mcp-hold-notice": { limit: 3, windowMs: 24 * 60 * 60 * 1000 },
+  // §47.11 a platform admin's preview, approval or refresh of an MCP client by identity URL —
+  // per admin; each may make InnoBox fetch a document from the internet.
+  "mcp-client-fetch": { limit: 30, windowMs: 60 * 1000 },
+  // §47.16 keyed per person: how many waiting-list entries and "AI tool waiting for approval"
+  // notices (event 29) one person can cause — each notice reaches every platform admin, and anyone
+  // signed in can craft the link. Taken via takeToken() directly; a refusal is not an error, the
+  // entry or the notice is just not written.
+  "mcp-waiting-notice": { limit: 3, windowMs: 24 * 60 * 60 * 1000 },
   // §24.4 the public submission routes — per client IP too, and taken via takeToken() directly:
   // their 429s are counted by innobox_public_submissions_total, not logged or system-logged.
   "public-read": { limit: 30, windowMs: 60 * 1000 }, // GET /api/public/pow and /api/public/settings

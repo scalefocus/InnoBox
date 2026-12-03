@@ -1,12 +1,15 @@
 "use client";
-// AI agents (INNOBOX_SPEC.md §25.9): the signed-in person's own page for the MCP server (§25).
-// Linked from the account menu while agent access is on or while the person still holds a
+// AI agents (INNOBOX_SPEC.md §25.9, §47.8): the signed-in person's own page for the MCP server
+// (§25). Linked from the account menu while agent access is on or while the person still holds a
 // connection; reachable by any authenticated user. Three cards:
-// - Connect — the server URL and ready-to-copy configuration for Claude Code, Claude Desktop and
-//   VS Code. No snippet carries a credential (the client registers itself and the person approves
-//   it in the browser, §25.3), and none renders before the URL has loaded.
+// - Connect — the server URL and a block each for Claude Code, Claude and VS Code, built from the
+//   client a platform admin approved for that tool (./snippets): the URL alone for a tool that
+//   presents its own identity, plus a client ID where the tool needs one; a blocked or missing
+//   tool says so and shows no snippet. Then any other approved clients. No snippet carries a
+//   credential — a client ID is not a secret — and none renders before the URL has loaded.
 // - Connections — one row per live grant with Revoke (immediate; audited server-side as
-//   `mcp.grant_revoked`). Times go through the shared formatter.
+//   `mcp.grant_revoked`); a connection through a client that registered itself before approval
+//   was required carries a note. Times go through the shared formatter.
 // - What agents can do — the §25.6 summary in plain words, the §25.8 "via agent" tag, and whether
 //   namespace-restricted content is shared (§25.5).
 // While agent access is off (§25.10) the page says so, hides the Connect snippets, and still lists
@@ -17,6 +20,7 @@ import { deleteReq, readJson } from "@/lib/api-client";
 import { invalidateApi } from "@/lib/ui";
 import { copyText } from "@/lib/clipboard";
 import { VIA_AGENT_TOOLTIP } from "@/components/ViaAgentTag";
+import { toolBlocks, type ToolBlock, type ToolClients } from "./snippets";
 
 const URL_ = "/api/me/agents";
 
@@ -25,6 +29,7 @@ interface AgentConnection {
   clientName: string;
   authorizedAt: string;
   lastUsedAt: string | null;
+  unreviewed?: boolean;
 }
 
 interface AgentsView {
@@ -32,7 +37,10 @@ interface AgentsView {
   serverUrl: string;
   restrictedShared: boolean;
   connections: AgentConnection[];
+  clients?: ToolClients;
 }
+
+const NO_CLIENTS: ToolClients = { claude_code: null, claude: null, vscode: null, others: [] };
 
 async function loadAgents(): Promise<AgentsView> {
   const res = await fetch(URL_, { headers: { accept: "application/json" }, cache: "no-store" });
@@ -84,8 +92,8 @@ export default function AgentsPage() {
         <div className="eyebrow">Your account</div>
         <h1 className="page-title">AI agents</h1>
         <p className="page-sub">
-          Connect an AI agent such as Claude Code, Claude Desktop or VS Code to InnoBox, so it can search the challenges you can see and help you
-          submit, propose and comment — as you.
+          Connect an AI agent such as Claude Code, Claude or VS Code to InnoBox, so it can search the challenges you can see and help you submit,
+          propose and comment — as you.
         </p>
       </div>
 
@@ -101,7 +109,7 @@ export default function AgentsPage() {
       {view && (
         <>
           {view.enabled ? (
-            <ConnectCard serverUrl={view.serverUrl} />
+            <ConnectCard serverUrl={view.serverUrl} clients={view.clients ?? NO_CLIENTS} />
           ) : (
             <div className="card card-pad reveal agents-off" style={{ marginBottom: 18 }} role="status" data-testid="agents-off">
               <div className="ttl">An administrator has turned agent access off.</div>
@@ -127,46 +135,15 @@ export default function AgentsPage() {
 
 // ── Connect ───────────────────────────────────────────────────────────────────────────────────
 
-interface Snippet {
-  key: string;
-  label: string;
-  hint: string;
-  text: string;
-}
-
-/** The three client configurations (§25.9). The URL is the only variable — never a credential. */
-function snippetsFor(url: string): Snippet[] {
-  return [
-    {
-      key: "claude-code",
-      label: "Claude Code",
-      hint: "Run this in a terminal.",
-      text: `claude mcp add --transport http innobox ${url}`,
-    },
-    {
-      key: "claude-desktop",
-      label: "Claude Desktop",
-      hint: "Add this to claude_desktop_config.json, then restart Claude Desktop.",
-      text: JSON.stringify({ mcpServers: { innobox: { type: "http", url } } }, null, 2),
-    },
-    {
-      key: "vscode",
-      label: "VS Code",
-      hint: "Add this to .vscode/mcp.json in your workspace, or to your user MCP configuration.",
-      text: JSON.stringify({ servers: { innobox: { type: "http", url } } }, null, 2),
-    },
-  ];
-}
-
-function ConnectCard({ serverUrl }: { serverUrl: string }) {
+function ConnectCard({ serverUrl, clients }: { serverUrl: string; clients: ToolClients }) {
   // No snippet before the URL is known (§25.9) — an empty URL would copy a broken command.
   const url = serverUrl.trim();
   return (
     <div className="card card-pad reveal" style={{ marginBottom: 18 }} data-testid="agents-connect">
       <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 8 }}>Connect an agent</h3>
       <p className="muted" style={{ fontSize: 13.5, margin: "0 0 14px" }}>
-        Add InnoBox to your agent with one of the configurations below. None of them contains a password or a key: the agent registers itself,
-        then opens your browser so you can sign in and approve it.
+        Add InnoBox to your agent, then approve the connection in the browser window it opens. No password or key goes into your configuration.
+        Some tools need a client ID, which tells InnoBox which tool is connecting and is not a secret.
       </p>
       {url ? (
         <>
@@ -178,25 +155,87 @@ function ConnectCard({ serverUrl }: { serverUrl: string }) {
             <CopyButton text={url} label="server URL" />
           </div>
           <div className="agent-snippets">
-            {snippetsFor(url).map((s) => (
-              <section key={s.key} className="agent-snippet" data-testid={`agents-snippet-${s.key}`}>
-                <div className="agent-snippet-head">
-                  <div className="grow">
-                    <div className="ttl">{s.label}</div>
-                    <div className="sub">{s.hint}</div>
-                  </div>
-                  <CopyButton text={s.text} label={`${s.label} configuration`} />
-                </div>
-                <pre className="mono agent-snippet-code">{s.text}</pre>
-              </section>
+            {toolBlocks(url, clients).map((b) => (
+              <ToolBlockView key={b.key} block={b} />
             ))}
           </div>
+          {clients.others.length > 0 && <OtherClients others={clients.others} />}
         </>
       ) : (
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
           The server address isn&apos;t available yet. Try again in a moment.
         </p>
       )}
+    </div>
+  );
+}
+
+/** One tool's block (§47.8): its snippet or steps, the client ID where it needs one, or the
+ *  sentence that says why there is nothing to copy. */
+function ToolBlockView({ block: b }: { block: ToolBlock }) {
+  return (
+    <section className="agent-snippet" data-testid={`agents-snippet-${b.key}`} data-state={b.state}>
+      <div className="agent-snippet-head">
+        <div className="grow">
+          <div className="ttl">{b.label}</div>
+          <div className="sub">{b.hint}</div>
+        </div>
+        {b.snippet && <CopyButton text={b.snippet} label={`${b.label} configuration`} />}
+      </div>
+      {b.snippet && <pre className="mono agent-snippet-code">{b.snippet}</pre>}
+      {(b.steps || b.clientId || b.note) && (
+        <div className="agent-snippet-body">
+          {b.steps && (
+            <ol className="agent-steps">
+              {b.steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+          )}
+          {b.clientId && (
+            <div className="agent-url agent-client-id" data-testid={`agents-client-id-${b.key}`}>
+              <span className="agent-url-label">Client ID</span>
+              <code className="mono agent-url-value">{b.clientId}</code>
+              <CopyButton text={b.clientId} label={`${b.label} client ID`} />
+            </div>
+          )}
+          {b.clientIdHint && <p className="muted agent-snippet-note">{b.clientIdHint}</p>}
+          {b.note && <p className="muted agent-snippet-note">{b.note}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** §47.8 Other approved clients: usable clients with no tool tag. InnoBox doesn't know their
+ *  configuration format, so there is no snippet — the client ID where one is needed. */
+function OtherClients({ others }: { others: ToolClients["others"] }) {
+  return (
+    <div className="agent-others" data-testid="agents-other-clients">
+      <h4>Other approved clients</h4>
+      <div className="agent-snippets">
+        {others.map((o) => (
+          <section key={`${o.clientName}-${o.clientId ?? ""}`} className="agent-snippet">
+            <div className="agent-snippet-head">
+              <div className="grow">
+                <div className="ttl">{o.clientName}</div>
+                <div className="sub">
+                  {o.clientId ? `Returns to ${(o.redirectUris ?? []).join(", ")}` : "Connects with the server URL alone."}
+                </div>
+              </div>
+            </div>
+            {o.clientId && (
+              <div className="agent-snippet-body">
+                <div className="agent-url agent-client-id">
+                  <span className="agent-url-label">Client ID</span>
+                  <code className="mono agent-url-value">{o.clientId}</code>
+                  <CopyButton text={o.clientId} label={`client ID for ${o.clientName}`} />
+                </div>
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -278,6 +317,11 @@ function ConnectionsCard({
                 <div className="sub">
                   Authorized {fmt.dateTime(c.authorizedAt)} · {c.lastUsedAt ? `last used ${fmt.dateTime(c.lastUsedAt)}` : "not used yet"}
                 </div>
+                {c.unreviewed && (
+                  <div className="sub agent-conn-note" data-testid="agents-connection-unreviewed">
+                    Older registration. It keeps working. When your tool next asks you to sign in, remove InnoBox from it and add it again from this page.
+                  </div>
+                )}
               </div>
               <button type="button" className="btn btn-sm btn-danger" disabled={busyId !== null} onClick={() => revoke(c)}>
                 {busyId === c.id ? "Revoking…" : "Revoke"}

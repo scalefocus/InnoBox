@@ -1,7 +1,7 @@
-// A registration's own endpoint without its HTTP gate (INNOBOX_SPEC.md §25.14, RFC 7592): a
-// registrant reads or deletes its own registration with the registration access token it was given
-// once, and can never change it — what an admin verified and what people approved must not change
-// underneath them. The route keeps the on/off gate and the per-IP limit; the answers live here so
+// A registration's own endpoint without its HTTP gate (INNOBOX_SPEC.md §47.16, RFC 7592): a client
+// that registered under v1.33.0 reads or deletes its own registration with the registration access
+// token it was given once, and can never change it — what an admin approved and what people
+// approved must not change underneath them. No other client holds a token. The route keeps the on/off gate and the per-IP limit; the answers live here so
 // the live-DB suite can run them.
 //
 // It reads ONE registration — the one the token belongs to — and no challenge, solution, user,
@@ -18,7 +18,7 @@ const NO_STORE = { "cache-control": "no-store" } as const;
 export const REGISTRATION_ALLOW = "GET, DELETE";
 
 /** One 401 for a missing token, a wrong one, an unknown `client_id` and a client that has no token
- *  (registered before §25.14) — so the endpoint never says whether a `client_id` exists. */
+ *  (any client but a v1.33.0 registration) — so the endpoint never says whether a `client_id` exists. */
 export function registrationUnauthorized(): Response {
   return Response.json({ error: "invalid_token" }, { status: 401, headers: { ...NO_STORE, "WWW-Authenticate": "Bearer" } });
 }
@@ -28,10 +28,10 @@ function registrationBlocked(): Response {
   return Response.json({ error: "access_denied", error_description: "An administrator has blocked this application." }, { status: 403, headers: NO_STORE });
 }
 
-/** A registration cannot be updated (§25.14 decision 8). */
+/** A registration cannot be updated (§47.16). */
 export function registrationMethodNotAllowed(): Response {
   return Response.json(
-    { error: "invalid_request", error_description: "A registration can be read or deleted, not changed. Register again to use other redirect URIs." },
+    { error: "invalid_request", error_description: "A registration can be read or deleted, not changed. A platform administrator approves AI tools in InnoBox." },
     { status: 405, headers: { ...NO_STORE, Allow: REGISTRATION_ALLOW } },
   );
 }

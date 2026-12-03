@@ -1,12 +1,13 @@
 // Live-DB integration test (gated) for the agent-access OAuth server (INNOBOX_SPEC.md §25.3,
 // §25.9, §25.10, §25.12, §25.13):
-//   • register → pending authorization (single-use, expiring, bound to its person) → approve →
+//   • an admin-approved client (§47) → pending authorization (single-use, expiring, bound to its person) → approve →
 //     code (single-use, PKCE, redirect-bound) → tokens → bearer → refresh rotation;
 //   • a reused refresh token revokes the whole grant (audited, reason refresh_reuse);
 //   • a blocked client gets no grant, no refresh and no bearer — and unblocking restores it;
 //   • the person's own revoke, deactivation and erasure revoke every grant and token;
 //   • the first approval writes the 0-point agent_connected row and earns Plugged In, once;
-//   • settings changes are audited with all five values; the hourly sweep clears expired rows.
+//   • settings changes are audited with all four values; the hourly sweep clears expired rows and
+//     never deletes a client (§47.2).
 // Self-skips when DATABASE_URL is unset. It switches agent access on and leaves it off.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,17 +41,14 @@ test(
       const audit = async (action: string) =>
         (await pool.query<{ after: Record<string, unknown> }>(`select after from audit_log where action = $1 order by id desc`, [action])).rows;
 
-      // Settings: every change is audited with all five values (the fifth is §25.14's, own computer
-      // only by default — which lets this suite's loopback client through).
+      // Settings: every change is audited with all four values.
       const settings = await store.setMcpSettings(pool, { enabled: true, accessTokenTtlMinutes: 30 }, admin);
-      assert.deepEqual(settings, { enabled: true, restrictedContentEnabled: false, accessTokenTtlMinutes: 30, refreshTokenTtlDays: 90, unverifiedClients: "loopback" });
+      assert.deepEqual(settings, { enabled: true, restrictedContentEnabled: false, accessTokenTtlMinutes: 30, refreshTokenTtlDays: 90 });
       assert.deepEqual((await audit("settings.mcp_changed"))[0]!.after, settings);
 
-      const client = await store.registerClient(
-        pool,
-        { clientName: `Dbtest Agent ${stamp}`, redirectUris: ["http://127.0.0.1:1/cb"], clientUri: null, logoUri: null, softwareId: null, softwareVersion: null },
-        "127.0.0.1",
-      );
+      const created = await store.createClient(pool, { source: "manual", clientName: `Dbtest Agent ${stamp}`, redirectUris: ["http://127.0.0.1:1/cb"], app: null }, admin);
+      if (created.status !== "ok") throw new Error("create failed");
+      const client = created.client;
       assert.equal((await store.findClient(pool, client.clientId))?.id, client.id);
       assert.equal(await store.findClient(pool, "nope"), null);
 
@@ -226,18 +224,22 @@ test(
 
       // Admin views.
       const clients = await store.listAdminClients(pool);
-      assert.ok(clients.some((c) => c.id === client.id && c.liveConnections === 0));
+      assert.ok(clients.approved.some((c) => c.id === client.id && c.liveConnections === 0));
       const counts = await store.mcpCounts(pool);
-      assert.ok(counts.registeredClients >= 1);
+      assert.ok(counts.approvedClients >= 1);
 
-      // Sweep: expired tokens, consumed pending rows, clients with no grant after 7 days.
-      const orphan = await store.registerClient(pool, { clientName: "Orphan", redirectUris: ["https://a.example/cb"], clientUri: null, logoUri: null, softwareId: null, softwareVersion: null }, null);
+      // Sweep: expired tokens and consumed pending rows — and never a client (§47.2), not even an
+      // approved one nobody has used for a week.
+      const orphanCreated = await store.createClient(pool, { source: "manual", clientName: "Orphan", redirectUris: ["https://a.example/cb"], app: null }, admin);
+      if (orphanCreated.status !== "ok") throw new Error("create failed");
+      const orphan = orphanCreated.client;
       await pool.query(`update oauth_clients set created_at = now() - interval '8 days' where id = $1`, [orphan.id]);
       const t5 = (await connect(person))!;
       await pool.query(`update oauth_tokens set expires_at = now() - interval '1 second' where grant_id in (select id from oauth_grants where user_id = $1)`, [person]);
       const swept = await sweepOauth(pool);
-      assert.ok(swept.tokens >= 2 && swept.pending >= 1 && swept.clients >= 1, JSON.stringify(swept));
-      assert.equal(await store.findClient(pool, orphan.clientId), null);
+      assert.ok(swept.tokens >= 2 && swept.pending >= 1, JSON.stringify(swept));
+      assert.equal("clients" in swept, false);
+      assert.notEqual(await store.findClient(pool, orphan.clientId), null, "an unused approved client stays");
       assert.notEqual(await store.findClient(pool, client.clientId), null, "a client with grants is kept");
       assert.equal((await store.authenticateBearer(pool, t5.access_token)).status, "invalid");
     } finally {

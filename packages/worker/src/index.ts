@@ -247,11 +247,12 @@ const leaderElection = startLeaderElection(dbUrl, {
       } catch (err) {
         console.error(JSON.stringify({ level: "error", msg: "public submission retention failed", error: String(err) }));
       }
-      // §25.13 agent access: expired codes/tokens, consumed or expired pending authorizations,
-      // refresh lineage past its idle lifetime, and clients never granted within 7 days.
+      // §25.13 agent access: expired codes/tokens, consumed or expired pending authorizations and
+      // refresh lineage past its idle lifetime, and stale waiting-list entries (§47.16). Clients are never
+      // swept (§47.2).
       try {
         const summary = await sweepOauth(pool);
-        if (summary.tokens || summary.pending || summary.clients) {
+        if (summary.tokens || summary.pending || summary.requests) {
           console.log(JSON.stringify({ level: "info", msg: "oauth sweep", ...summary }));
         }
       } catch (err) {
