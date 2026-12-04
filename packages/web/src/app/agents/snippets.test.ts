@@ -27,7 +27,7 @@ test("the upgrade's built-ins: Claude Code and VS Code by URL alone, Claude with
   assert.equal(claude.snippet, null, "Claude takes steps, not a configuration file");
   assert.equal(claude.clientId, "mcp_0123456789abcdef01234567");
   assert.ok(claude.steps![0]!.includes("Customize → Connectors") && claude.steps![0]!.includes("Add custom connector"));
-  assert.ok(claude.steps![1]!.includes(URL_));
+  assert.equal(claude.steps![1], `Name it InnoBox and paste the server URL: ${URL_}`);
   assert.ok(claude.steps![2]!.includes("Use your own OAuth client") && claude.steps![2]!.includes("leave the client secret empty"));
   assert.equal(claude.note, CLAUDE_REACH_NOTE);
   for (const block of blocks) {
