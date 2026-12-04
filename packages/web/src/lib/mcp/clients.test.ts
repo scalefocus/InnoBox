@@ -150,7 +150,11 @@ test("an approval accepts only usable addresses the fetched document lists, one 
   if (!d.ok) return;
   assert.deepEqual(pickApprovedRedirects(d.value, ["http://localhost/callback"]), { ok: true, value: ["http://localhost/callback"] });
   const smuggled = pickApprovedRedirects(d.value, ["http://localhost/callback", "https://evil.example/cb"]);
-  assert.ok(!smuggled.ok && smuggled.detail.includes("https://evil.example/cb"), "never trusts the list the browser sent");
+  assert.deepEqual(
+    smuggled,
+    { ok: false, detail: "https://evil.example/cb isn't listed in the client's identity document." },
+    "never trusts the list the browser sent",
+  );
   assert.equal(pickApprovedRedirects(d.value, []).ok, false, "at least one");
   assert.equal(pickApprovedRedirects(d.value, "http://localhost/callback").ok, false);
 });
