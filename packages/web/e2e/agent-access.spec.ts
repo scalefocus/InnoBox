@@ -7,7 +7,7 @@
 // notice and the entry under Waiting for approval, which the admin dismisses (§47.16) — the admin
 // card's Add/Delete, and the AI agents page's tool blocks. The client redirect is read off the browser's request (no listener is needed
 // on the loopback port). Agent access and gamification are global switches, so each test turns them
-// back off whatever happens.
+// back off whatever happens, and the spec runs in the one-at-a-time platform-state project.
 import { createHash, randomBytes } from "node:crypto";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { signIn } from "./helpers/auth";
