@@ -3,7 +3,9 @@
 // across a reload, a beacon accepted and shown in the routes table under its page name, the
 // chart (or the young-install note), the range buttons and the client-error list.
 // The arithmetic (true p75 vs the rollup blend, the trims) is asserted at the SQL level in
-// api/rum/store.dbtest.ts and the worker's rum/rollup.dbtest.ts.
+// api/rum/store.dbtest.ts and the worker's rum/rollup.dbtest.ts. Collection is a platform-wide
+// switch (while it is on, every page in every worker sends beacons), so the spec runs in the
+// one-at-a-time platform-state project and turns it back off whatever happens.
 import { test, expect } from "@playwright/test";
 import { signIn } from "./helpers/auth";
 import { uniqueStamp } from "./helpers/stamp";

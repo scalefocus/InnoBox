@@ -24,8 +24,10 @@ const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000";
 const PLATFORM_STATE_SPECS = [
   "admin-ai.spec.ts",
   "admin-banner.spec.ts",
+  "admin-monitoring.spec.ts", // switches real-user monitoring on: every page in every worker then beacons
   "admin-settings.spec.ts",
   "admin-webhooks.spec.ts",
+  "agent-access.spec.ts", // switches agent access (MCP) and gamification on and off
   "ai-draft.spec.ts",
   "ai-similar.spec.ts",
   "ai-summary.spec.ts",

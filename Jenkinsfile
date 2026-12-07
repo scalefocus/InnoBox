@@ -273,8 +273,8 @@ pipeline {
               #                   Turbopack warms everything in ~1.5 min instead of ~10.)
               #   NODE_OPTIONS  : the V8 heap cap (CI_E2E_WEB_HEAP_MB, see environment)
               #   E2E_DEV_SERVER : next.config.ts turns on Turbopack's "full" memory eviction: compiled
-              #                   routes live in its disk cache (.next/dev/cache, ~1 GB; reused by the
-              #                   next build if the workspace survives) and are restored from it in
+              #                   routes live in its disk cache (.next/dev/cache, ~1 GB, emptied at the
+              #                   start of every build - see below) and are restored from it in
               #                   ~0.1-0.2 s when a test needs one (a dev-only setting)
               #   setsid        : its own process group, so cleanup also kills next's child
               #                   processes, not just the pnpm wrapper
@@ -322,6 +322,22 @@ pipeline {
               if curl -sf "${E2E_BASE_URL}/api/auth/csrf" >/dev/null 2>&1; then
                 echo "something already answers on ${E2E_BASE_URL} — refusing to run the suite against a server this build did not start"
                 exit 1
+              fi
+
+              # Start from an empty Turbopack dev cache (packages/web/.next/dev). Its garbage collector
+              # is off by default (experimental.turbopackGc), so the cache never drops a task, and the
+              # workspace survives between builds: every build added its own changes and none were
+              # removed. The "full" eviction above snapshots that cache and restores routes from it
+              # all through the run, so a cache many builds deep made the server stall: build 241
+              # logged a 20 s "filesystem cache database compaction", and then several 20-60 s pauses in
+              # which even /api/auth/providers waited inside Next (next.js: 60s) while its own code
+              # took 0.2 s. Reusing the cache saved little, because each build's changes are compiled
+              # again anyway. Its size is logged first, so a slow run can be checked against it.
+              # (Build web, running beside this stage, writes .next/ outside dev/ and is unaffected; a
+              # dev server left by a previous build was stopped above.)
+              if [ -d packages/web/.next/dev ]; then
+                echo "=== emptying the previous build's Turbopack dev cache ($(du -sh packages/web/.next/dev 2>/dev/null | cut -f1)) ==="
+                rm -rf packages/web/.next/dev
               fi
 
               # The kernel's running count of OOM kills (/proc/vmstat oom_kill). World-readable, unlike
