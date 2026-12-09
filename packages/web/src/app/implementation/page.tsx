@@ -27,7 +27,6 @@ import {
   IMPLEMENTATION_BOARD_COLUMNS,
   IMPLEMENTATION_BOARD_COLUMN_MAX,
   IMPLEMENTATION_BOARD_PAGE,
-  IMPLEMENTATION_BOARD_REFRESH_MS,
   assignedToLabel,
   boardQueryString,
   classifyMoveAnswer,
@@ -35,7 +34,6 @@ import {
   hasBoardFilters,
   implementedConfirmText,
   movedAnnouncement,
-  retiredTopicOption,
   sanitizeBoardQuery,
   showMoreCount,
   showMoreLabel,
@@ -50,10 +48,17 @@ import { cachedGet } from "@/lib/ui";
 import { reportFeatureUse } from "@/lib/survey-client";
 import { shouldRowNavigate } from "@/lib/challenges-view";
 import {
+  BoardRefresher,
+  canStartDrag,
   findCard,
+  impactAreaFilterToDrop,
   moveCardLocally,
+  namespaceFilterToDrop,
+  namespaceSelectOptions,
   restoreCard,
-  shouldApplyRead,
+  topicFilterNeedsLookup,
+  topicLookupOutcome,
+  topicSelectOptions,
   type BoardCardData,
   type BoardData,
 } from "@/lib/implementation-board-client";
@@ -124,15 +129,13 @@ function ImplementationBoard() {
 
   // §46.5: an impact area not among the active ones is dropped.
   useEffect(() => {
-    if (impactAreas && filters.impactAreaId && !impactAreas.some((a) => a.id === filters.impactAreaId)) {
-      replaceAddress({ ...filters, impactAreaId: undefined });
-    }
+    if (impactAreaFilterToDrop(filters.impactAreaId, impactAreas)) replaceAddress({ ...filters, impactAreaId: undefined });
   }, [impactAreas, filters, replaceAddress]);
 
   // §46.5: a topic not among the active ones is looked up — a retired one stays and is shown as an
   // extra, selected option; an unknown one (404) is dropped.
   useEffect(() => {
-    if (!topics || !filters.topicId || topics.some((t) => t.id === filters.topicId)) {
+    if (!filters.topicId || !topicFilterNeedsLookup(filters.topicId, topics)) {
       setRetiredTopic(null);
       return;
     }
@@ -141,11 +144,12 @@ function ImplementationBoard() {
     fetch(`/api/topics/${encodeURIComponent(id)}`, { headers: { accept: "application/json" } })
       .then(async (res) => {
         if (!live) return;
-        if (res.status === 404 || res.status === 400) {
+        const outcome = topicLookupOutcome(res.status);
+        if (outcome === "drop") {
           replaceAddress({ ...filters, topicId: undefined });
           return;
         }
-        if (!res.ok) return;
+        if (outcome !== "retired") return;
         const json = (await res.json()) as { topic: Option };
         if (live) setRetiredTopic({ id: json.topic.id, name: json.topic.name });
       })
@@ -174,85 +178,47 @@ function ImplementationBoard() {
   const [keptNamespace, setKeptNamespace] = useState<{ id: string; slug: string } | null>(null);
   const [now, setNow] = useState(() => new Date());
 
-  const readSeq = useRef(0);
-  const moveEpoch = useRef(0);
-  const movesInFlight = useRef(0);
-  const interacting = useRef(false);
-  const pendingRead = useRef(false);
-  const stopped = useRef(false);
   const checkedQuery = useRef<string | null>(null);
   const pendingFocus = useRef<{ number: string; target: "title" | "menu" | "heading"; column?: BoardColumn } | null>(null);
   const pendingScroll = useRef<string | null>(null);
-  const queryRef = useRef(queryString);
-  const appliedQueryRef = useRef<string | null>(null);
-  // Kept in step after each render, before the read effect below runs.
-  useEffect(() => {
-    queryRef.current = queryString;
-    appliedQueryRef.current = appliedQuery;
-  }, [queryString, appliedQuery]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
     window.setTimeout(() => setToast((cur) => (cur === message ? null : cur)), 4000);
   }, []);
 
-  const read = useCallback(async () => {
-    if (stopped.current) return;
-    if (movesInFlight.current > 0 || interacting.current) {
-      pendingRead.current = true;
-      return;
-    }
-    pendingRead.current = false;
-    const seq = ++readSeq.current;
-    const epochAtSend = moveEpoch.current;
-    const qs = queryRef.current;
-    setReading(true);
-    try {
-      const res = await fetch(`/api/implementation-board${qs ? `?${qs}` : ""}`, { headers: { accept: "application/json" }, cache: "no-store" });
-      if (res.status === 401) {
-        stopped.current = true;
-        return;
-      }
-      if (!res.ok) throw new Error(String(res.status));
-      const json = (await res.json()) as BoardData;
-      const apply = shouldApplyRead({
-        readSeq: seq,
-        latestReadSeq: readSeq.current,
-        moveEpochAtSend: epochAtSend,
-        moveEpochNow: moveEpoch.current,
-        movesInFlight: movesInFlight.current,
-        interacting: interacting.current,
-      });
-      if (!apply) {
-        if (seq === readSeq.current) pendingRead.current = true;
-        return;
-      }
-      setBoard(json);
-      setAppliedQuery(qs);
-      setNow(new Date());
-      setLoadFailed(false);
-      setOpenSections((cur) => cur ?? (Object.fromEntries(json.columns.map((c) => [c.status, c.total > 0])) as Record<BoardColumn, boolean>));
-    } catch {
-      // A failed read keeps the cards and tries again at the next tick; after a filter change the
-      // cards stay dimmed and a toast says so (§46.3).
-      if (seq === readSeq.current) {
-        setLoadFailed(true);
-        if (appliedQueryRef.current !== null && appliedQueryRef.current !== qs) showToast(BOARD_COPY.loadFailedToast);
-      }
-    } finally {
-      if (seq === readSeq.current) setReading(false);
-    }
-  }, [showToast]);
-
-  const endInteraction = useCallback(() => {
-    interacting.current = false;
-    if (pendingRead.current && movesInFlight.current === 0) void read();
-  }, [read]);
+  // The live refresh (§46.8): its timing and which answers it applies live in BoardRefresher.
+  const [refresher] = useState(
+    () =>
+      new BoardRefresher<BoardData>({
+        fetchBoard: (qs) => fetch(`/api/implementation-board${qs ? `?${qs}` : ""}`, { headers: { accept: "application/json" }, cache: "no-store" }),
+        isVisible: () => document.visibilityState === "visible",
+        onVisibilityChange: (listener) => {
+          document.addEventListener("visibilitychange", listener);
+          return () => document.removeEventListener("visibilitychange", listener);
+        },
+        apply: (json, qs) => {
+          setBoard(json);
+          setAppliedQuery(qs);
+          setNow(new Date());
+          setLoadFailed(false);
+          setOpenSections((cur) => cur ?? (Object.fromEntries(json.columns.map((c) => [c.status, c.total > 0])) as Record<BoardColumn, boolean>));
+        },
+        // A failed read keeps the cards and tries again at the next tick; after a filter change the
+        // cards stay dimmed and a toast says so (§46.3).
+        failed: (qs, appliedQs) => {
+          setLoadFailed(true);
+          if (appliedQs !== null && appliedQs !== qs) showToast(BOARD_COPY.loadFailedToast);
+        },
+        reading: setReading,
+      }),
+  );
 
   // A new query (a filter change) reads at once; the cards on show stay, dimmed, until it lands.
   useEffect(() => {
-    void read();
-  }, [queryString, read]);
+    refresher.setQuery(queryString);
+    void refresher.read();
+  }, [queryString, refresher]);
 
   // §46.5: after the first read for an address, a namespace the answer does not list is dropped —
   // once; a later re-read never removes a filter.
@@ -260,26 +226,11 @@ function ImplementationBoard() {
     if (!board || reading) return;
     if (checkedQuery.current === queryString) return;
     checkedQuery.current = queryString;
-    if (filters.namespaceId) {
-      const listed = board.namespaces.find((n) => n.id === filters.namespaceId);
-      if (!listed && keptNamespace?.id !== filters.namespaceId) replaceAddress({ ...filters, namespaceId: undefined });
-    }
+    if (namespaceFilterToDrop(filters.namespaceId, board.namespaces, keptNamespace?.id)) replaceAddress({ ...filters, namespaceId: undefined });
   }, [board, reading, queryString, filters, keptNamespace, replaceAddress]);
 
   // Every 30 seconds while the tab is visible; at once when it becomes visible again.
-  useEffect(() => {
-    const tick = window.setInterval(() => {
-      if (document.visibilityState === "visible") void read();
-    }, IMPLEMENTATION_BOARD_REFRESH_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void read();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      window.clearInterval(tick);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [read]);
+  useEffect(() => refresher.start(), [refresher]);
 
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_QUERY);
@@ -346,9 +297,9 @@ function ImplementationBoard() {
       if (!current || inFlight.has(number) || !current.moves.includes(to)) return;
       if (to === "implemented") {
         // window.confirm is OS-drawn and blocking (§2.2) — the board is quiet while it is open.
-        interacting.current = true;
+        refresher.beginInteraction();
         const ok = window.confirm(implementedConfirmText(current.number, current.challengeNumber, current.challengeStatus === "solved"));
-        endInteraction();
+        refresher.endInteraction();
         if (!ok) return;
       }
       const optimistic = to !== "implemented";
@@ -367,8 +318,7 @@ function ImplementationBoard() {
         if (mobile) setOpenSections((s) => (s ? { ...s, [to]: true } : s));
       }
       setInFlight((s) => new Set(s).add(number));
-      movesInFlight.current += 1;
-      moveEpoch.current += 1;
+      refresher.beginMove();
       let reread = false;
       try {
         const res = await fetch(`/api/solutions/${digits(number)}`, {
@@ -398,7 +348,7 @@ function ImplementationBoard() {
           const outcome = classifyMoveAnswer(res.status);
           if (optimistic) setBoard((b) => (b ? restoreCard(b, original, to) : b));
           pendingFocus.current = { number, target: "menu", column: original.status };
-          if (outcome.refusal === "signed_out") stopped.current = true;
+          if (outcome.refusal === "signed_out") refresher.stop();
           else
             showToast(
               outcome.refusal === "changed" ? BOARD_COPY.changedToast : outcome.refusal === "no_longer_yours" ? BOARD_COPY.noLongerYoursToast : BOARD_COPY.notSavedToast,
@@ -410,28 +360,31 @@ function ImplementationBoard() {
         pendingFocus.current = { number, target: "menu", column: original.status };
         showToast(BOARD_COPY.notSavedToast);
       } finally {
-        movesInFlight.current -= 1;
-        moveEpoch.current += 1;
         setInFlight((s) => {
           const next = new Set(s);
           next.delete(number);
           return next;
         });
-        if (reread) pendingRead.current = true;
-        if (movesInFlight.current === 0 && pendingRead.current && !interacting.current) void read();
+        refresher.endMove(reread);
       }
     },
-    [board, inFlight, mobile, endInteraction, read, showToast],
+    [board, inFlight, mobile, refresher, showToast],
   );
 
   // ── Dragging, for a mouse in the five-column layout only (§46.7) ──
   const dragStart = useRef<{ x: number; y: number; number: string; moves: BoardColumn[]; started: boolean } | null>(null);
   const suppressClick = useRef(false);
   const onCardPointerDown = (e: ReactPointerEvent<HTMLElement>, c: BoardCardData) => {
-    if (mobile || e.pointerType !== "mouse" || e.button !== 0) return;
-    if (c.moves.length === 0 || inFlight.has(c.number)) return;
     const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest(INTERACTIVE)) return; // never from the title, a chip, a bubble or the menu button
+    const allowed = canStartDrag({
+      stacked: mobile,
+      pointerType: e.pointerType,
+      button: e.button,
+      hasMoves: c.moves.length > 0,
+      inFlight: inFlight.has(c.number),
+      onControl: !!target?.closest(INTERACTIVE), // never from the title, a chip, a bubble or the menu button
+    });
+    if (!allowed) return;
     dragStart.current = { x: e.clientX, y: e.clientY, number: c.number, moves: c.moves, started: false };
   };
   useEffect(() => {
@@ -445,7 +398,7 @@ function ImplementationBoard() {
       if (!d.started) {
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_THRESHOLD_PX) return;
         d.started = true;
-        interacting.current = true;
+        refresher.beginInteraction();
         setDragging({ number: d.number, moves: d.moves });
         window.getSelection()?.removeAllRanges();
       }
@@ -460,7 +413,7 @@ function ImplementationBoard() {
       const over = drop && e ? columnAt(e.clientX, e.clientY) : null;
       setDragging(null);
       setOverColumn(null);
-      endInteraction();
+      refresher.endInteraction();
       // A drop on a target does exactly what the menu item does; anything else puts the card back.
       if (over && d.moves.includes(over)) void moveCard(d.number, over);
     };
@@ -476,7 +429,7 @@ function ImplementationBoard() {
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("keydown", onKey);
     };
-  }, [moveCard, endInteraction]);
+  }, [moveCard, refresher]);
 
   const openCard = (e: ReactMouseEvent<HTMLElement>, href: string) => {
     if (suppressClick.current) return;
@@ -499,13 +452,8 @@ function ImplementationBoard() {
     }
     replaceAddress(next);
   };
-  const namespaceOptions = useMemo(() => {
-    const listed = board?.namespaces ?? [];
-    if (filters.namespaceId && !listed.some((n) => n.id === filters.namespaceId) && keptNamespace?.id === filters.namespaceId) {
-      return [...listed, keptNamespace];
-    }
-    return listed;
-  }, [board, filters.namespaceId, keptNamespace]);
+  const namespaceOptions = useMemo(() => namespaceSelectOptions(board?.namespaces ?? [], filters.namespaceId, keptNamespace), [board, filters.namespaceId, keptNamespace]);
+  const topicSelect = topicSelectOptions(topics, retiredTopic, filters.topicId);
 
   const filtered = hasBoardFilters(filters);
   const totalCards = board ? board.columns.reduce((n, c) => n + c.total, 0) : 0;
@@ -551,15 +499,14 @@ function ImplementationBoard() {
             </option>
           ))}
         </select>
-        {((topics && topics.length > 0) || retiredTopic) && (
+        {topicSelect.show && (
           <select className="field" aria-label="Topic" value={filters.topicId ?? ""} onChange={(e) => setFilter({ topicId: e.target.value || undefined })}>
             <option value="">{BOARD_COPY.allTopics}</option>
-            {(topics ?? []).map((t) => (
+            {topicSelect.options.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.name}
+                {t.label}
               </option>
             ))}
-            {retiredTopic && filters.topicId === retiredTopic.id && <option value={retiredTopic.id}>{retiredTopicOption(retiredTopic.name)}</option>}
           </select>
         )}
         <span className="sort-toggle">
@@ -586,7 +533,7 @@ function ImplementationBoard() {
             {BOARD_COPY.loadFailed}
           </p>
           <p style={{ margin: "10px 0 0" }}>
-            <button type="button" className="btn btn-sm" onClick={() => void read()}>
+            <button type="button" className="btn btn-sm" onClick={() => void refresher.read()}>
               {BOARD_COPY.tryAgain}
             </button>
           </p>
@@ -662,16 +609,16 @@ function ImplementationBoard() {
                         onTopic={(id) => setFilter({ topicId: id })}
                         onMenu={(open) => {
                           if (open) {
-                            interacting.current = true;
+                            refresher.beginInteraction();
                             setMenuFor(c.number);
                           } else {
                             setMenuFor(null);
-                            endInteraction();
+                            refresher.endInteraction();
                           }
                         }}
                         onMove={(to) => {
                           setMenuFor(null);
-                          endInteraction();
+                          refresher.endInteraction();
                           void moveCard(c.number, to);
                         }}
                       />
