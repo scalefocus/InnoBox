@@ -16,6 +16,9 @@ import {
   commentMentionedSubject,
   formatChallengeNumber,
   formatSolutionNumber,
+  impactAskMessage,
+  impactAskSubject,
+  impactChangedMessage,
   inboxNote,
   invitationMessage,
   invitationPaidOffMessage,
@@ -26,6 +29,7 @@ import {
   teamChangeMessage,
   teamDisplayText,
   type ChallengeVisibility,
+  type ImpactChange,
   type NotificationEventNumber,
   type NotificationTarget,
   type TeamMemberRow,
@@ -39,6 +43,7 @@ import {
   dispatchCoalescedAffected,
   dispatchCoalescedComment,
   dispatchCoalescedHype,
+  dispatchCoalescedImpact,
   dispatchCommentMention,
   dispatchEvent,
   dispatchInAppEvent,
@@ -51,6 +56,7 @@ import {
   getInnovationBoardUserIds,
   getNamespaceAdminUserIds,
   getNamespaceCommitteeUserIds,
+  getNamespaceOwnAdminUserIds,
   getOtherCommenterUserIds,
   type ClosedAsDuplicateNotification,
   type NotifyContext,
@@ -918,6 +924,66 @@ export async function notifyCommentMentioned(
 }
 
 /** Notification failures are logged, never thrown — the state change already committed. */
+// ── §48.9: impact tracking — events 31 and 32 ───────────────────────────────────────────
+
+interface ImpactSolutionRef {
+  number: string;
+  author_ids: string[];
+  challenge_id: string;
+  challenge_number: string;
+  challenge_title: string;
+  namespace_id: string;
+  assignee_id: string | null;
+}
+
+async function impactSolutionRef(ctx: NotifyContext, solutionId: string): Promise<ImpactSolutionRef | null> {
+  const { rows } = await ctx.pool.query<ImpactSolutionRef>(
+    `select s.number::text, ${solutionAuthorIdsSql("s")} as author_ids, c.id as challenge_id, c.number::text as challenge_number,
+            c.title as challenge_title, c.namespace_id, c.assignee_id
+       from solutions s join challenges c on c.id = s.challenge_id where s.id = $1`,
+    [solutionId],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * §12.1 event 31: a solution just became `implemented` and nobody has recorded what it delivered —
+ * the challenge's assignee and the solution's team, never the person who made the status change.
+ * The caller decides WHETHER (the store stamps `impact_asked_at`, so it is once per solution).
+ * Actionable: immediate, never digested, not mutable.
+ */
+export async function notifyImpactAsked(ctx: NotifyContext, solutionId: string): Promise<void> {
+  const row = await impactSolutionRef(ctx, solutionId);
+  if (!row) return;
+  const sol = formatSolutionNumber(row.number);
+  await dispatchEvent(ctx, { parentType: "solution", parentId: solutionId }, [row.assignee_id, ...row.author_ids], "impact_asked", {
+    message: impactAskMessage(sol, formatChallengeNumber(row.challenge_number), row.challenge_title),
+    subject: impactAskSubject(sol),
+    link: itemHref(row.challenge_number, row.number),
+  });
+}
+
+/**
+ * §12.1 event 32: a solution's impact was recorded, changed or cleared — the challenge's assignee
+ * and the admins of its namespace, never the actor, the solution's authors or platform admins as
+ * such. The line names nobody and carries no figures, so an anonymous author who recorded their own
+ * solution's impact stays anonymous (§48 decision 8).
+ */
+export async function notifyImpactChanged(ctx: NotifyContext, solutionId: string, change: ImpactChange): Promise<void> {
+  const row = await impactSolutionRef(ctx, solutionId);
+  if (!row) return;
+  const admins = await getNamespaceOwnAdminUserIds(ctx.pool, row.namespace_id);
+  await dispatchCoalescedImpact(ctx, [row.assignee_id, ...admins], {
+    solutionId,
+    challengeId: row.challenge_id,
+    message: impactChangedMessage(formatSolutionNumber(row.number), change),
+    link: itemHref(row.challenge_number, row.number),
+    challengeNumber: row.challenge_number,
+    challengeTitle: row.challenge_title,
+    solutionNumber: row.number,
+  });
+}
+
 export function logNotifyFailure(msg: string): (err: unknown) => void {
   return (err) => console.error(JSON.stringify({ level: "error", msg, error: String(err) }));
 }

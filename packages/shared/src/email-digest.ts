@@ -6,6 +6,7 @@
 import { topicDigestLine } from "./topics.js";
 import { affectedDigestLine } from "./affected.js";
 import { closedAsDuplicateDigestLine } from "./duplicates.js";
+import { impactDigestLine } from "./impact.js";
 
 export const EMAIL_DELIVERY_MODES = ["immediate", "daily", "weekly"] as const;
 export type EmailDelivery = (typeof EMAIL_DELIVERY_MODES)[number];
@@ -25,7 +26,7 @@ export function isEmailDelivery(v: unknown): v is EmailDelivery {
 // ── Which events a digest covers ─────────────────────────────────────────────────────────
 
 /** The §12.1 event-matrix rows, by number. */
-export type NotificationEventNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28;
+export type NotificationEventNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32;
 
 /** The follower-type events: 1 (new challenge — for the innovation board route only, §45.5; its
  *  admins are on the never-held route), 2 (new solution), 3 (status changed), 6 (comments), 8
@@ -33,9 +34,10 @@ export type NotificationEventNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 1
  *  16 (hyped — §26.6 treats it as follower-type for the digest, not as actionable), 18 (a new
  *  challenge in a topic the recipient follows, §34.5), 20 (a feature you proposed or upvoted is
  *  now available, §38.8), 24 (someone said your challenge affects them too, §41.6) and 25 (closed as
- *  a duplicate, §42.6 — for the assignee and followers; its authors are on the never-held route).
+ *  a duplicate, §42.6 — for the assignee and followers; its authors are on the never-held route)
+ *  and 32 (a solution's impact was recorded, changed or cleared, §48.9).
  *  Event 19, a review of your own proposal, is actionable and always immediate. */
-const DIGESTABLE_EVENTS: ReadonlySet<NotificationEventNumber> = new Set([1, 2, 3, 6, 8, 16, 18, 20, 24, 25]);
+const DIGESTABLE_EVENTS: ReadonlySet<NotificationEventNumber> = new Set([1, 2, 3, 6, 8, 16, 18, 20, 24, 25, 32]);
 
 /**
  * True when an event may be held for a recipient's digest. Only the follower-type events are; a
@@ -74,7 +76,7 @@ export function nextDigestSlot(cadence: DigestCadence, now: Date): Date {
 export const DIGEST_MAX_ITEMS = 25;
 
 /** `challenge` is §45.5: a new challenge, told to an innovation board member (event 1). */
-export type DigestKind = "challenge" | "solution" | "status" | "comment" | "implemented" | "hype" | "topic" | "feature" | "affected" | "duplicate";
+export type DigestKind = "challenge" | "solution" | "status" | "comment" | "implemented" | "hype" | "topic" | "feature" | "affected" | "duplicate" | "impact";
 
 /** What a held outbox row carries for the digest (payload.digest), written at insert time. */
 export interface DigestFacts {
@@ -180,6 +182,10 @@ function itemLines(updates: readonly DigestUpdate[]): string[] {
     const latest = affected.reduce((a, b) => (b.at.getTime() >= a.at.getTime() ? b : a));
     lines.push(affectedDigestLine(count, latest.reach ?? null));
   }
+
+  // §48.9 event 32: one line per solution whose impact was recorded, changed or cleared.
+  const impactSolutions = [...new Set(updates.filter((u) => u.kind === "impact").map((u) => (u.solutionNumber ? digitsOf(u.solutionNumber) : "")))];
+  for (const key of impactSolutions.sort((a, b) => Number(a) - Number(b))) lines.push(impactDigestLine(key || null));
   return lines;
 }
 

@@ -132,6 +132,21 @@ export async function getNamespaceAdminUserIds(db: Db, namespaceId: string): Pro
   return rows.map((r) => r.user_id);
 }
 
+/** §48.9 event 32: the admins of ONE namespace and nobody else — platform admins as such are not
+ *  on this route. Resolved from SCIM-synced membership + role_mappings (invariant 1). */
+export async function getNamespaceOwnAdminUserIds(db: Db, namespaceId: string): Promise<string[]> {
+  const { rows } = await db.query<{ user_id: string }>(
+    `select distinct gm.user_id
+       from group_members gm
+       join groups g on g.id = gm.group_id
+       join role_mappings rm on rm.group_external_id = g.external_id
+       join users u on u.id = gm.user_id and u.active and u.scrubbed_at is null
+      where rm.role = 'namespace_admin' and rm.namespace_id = $1`,
+    [namespaceId],
+  );
+  return rows.map((r) => r.user_id);
+}
+
 /** Every active platform admin, resolved the only way roles ever are (invariant 1): SCIM-synced
  *  group membership + role_mappings, plus the bootstrap group while it is configured. */
 export async function getPlatformAdminUserIds(db: Db, bootstrapAdminGroup: string | undefined = process.env.INNOBOX_BOOTSTRAP_ADMIN_GROUP): Promise<string[]> {
@@ -546,6 +561,50 @@ export async function dispatchCoalescedHype(ctx: NotifyContext, authorIds: reado
     if (rows[0]?.inserted) {
       await writeOutbox(ctx.pool, userId, "hyped", payload, rows[0].id, slots.get(userId), hold);
     }
+  }
+}
+
+// ── §12.1 event 32 / §48.9: coalesced "impact changed" notifications ────────────────────
+
+export interface ImpactChangedNotification {
+  /** The solution — the coalescing key. */
+  solutionId: string;
+  /** The challenge whose page shows it. */
+  challengeId: string;
+  /** The line for this change; it names nobody and carries no figures (§48 decision 8). */
+  message: string;
+  link: string;
+  /** For the digest line — digits only. */
+  challengeNumber: string;
+  challengeTitle: string;
+  solutionNumber: string;
+}
+
+/**
+ * Event 32 delivery: one UNREAD inbox row per recipient per solution, replaced in place by every
+ * further change while unread (the 0067 partial unique index), with ONE outbox row — the e-mail
+ * goes out with the first change and is not re-sent until the row is read. The usual drops apply
+ * (the actor, a deactivated or erased recipient, an item they can no longer see). No per-event
+ * preference; the outbox row is held for a recipient on a digest.
+ */
+export async function dispatchCoalescedImpact(ctx: NotifyContext, candidates: readonly (string | null)[], n: ImpactChangedNotification): Promise<void> {
+  const recipients = await finalRecipients(ctx, { parentType: "solution", parentId: n.solutionId }, candidates);
+  const hold: DigestHold = {
+    event: 32,
+    facts: { kind: "impact", challengeNumber: n.challengeNumber, challengeTitle: n.challengeTitle, solutionNumber: n.solutionNumber },
+  };
+  const slots = await digestSlots(ctx.pool, recipients, hold);
+  const payload = { message: n.message, link: n.link, parentType: "solution" as const, parentId: n.solutionId, challengeId: n.challengeId };
+  for (const userId of recipients) {
+    const { rows } = await ctx.pool.query<{ id: string; inserted: boolean }>(
+      `insert into notifications (user_id, type, payload) values ($1, 'impact_changed', $2::jsonb)
+       on conflict (user_id, (payload->>'parentId'))
+         where read_at is null and type = 'impact_changed'
+       do update set payload = excluded.payload, created_at = now()
+       returning id, (xmax = 0) as inserted`,
+      [userId, JSON.stringify(payload)],
+    );
+    if (rows[0]?.inserted) await writeOutbox(ctx.pool, userId, "impact_changed", payload, rows[0].id, slots.get(userId), hold);
   }
 }
 

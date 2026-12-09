@@ -126,6 +126,14 @@ export const NOTIFICATION_TYPES = [
   // for — that one person only. Immediate, never digested, not mutable; names no item either. The
   // key is kept from v1.33.0, where the step was called "verify".
   "mcp_client_verified",
+  // §12.1 event 31 / §48.9: a solution was implemented and nobody has recorded what it delivered —
+  // the challenge's assignee and the solution's authors, once per solution. Immediate, never
+  // digested, not mutable.
+  "impact_asked",
+  // §12.1 event 32 / §48.9: a solution's impact was recorded, changed or cleared — the challenge's
+  // assignee and its namespace's admins, never the actor. Names nobody and carries no figures;
+  // coalesced per solution while unread like hyped, e-mailed (digestable).
+  "impact_changed",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

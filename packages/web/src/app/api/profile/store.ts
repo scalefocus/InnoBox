@@ -17,11 +17,20 @@ import {
   type ChallengeStatus,
   type EmailDelivery,
   type GamificationPreferences,
+  type ImpactTotals,
   type NotificationPreferences,
   type SolutionStatus,
 } from "@innobox/shared";
 import { pushChallengeVisibilityConditions, pushSolutionVisibilityConditions, type Viewer } from "../challenges/store";
 import { displayTextFields } from "../../../lib/mentions";
+import { getImpactSettings } from "../../../lib/impact-settings";
+import { sumImpact } from "../../../lib/impact-totals";
+
+/** §48.7: a person's impact totals under `where` — null when nothing counts or the switch is off. */
+async function profileImpact(pool: Pool, userId: string, where: string): Promise<ImpactTotals | null> {
+  const settings = await getImpactSettings(pool);
+  return settings.enabled ? sumImpact(pool, where, [userId], settings.currency) : null;
+}
 
 /** §39.12: "authored by $1" — a member of the item's team, co-authored items included. */
 const CHALLENGE_MEMBER = isChallengeMemberSql("c", "$1");
@@ -46,6 +55,9 @@ export interface OwnProfile {
     solutions: { number: string; description: string; status: string; challengeNumber: string }[];
   };
   recentActivity: { type: "challenge" | "solution"; number: string; challengeNumber: string; label: string; status: string; at: string }[];
+  /** §48.7: the yearly totals of the impact recorded on every solution the owner is on the team
+   *  of, anonymous ones included. Absent when nothing counts or impact tracking is off. */
+  impact?: ImpactTotals;
 }
 
 /** The owner's "items I follow" reads, visibility-filtered in SQL before the limit (invariant 2). */
@@ -112,6 +124,10 @@ export async function getOwnProfile(pool: Pool, viewer: Viewer): Promise<OwnProf
   );
   const userRow = userRows[0];
   if (!userRow) return null;
+
+  // §48.7: every solution the owner is on the team of — only the owner sees this view, so their
+  // anonymous solutions count too.
+  const ownImpact = await profileImpact(pool, userId, SOLUTION_MEMBER);
 
   const [challengeStatusRows, solutionStatusRows, likeRows, followedChallenges, followedSolutions, recentChallenges, recentSolutions] =
     await Promise.all([
@@ -213,6 +229,7 @@ export async function getOwnProfile(pool: Pool, viewer: Viewer): Promise<OwnProf
       })),
     },
     recentActivity,
+    ...(ownImpact ? { impact: ownImpact } : {}),
   };
 }
 
@@ -304,6 +321,9 @@ export interface PublicProfile {
     challenges: { number: string; title: string; status: string }[];
     solutions: { number: string; description: string; status: string; challengeNumber: string }[];
   };
+  /** §48.7: the yearly totals of the impact recorded on the solutions listed above — the same
+   *  org-visible, non-anonymous test, without its 50-row limit. Absent when nothing counts. */
+  impact?: ImpactTotals;
 }
 
 /** Non-anonymous, org-visible contributions only (§13.5, invariants 2-3) — this is what any
@@ -349,6 +369,14 @@ export async function getPublicProfile(pool: Pool, userId: string): Promise<Publ
     ),
   ]);
   await displayTextFields(pool, solutionRows.rows, ["description"]); // §43.2
+  // §48.7: the same public test as the list above — never an anonymous solution, never one under
+  // a restricted challenge (invariants 2 and 3).
+  const publicImpact = await profileImpact(
+    pool,
+    userId,
+    `${SOLUTION_MEMBER} and s.is_anonymous = false and c.visibility = 'org'
+       and s.status not in ('proposed', 'withdrawn') and c.status not in ('awaiting_triage', 'withdrawn')`,
+  );
 
   return {
     user: {
@@ -369,5 +397,6 @@ export async function getPublicProfile(pool: Pool, userId: string): Promise<Publ
         challengeNumber: formatChallengeNumber(r.challenge_number),
       })),
     },
+    ...(publicImpact ? { impact: publicImpact } : {}),
   };
 }

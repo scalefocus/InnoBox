@@ -13,6 +13,8 @@ import { useEffect, useState } from "react";
 import { CHALLENGE_STATUS_LABEL, SOLUTION_STATUS_LABEL } from "../../challenges/status";
 import { AvatarBubble } from "@/components/AvatarBubble";
 import { Achievements, type EarnedBadgeData, type LevelData } from "@/components/Gamification";
+import { ImpactTotals } from "@/components/Impact";
+import { IMPACT_COPY, type ImpactTotals as ImpactTotalsData } from "@innobox/shared/impact";
 import type { LeaderBadge } from "@innobox/shared/gamification";
 
 interface PublicProfile {
@@ -29,6 +31,8 @@ interface PublicProfile {
     challenges: { number: string; title: string; status: string }[];
     solutions: { number: string; description: string; status: string; challengeNumber: string }[];
   };
+  /** §48.7 — absent when nothing counts or impact tracking is off. */
+  impact?: ImpactTotalsData;
   /** §23.6 — null when the feature is off or the user hides it. */
   gamification: (LevelData & { leading: LeaderBadge[]; earned: EarnedBadgeData[] }) | null;
 }
@@ -87,6 +91,8 @@ export default function PublicProfilePage() {
       </div>
 
       {g && <Achievements level={g} leading={g.leading} earned={g.earned} />}
+      {/* §48.7: the impact of this person's public implemented solutions. */}
+      <ImpactTotals totals={profile.impact} heading={IMPACT_COPY.heading} />
 
       <h2 style={{ fontFamily: "var(--font-display)", fontSize: 19, margin: "0 0 12px" }}>Challenges</h2>
       {profile.contributions.challenges.length === 0 && <p className="muted" style={{ marginBottom: 22 }}>No public challenges yet.</p>}

@@ -18,6 +18,9 @@ import {
   setHypeEnabled,
   getFeatureIdeasEnabled,
   setFeatureIdeasEnabled,
+  getImpactSettings,
+  setImpactEnabled,
+  setImpactCurrency,
   setPublicSubmissionSettings,
 } from "./store";
 import { bootstrapAdminGroupActive } from "./bootstrap-admin";
@@ -37,7 +40,7 @@ async function handleGET(): Promise<Response> {
   const gate = await requirePlatformAdmin();
   if (!gate.ok) return gate.response;
 
-  const [dateFormat, attachmentLimits, impactAreas, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, publicSubmissions, platformAdminMappings] =
+  const [dateFormat, attachmentLimits, impactAreas, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, publicSubmissions, platformAdminMappings, impact] =
     await Promise.all([
       getDateFormat(pool),
       getAttachmentLimits(pool),
@@ -50,6 +53,7 @@ async function handleGET(): Promise<Response> {
       getFeatureIdeasEnabled(pool),
       publicSubmissionsCard(),
       countPlatformAdminMappings(pool),
+      getImpactSettings(pool),
     ]);
   // §2.3: the standing bootstrap grant is flagged once a role mapping could replace it.
   const bootstrapActive = bootstrapAdminGroupActive(process.env.INNOBOX_BOOTSTRAP_ADMIN_GROUP, platformAdminMappings);
@@ -64,6 +68,8 @@ async function handleGET(): Promise<Response> {
     hypeEnabled,
     featureIdeasEnabled,
     publicSubmissions,
+    impactEnabled: impact.enabled,
+    impactCurrency: impact.currency,
     bootstrapAdminGroupActive: bootstrapActive,
   });
 }
@@ -88,6 +94,8 @@ async function handlePATCH(req: Request): Promise<Response> {
   if (parsed.value.gamificationEnabled !== undefined) await setGamificationEnabled(pool, parsed.value.gamificationEnabled, gate.user.id);
   if (parsed.value.hypeEnabled !== undefined) await setHypeEnabled(pool, parsed.value.hypeEnabled, gate.user.id);
   if (parsed.value.featureIdeasEnabled !== undefined) await setFeatureIdeasEnabled(pool, parsed.value.featureIdeasEnabled, gate.user.id);
+  if (parsed.value.impactEnabled !== undefined) await setImpactEnabled(pool, parsed.value.impactEnabled, gate.user.id);
+  if (parsed.value.impactCurrency !== undefined) await setImpactCurrency(pool, parsed.value.impactCurrency, gate.user.id);
   if (parsed.value.publicSubmissions) {
     const result = await setPublicSubmissionSettings(pool, parsed.value.publicSubmissions, gate.user.id, {
       keyValid: publicIntakeKey() !== null,
@@ -100,7 +108,7 @@ async function handlePATCH(req: Request): Promise<Response> {
     invalidatePublicIntakeState();
   }
 
-  const [dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, publicSubmissions] =
+  const [dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, publicSubmissions, impact] =
     await Promise.all([
       getDateFormat(pool),
       getAttachmentLimits(pool),
@@ -111,8 +119,9 @@ async function handlePATCH(req: Request): Promise<Response> {
       getHypeEnabled(pool),
       getFeatureIdeasEnabled(pool),
       publicSubmissionsCard(),
+      getImpactSettings(pool),
     ]);
-  return Response.json({ dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, publicSubmissions });
+  return Response.json({ dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, publicSubmissions, impactEnabled: impact.enabled, impactCurrency: impact.currency });
 }
 
 // §14.7: every handler is wrapped so refused requests and failures are recorded in the system log.

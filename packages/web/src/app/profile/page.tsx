@@ -17,6 +17,8 @@ import { SURVEY_CHANGED_EVENT, announceSurveyChanged, requestSurveyOpen, request
 import { CHALLENGE_STATUS_LABEL, SOLUTION_STATUS_LABEL } from "../challenges/status";
 import { AvatarBubble } from "@/components/AvatarBubble";
 import { Achievements, type EarnedBadgeData, type LevelData, type LockedBadgeData } from "@/components/Gamification";
+import { ImpactTotals } from "@/components/Impact";
+import { IMPACT_COPY, type ImpactTotals as ImpactTotalsData } from "@innobox/shared/impact";
 import { InnovationBoardProfileLine } from "@/components/InnovationBoardNote";
 import type { GamificationPreferences, LeaderBadge } from "@innobox/shared/gamification";
 import {
@@ -49,6 +51,8 @@ interface OwnProfile {
     solutions: { number: string; description: string; status: string; challengeNumber: string }[];
   };
   recentActivity: { type: "challenge" | "solution"; number: string; challengeNumber: string; label: string; status: string; at: string }[];
+  /** §48.7 — absent when nothing counts or impact tracking is off. */
+  impact?: ImpactTotalsData;
   /** §23.6 — null while gamification is off. */
   gamification: (LevelData & { leading: LeaderBadge[]; earned: EarnedBadgeData[]; locked: LockedBadgeData[] }) | null;
   gamificationPreferences: GamificationPreferences | null;
@@ -279,6 +283,8 @@ export default function ProfilePage() {
       </div>
 
       {g && <Achievements level={g} leading={g.leading} earned={g.earned} locked={g.locked} />}
+      {/* §48.7: what my implemented solutions deliver each year. */}
+      <ImpactTotals totals={profile.impact} heading={IMPACT_COPY.heading} />
 
       <div className="card card-pad reveal" style={{ marginBottom: 18 }}>
         {/* §45.7: an innovation board member is told so, above their notification preferences. */}

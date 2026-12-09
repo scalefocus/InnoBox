@@ -44,6 +44,7 @@ import {
   type BoardColumn,
   type BoardFilters,
 } from "@innobox/shared/implementation-board";
+import { IMPACT_COPY, impactShortLine } from "@innobox/shared/impact";
 import { cachedGet } from "@/lib/ui";
 import { reportFeatureUse } from "@/lib/survey-client";
 import { shouldRowNavigate } from "@/lib/challenges-view";
@@ -718,6 +719,18 @@ function BoardCard({
       <div className="impl-card-stage muted" title={fmt.dateTime(card.statusChangedAt)}>
         {card.status === "implemented" ? `Implemented on ${fmt.date(card.statusChangedAt)}` : timeInStageText(card.statusChangedAt, now)}
       </div>
+      {/* §48.8: text, not a control — the figures, or the marker for a viewer who may record them. */}
+      {card.impact ? (
+        <div className="impl-card-impact muted" data-testid="impl-card-impact">
+          {impactShortLine(card.impact, card.impact.currency)}
+        </div>
+      ) : (
+        card.canRecordImpact && (
+          <div className="impl-card-impact muted" data-testid="impl-card-impact">
+            {IMPACT_COPY.noneRecorded}
+          </div>
+        )
+      )}
       <div className="impl-card-foot">
         <TeamByline authors={card.authors.length > 0 ? card.authors : [card.author]} className="impl-card-author" />
         <span className="impl-card-meta">

@@ -20,6 +20,10 @@ import {
   COMMENT_BODY_MAX,
   COST_VS_BENEFITS_MAX,
   DESCRIPTION_MAX,
+  IMPACT_COPY,
+  IMPACT_HOURS_MAX,
+  IMPACT_MONEY_MAX,
+  IMPACT_NOTE_MAX,
   SOLUTION_STATUSES,
   TITLE_MAX,
   TOPIC_SET_ERROR,
@@ -29,6 +33,8 @@ import {
   isChallengeStatus,
   parseAffectedEstimate,
   parseBaseEditedAt,
+  parseBaseUpdatedAt,
+  parseImpactInput,
   parseTopicIds,
   AFFECTED_HEADCOUNT_MAX,
   AFFECTED_HEADCOUNT_MIN,
@@ -56,6 +62,7 @@ import {
   type Viewer,
 } from "../../app/api/challenges/store";
 import { getSolutionByNumber } from "../../app/api/solutions/store";
+import { recordImpact } from "../../app/api/solutions/impact";
 import { createComment, listComments } from "../../app/api/comments/store";
 import { autoFollow, follow, unfollow } from "../../app/api/follows/store";
 import { searchChallengePage } from "../../app/api/search/store";
@@ -70,6 +77,7 @@ import {
   notifyChallengeResubmitted,
   notifyChallengeSubmitted,
   notifyCommentPosted,
+  notifyImpactChanged,
   notifyMentioned,
   notifySolutionProposed,
   notifySolutionResubmitted,
@@ -364,7 +372,7 @@ export const TOOLS: readonly ToolDef[] = [
     name: "get_solution",
     title: "Get a solution",
     description:
-      "One solution in full: description, cost vs benefits, status, authors, dates (editedAt is what innobox_edit_solution needs), attachments' metadata, canEdit, canResubmit and its parent challenge.",
+      "One solution in full: description, cost vs benefits, status, authors, dates (editedAt is what innobox_edit_solution needs), attachments' metadata, canEdit, canResubmit and its parent challenge. While impact tracking is on, also impact — what the implemented solution delivers each year (its updatedAt is what innobox_record_impact needs) — and canRecordImpact.",
     readOnly: true,
     bucket: "search",
     inputSchema: { type: "object", properties: { number: NUMBER_SCHEMA("Solution") }, required: ["number"], additionalProperties: false },
@@ -389,6 +397,9 @@ export const TOOLS: readonly ToolDef[] = [
           attachments: attachmentMeta(s.attachments),
           canEdit: s.canEdit,
           canResubmit: s.canResubmit,
+          // §48.8: absent while impact tracking is off; `impact` absent when nothing is recorded.
+          ...(s.impact ? { impact: s.impact } : {}),
+          ...(s.canRecordImpact !== undefined ? { canRecordImpact: s.canRecordImpact } : {}),
           challenge: { number: detail.challenge.number, title: detail.challenge.title, status: detail.challenge.status, url: challengeUrl(ctx, detail.challenge.number) },
           url: solutionUrl(ctx, detail.challenge.number, s.number),
         },
@@ -818,6 +829,56 @@ export const TOOLS: readonly ToolDef[] = [
           return fail(409, result.reason === "solution_cap" ? MENTION_MESSAGES.solutionCap : MENTION_MESSAGES.dailyCap);
         case "invalid":
           return fail(400, result.error);
+      }
+    },
+  },
+  {
+    name: "record_impact",
+    title: "Record a solution's impact",
+    description:
+      "Records, or replaces, what an implemented solution delivers each year: hours saved, costs avoided and revenue won (whole numbers; money in the platform currency innobox_get_solution names), and a short note. At least one figure is required; a figure left out is empty. Only the challenge's assignee, the solution's authors and admins may record, and only while the solution is implemented. When an impact already exists, pass baseUpdatedAt — impact.updatedAt from innobox_get_solution. It cannot remove an impact.",
+    readOnly: false,
+    bucket: "mutation",
+    inputSchema: {
+      type: "object",
+      properties: {
+        number: NUMBER_SCHEMA("Solution"),
+        hoursSavedPerYear: { type: ["integer", "null"], minimum: 1, maximum: IMPACT_HOURS_MAX },
+        costAvoidedPerYear: { type: ["integer", "null"], minimum: 1, maximum: IMPACT_MONEY_MAX },
+        revenuePerYear: { type: ["integer", "null"], minimum: 1, maximum: IMPACT_MONEY_MAX },
+        note: { type: ["string", "null"], maxLength: IMPACT_NOTE_MAX },
+        baseUpdatedAt: {
+          type: ["string", "null"],
+          description: "impact.updatedAt as innobox_get_solution returned it; leave out when no impact is recorded yet. A stale value is refused: someone changed it since.",
+        },
+      },
+      required: ["number"],
+      additionalProperties: false,
+    },
+    async run(ctx, args) {
+      const number = itemNumber(args, "number", "SOL");
+      const base = parseBaseUpdatedAt(args.baseUpdatedAt);
+      if (!base.ok) throw new ArgError(base.error);
+      const current = await getSolutionByNumber(ctx.pool, ctx.viewer, number);
+      if (!current) return NOT_FOUND("solution");
+      const parsed = parseImpactInput(args);
+      if (!parsed.ok) return fail(422, parsed.error);
+      const result = await recordImpact(ctx.pool, ctx.viewer, number, parsed.value, base.value, via(ctx));
+      switch (result.status) {
+        case "ok":
+          if (result.change !== "unchanged") {
+            await notifyImpactChanged(notifyCtx(ctx), result.solutionId, result.change).catch(logNotifyFailure("impact notification failed"));
+          }
+          return { ok: true, data: { number: current.solution.number, impact: result.impact, url: solutionUrl(ctx, current.challenge.number, number) } };
+        case "trashed": // §10.4: an agent never sees the trash, so it reads as missing
+        case "not_found": // also the answer while impact tracking is off
+          return NOT_FOUND("solution");
+        case "forbidden":
+          return fail(403, IMPACT_COPY.forbidden);
+        case "not_implemented":
+          return fail(409, IMPACT_COPY.notImplemented);
+        case "stale":
+          return fail(409, IMPACT_COPY.stale);
       }
     },
   },

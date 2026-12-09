@@ -12,6 +12,7 @@ import { Breadcrumb, adminCrumbs } from "@/components/Breadcrumb";
 import { FeaturedLimitCard } from "@/components/FeaturedLimitCard";
 import { GamificationSettingsCard } from "@/components/GamificationSettingsCard";
 import { HypeSettingsCard } from "@/components/HypeSettingsCard";
+import { ImpactSettingsCard } from "@/components/ImpactSettingsCard";
 import { InnovationBoardCard } from "@/components/InnovationBoardCard";
 import { TopicsSettingsCard } from "@/components/TopicsSettingsCard";
 import { PublicSubmissionsSettingsCard, type PublicSubmissionsSettings } from "@/components/PublicSubmissionsSettingsCard";
@@ -80,6 +81,9 @@ interface SettingsData {
   featuredLimit: number;
   gamificationEnabled: boolean;
   hypeEnabled: boolean;
+  /** §48.10: the impact tracking switch and the platform currency. */
+  impactEnabled: boolean;
+  impactCurrency: string;
   publicSubmissions: PublicSubmissionsSettings;
   /** The standing bootstrap grant is still configured although a role mapping now grants platform admin. */
   bootstrapAdminGroupActive: boolean;
@@ -161,6 +165,13 @@ function SettingsConsole() {
       <FeaturedLimitCard key={data.featuredLimit} limit={data.featuredLimit} onChanged={refresh} onError={notify} />
       <GamificationSettingsCard key={String(data.gamificationEnabled)} enabled={data.gamificationEnabled} onChanged={refresh} onError={notify} />
       <HypeSettingsCard key={`hype-${String(data.hypeEnabled)}`} enabled={data.hypeEnabled} onChanged={refresh} onError={notify} />
+      <ImpactSettingsCard
+        key={`impact-${String(data.impactEnabled)}-${data.impactCurrency}`}
+        enabled={data.impactEnabled}
+        currency={data.impactCurrency}
+        onChanged={refresh}
+        onError={notify}
+      />
       {/* The monitoring switch and sample rate live on the monitoring page itself; this is the pointer. */}
       <div className="card card-pad reveal" style={{ marginBottom: 18 }}>
         <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>Real user monitoring</h3>

@@ -13,6 +13,7 @@ import {
   maskTeam,
   solutionTeamJsonSql,
   type ChallengeStatus,
+  type ImpactTotals,
   type MaskedAuthor,
   type SolutionStatus,
   type TeamMemberRow,
@@ -25,6 +26,8 @@ import {
 } from "../challenges/store";
 import { listFeaturedForViewer } from "../challenges/featured";
 import { getHypeEnabled } from "../../../lib/hype-settings";
+import { getImpactSettings } from "../../../lib/impact-settings";
+import { sumImpact } from "../../../lib/impact-totals";
 import { displayTextFields } from "../../../lib/mentions";
 import { getHypedBoard, withHypePoints, type HypedBoard } from "../hypes/store";
 
@@ -59,6 +62,9 @@ export interface DashboardData {
     lastImplemented: SpotlightSolution | null;
     lastInImplementation: SpotlightSolution | null;
   };
+  /** §48.6 "Value delivered": the yearly totals of the impact recorded on implemented solutions
+   *  this viewer can see. Absent when nothing counts for them or impact tracking is off. */
+  impact?: ImpactTotals;
 }
 
 /** A fresh parameter list plus its `$N` pusher, for one query. */
@@ -170,5 +176,14 @@ export async function getDashboard(pool: Pool, viewer: Viewer): Promise<Dashboar
   ]);
   const [featured, hyped] = hypeOn ? await Promise.all([withHypePoints(pool, pins), getHypedBoard(pool, viewer)]) : [pins, null];
 
-  return { featured, hyped, kpis: { challenges, solutions }, spotlights: { lastImplemented, lastInImplementation } };
+  // §48.6: the same full §4.3 predicate as the solution tiles, so the totals never count a
+  // solution whose challenge this viewer cannot see (invariant 2).
+  const impactSettings = await getImpactSettings(pool);
+  let impact: ImpactTotals | null = null;
+  if (impactSettings.enabled) {
+    const impactQuery = queryParams();
+    impact = await sumImpact(pool, solutionVisibility(viewer, impactQuery.push), impactQuery.params, impactSettings.currency);
+  }
+
+  return { featured, hyped, kpis: { challenges, solutions }, spotlights: { lastImplemented, lastInImplementation }, ...(impact ? { impact } : {}) };
 }
