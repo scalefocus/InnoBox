@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.0.1",
+    date: "2026-12-09",
+    summary:
+      "Behind the scenes: the implementation board's automatic refresh, the rules for when a card can be dragged and its checks of the filters in a shared link now have their own automated tests. Nothing changes in how the board looks or works, and there is nothing you need to do.",
+  },
+  {
     version: "2.0.0",
     date: "2026-12-03",
     summary:
