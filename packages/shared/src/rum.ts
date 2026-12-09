@@ -132,6 +132,8 @@ export const RUM_ROUTES: readonly { template: string; name: string }[] = [
   { template: "/profile/[userId]", name: "User profile" },
   { template: "/quick-start", name: "Quick start" },
   { template: "/whats-new", name: "What's new" },
+  { template: "/year-in-review", name: "Year in review" },
+  { template: "/year-in-review/[year]", name: "Year in review (year)" },
   { template: "/agents", name: "AI agents" },
   { template: "/admin", name: "Administration" },
   { template: "/admin/triage", name: "Triage queue" },

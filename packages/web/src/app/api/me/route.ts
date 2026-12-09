@@ -21,6 +21,7 @@ import { getMcpSettings, hasLiveConnection } from "@/lib/mcp/store";
 import { getHypeEnabled } from "@/lib/hype-settings";
 import { getRumSettings } from "@/lib/rum-settings";
 import { viewerHypeBudget } from "../hypes/store";
+import { meYearInReview } from "./year-in-review/store";
 import { readJsonObject } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 import { withSystemLog } from "@/lib/system-log";
@@ -29,7 +30,7 @@ async function handleGET(): Promise<Response> {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "unauthenticated" }, { status: 401 });
 
-  const [dateFormat, aiName, openSurvey, selfSurvey, bugReports, gamification, achievements, mcp, connected, hypeOn, rum, boardActive] = await Promise.all([
+  const [dateFormat, aiName, openSurvey, selfSurvey, bugReports, gamification, achievements, mcp, connected, hypeOn, rum, boardActive, yearInReview] = await Promise.all([
     getDateFormat(pool),
     getAiDisplayNameSetting(pool),
     readOpenSurvey(pool, user.id),
@@ -42,6 +43,7 @@ async function handleGET(): Promise<Response> {
     getHypeEnabled(pool),
     getRumSettings(pool),
     boardHasActiveMember(pool),
+    meYearInReview(pool, user.id),
   ]);
   // §26.11: the hype button's initial budget — null while hype is off.
   const hype = hypeOn ? { enabled: true, hypesLeft: (await viewerHypeBudget(pool, user.id)).hypesLeft } : null;
@@ -89,6 +91,9 @@ async function handleGET(): Promise<Response> {
     // §45.7: the caller's own membership (their profile says so) and whether the board has anyone
     // on it (the submit forms then say it can read a submission). Never who else is on it.
     innovationBoard: { member: user.roles.isInnovationBoardMember, active: boardActive },
+    // §48.7: the account menu's Year in review item — null while the feature is off, else the
+    // caller's latest year (null while they have none).
+    yearInReview,
   });
 }
 

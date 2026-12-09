@@ -8,6 +8,7 @@ import { GAMIFICATION_ENABLED_AT_KEY, GAMIFICATION_ENABLED_KEY, getGamificationS
 import { appendAudit } from "../../../../lib/audit";
 import { inTransaction } from "../../../../lib/db";
 import { HYPE_ENABLED_KEY } from "../../../../lib/hype-settings";
+import { YEAR_IN_REVIEW_ENABLED_KEY } from "@innobox/shared";
 import { FEATURE_IDEAS_ENABLED_KEY } from "@innobox/shared";
 import {
   PUBLIC_PRIVACY_NOTICE_KEY,
@@ -109,6 +110,31 @@ export async function setHypeEnabled(pool: Pool, enabled: boolean, actorUserId: 
       action: "settings.hype_enabled_changed",
       targetType: "platform_settings",
       targetId: HYPE_ENABLED_KEY,
+      after: { enabled },
+    });
+  });
+}
+
+// ── Year in review switch (§48.9) ────────────────────────────────────────────────────────
+
+export { getYearInReviewEnabled } from "@innobox/shared";
+
+/** One switch, on by default. Off removes the page, the menu item and the Home card and stops the
+ *  daily announcement; the two per-user markers are kept, so turning it back on inside a window
+ *  tells only the people who have not been told. */
+export async function setYearInReviewEnabled(pool: Pool, enabled: boolean, actorUserId: string): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    await client.query(
+      `insert into platform_settings (key, value, updated_by, updated_at)
+       values ($1, $2::jsonb, $3, now())
+       on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
+      [YEAR_IN_REVIEW_ENABLED_KEY, JSON.stringify(enabled), actorUserId],
+    );
+    await appendAudit(client, {
+      actorUserId,
+      action: "settings.year_in_review_enabled_changed",
+      targetType: "platform_settings",
+      targetId: YEAR_IN_REVIEW_ENABLED_KEY,
       after: { enabled },
     });
   });

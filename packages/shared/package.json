@@ -165,6 +165,10 @@
     "./implementation-board": {
       "types": "./dist/implementation-board.d.ts",
       "default": "./dist/implementation-board.js"
+    },
+    "./year-in-review": {
+      "types": "./dist/year-in-review.d.ts",
+      "default": "./dist/year-in-review.js"
     }
   },
   "scripts": {

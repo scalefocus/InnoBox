@@ -126,6 +126,10 @@ export const NOTIFICATION_TYPES = [
   // for — that one person only. Immediate, never digested, not mutable; names no item either. The
   // key is kept from v1.33.0, where the step was called "verify".
   "mcp_client_verified",
+  // §12.1 event 31 / §48.8: your year in review is ready — one per person per year, written by the
+  // worker's daily announcement job. Immediate, never digested, not mutable; names no item and no
+  // number.
+  "year_in_review",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

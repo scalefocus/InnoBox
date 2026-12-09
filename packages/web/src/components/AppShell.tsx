@@ -27,6 +27,7 @@ import { bugButtonVisible, bugClickDecision, isSurveyFeature, type SurveyFeature
 import { SURVEY_OPEN_EVENT, SURVEY_START_EVENT, announceSurveyChanged, claimFeatureReport, subscribeFeatureUse, surveyCanShow } from "../lib/survey-client";
 import { WHATS_NEW_SEEN_EVENT, WhatsNewNotice } from "./WhatsNewNotice";
 import { whatsNewAction } from "../lib/whats-new";
+import { YIR_COPY } from "@innobox/shared/year-in-review";
 import { AchievementToast } from "./AchievementToast";
 import { RumCollector, type RumConfig } from "./RumCollector";
 import type { Achievement } from "@innobox/shared/gamification";
@@ -52,6 +53,8 @@ interface MeResponse {
   /** §25.9: true while agent access is on, or while the user still holds a live connection —
    *  shows the account menu's AI agents item. */
   agentsMenu?: boolean;
+  /** §48.7: the account menu's Year in review item — null while the feature is off. */
+  yearInReview?: { year: number | null } | null;
   /** §14.12: whether this tab starts the monitoring collector, and at what sample rate. */
   rum?: RumConfig | null;
 }
@@ -639,7 +642,7 @@ function AccountMenu({
   onGiveFeedback,
   onNotify,
 }: {
-  me: Pick<MeResponse, "user" | "gamification" | "agentsMenu"> | null;
+  me: Pick<MeResponse, "user" | "gamification" | "agentsMenu" | "yearInReview"> | null;
   /** §13.10: while an offer is open, "Take the survey" leads the menu. */
   survey: SurveyOfferPayload | null;
   onTakeSurvey: () => void;
@@ -695,6 +698,13 @@ function AccountMenu({
             <PersonIcon />
             My profile
           </Link>
+          {/* §48.7: directly below My profile while the year in review is on. */}
+          {me?.yearInReview && (
+            <Link className="user-menu-item" role="menuitem" href="/year-in-review" data-testid="menu-year-in-review" onClick={() => setOpen(false)}>
+              <CalendarIcon />
+              {YIR_COPY.menuItem}
+            </Link>
+          )}
           <Link className="user-menu-item" role="menuitem" href="/quick-start" onClick={() => setOpen(false)}>
             <CompassIcon />
             Quick start
@@ -965,6 +975,15 @@ function AgentIcon() {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <rect x="5" y="8" width="14" height="11" rx="2.5" />
       <path d="M12 4v4M9.5 13h.01M14.5 13h.01M9.5 16.5h5M3 12.5v2.5M21 12.5v2.5" />
+    </svg>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
     </svg>
   );
 }

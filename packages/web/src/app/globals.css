@@ -1061,6 +1061,18 @@ select.field:disabled { cursor: not-allowed; opacity: 0.6; }
   .triage-rows .row > :not(input[type="checkbox"]) { grid-column: 2; justify-self: start; max-width: 100%; }
 }
 
+/* Year in review (§48.4): the §13.2 KPI tiles, two to a row below the tablet width; no new token. */
+.yir-h { font-family: var(--font-display); font-size: 16px; margin: 0 0 12px; }
+.yir-tiles { grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 768px) { .yir-tiles { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } }
+.yir-level { font-size: 26px; line-height: 1.15; }
+.yir-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.yir-highlight { text-decoration: none; color: inherit; gap: 14px; }
+.yir-figure { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.yir-anon { margin-left: 8px; color: var(--muted); }
+.yir-ranks { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.yir-home { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+
 /* ── Misc ──────────────────────────────────────────────────────────────── */
 .muted { color: var(--muted); }
 .mono { font-family: var(--font-mono); }

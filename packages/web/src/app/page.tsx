@@ -16,6 +16,7 @@ import { BOARD_COPY } from "@innobox/shared/implementation-board";
 import { CHALLENGE_STATUS_LABEL, SOLUTION_STATUS_LABEL } from "./challenges/status";
 import { FeaturedChallenges, type FeaturedChallengeCard } from "@/components/FeaturedChallenges";
 import { HypedThisWeek, type HypedBoard } from "@/components/Hype";
+import { YIR_COPY, homeCardTitle, yearPath } from "@innobox/shared/year-in-review";
 
 interface SpotlightSolution {
   number: string;
@@ -32,6 +33,8 @@ interface DashboardData {
   featured: FeaturedChallengeCard[];
   /** §26.5 "Hyped this week" — null while hype is off. */
   hyped?: HypedBoard | null;
+  /** §48.7 the year in review card — set only while it is due. */
+  yearInReview?: { year: number } | null;
   kpis: {
     challenges: Record<string, number>;
     solutions: Record<string, number>;
@@ -83,6 +86,7 @@ export default function HomePage() {
 function Dashboard({ data }: { data: DashboardData | null }) {
   return (
     <>
+      {data?.yearInReview && <YearInReviewCard year={data.yearInReview.year} />}
       <FeaturedChallenges items={data?.featured ?? []} />
       <HypedThisWeek board={data?.hyped} />
 
@@ -264,6 +268,23 @@ function DevSignInPanel() {
         Dev sign-in
       </button>
     </form>
+  );
+}
+
+/** §48.7: above Featured while the year in review is due; opening the page removes it. */
+function YearInReviewCard({ year }: { year: number }) {
+  return (
+    <div className="card card-pad reveal yir-home" data-testid="yir-home-card">
+      <div>
+        <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, margin: "0 0 4px" }}>{homeCardTitle(year)}</h3>
+        <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+          {YIR_COPY.homeLine}
+        </p>
+      </div>
+      <Link href={yearPath(year)} className="btn btn-primary">
+        {YIR_COPY.homeButton}
+      </Link>
+    </div>
   );
 }
 
