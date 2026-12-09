@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.37 — draft for review** (2026-12-09; v0.2 added the UI and CI/CD
+> Status: **v0.38 — draft for review** (2026-12-11; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -178,7 +178,17 @@
 > into **Reach** and **People** columns, each a sort; and **an empty authors' estimate
 > counts one per author** instead of 1 for the whole team — while marks stay closed
 > before triage, stay named, and are still told to the authors alone (§41, §14.1,
-> §42.4)).
+> §42.4); v0.38
+> (2026-12-11) specified the **namespace pulse** as a new-feature gap — a weekly brief per
+> namespace on `/admin/pulse` for its admins and committee members (platform admins
+> everywhere): the items that have waited longest on a reviewer, computed; up to five
+> emerging themes from the last four weeks and up to ten likely duplicate pairs, written
+> by a new AI task over a closed candidate set and shown entry by entry only to a reader
+> who can see every challenge an entry cites; *Mark as duplicate* and *Not a duplicate*
+> on each pair; a Monday 06:00 UTC run with hourly AI back-fill, a capped Regenerate and
+> twelve weeks of history; and a "ready" notice (event 34) that carries no AI text. The
+> §22.7 rules are scoped: an edit invalidates per-item results only, and AI never
+> decides who is notified or when (§49, §22.7)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
 > and a requirements interview with the product owner. This is a **brand-new
@@ -425,7 +435,8 @@ including theme-aware scrollbars and form controls. Pinned values:
     §25.9 **AI agents** item above What's new while agent access is
     on or the user still holds a connection, plus the §13.10 **Take the survey** as the first item while a survey
     offer is open, and **Give feedback** above Sign out when an on-demand survey can
-    start) in the sidebar foot, and the topbar search + notification bell +
+    start, plus the §49.5 **Namespace pulse** item for a committee member who can read a
+  brief) in the sidebar foot, and the topbar search + notification bell +
     theme toggle — plus the §14.6 **system banner** pill between search and bell
     while one is active.
   - **Unauthenticated** — the wordmark and version colophon only, **no nav links**,
@@ -1207,9 +1218,11 @@ Entra runbook); on conflict this document wins.
   solution or comment text is rewritten: a mention of them reads *"@Deleted User"* from
   then on, §43.8, §44.8), deletes the user's §45
   `innovation_board_members` row and nulls `added_by` on the rows they added (§45.8),
+  nulls `dismissed_by` and `regenerated_by` on §49 pulse rows (§49.8),
   and resets the notification
   preferences (`email_notifications_enabled` to false, since no address is left; the
-  three `notify_followed_*` columns, `notify_invitations` and `notify_mentions`, which
+  three `notify_followed_*` columns, `notify_invitations`, `notify_mentions` and
+  `notify_pulse`, which
   are `NOT NULL`, to their default). Everything runs
   in **one transaction**. In the same transaction the erasure also:
   - **leaves the row unrelinkable** — `scim_synced` is set to `false` and `user_name` is
@@ -1494,7 +1507,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   **notify_followed_status** / **notify_followed_solutions** (boolean, not null,
   default true — the §12.1 per-event preferences), **notify_invitations** (boolean,
   not null, default true — the §40.6 invitation preference), **notify_mentions** (boolean,
-  not null, default true — the *Mentions* preference of §43.6 and §44.6), **email_delivery** (`immediate |
+  not null, default true — the *Mentions* preference of §43.6 and §44.6), **notify_pulse**
+  (boolean, not null, default true — the §49.7 *Namespace pulse* preference), **email_delivery** (`immediate |
   daily | weekly`, not null, default `immediate` — the §12.1 digest choice),
   **gamification_public** /
   **notify_achievements** / **achievements_seen_at** (the §23 opt-out, achievement
@@ -1512,6 +1526,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
 - **`ai_integration`** (single row), **`ai_usage`** and **`ai_results`** — the §22 AI
   provider connection, its per-call usage log (counts only, never content) and the
   cached task results (§22.11, §22.13).
+- **`pulse_briefs`** and **`pulse_dismissed_pairs`** — the §49 weekly namespace briefs
+  (12 kept per namespace) and the pairs an admin marked *Not a duplicate* (§49.9).
 - **`user_feature_uses`**, **`survey_responses`**, **`survey_answers`**,
   **`survey_daily`** — the §13.10 feedback survey; responses carry **no user
   reference**.
@@ -2341,8 +2357,10 @@ summaries) of any of them; the challenge's §34 `challenge_topics` and
 `topic_notices` rows; its §41 `challenge_affected` rows; its §40 `challenge_invitations` and
 `challenge_invitation_dismissals` rows (deleting a solution instead nulls the
 `paid_off_solution_id` that points at it, §40.8); the §43 `solution_mentions` rows
-of every solution that goes; and the §44 `comment_mentions` rows of every comment that
-goes. Before the row goes, if the challenge was featured, the
+of every solution that goes; the §44 `comment_mentions` rows of every comment that
+goes; and, for every challenge and solution that goes, its §49 `pulse_dismissed_pairs`
+rows and its references inside stored `pulse_briefs` (a waiting row removed, a theme's
+number removed and the theme dropped below two, a pair removed — §49.8). Before the row goes, if the challenge was featured, the
 same transaction writes `challenge.unfeatured` (`trigger: "deleted"`, §13.2). Deleting
 a **solution** removes the same subtree rooted at that solution and leaves the parent
 challenge standing. Any
@@ -2963,6 +2981,7 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 31 | Asked to record impact (§48.9) | The challenge's assignee and the implemented solution's authors — never the person who made the status change. Once per solution, at its entry into `implemented`, only while impact tracking is on and no impact is recorded. Actionable: immediate, never digested, not mutable |
 | 32 | Impact recorded, changed or cleared (§48.9) | The challenge's assignee and the admins of its namespace — never the actor, the solution's authors or platform admins as such. Names nobody and carries no figures. Follower-type: honors the e-mail opt-out and the digest choice; coalesced per solution in the inbox like events 6 and 16 |
 | 33 | "Affects me too" mark removed by an admin (§41.11) | The marker only — never the admin, the challenge's authors or its followers. **In-app only**: no outbox row, so no e-mail; no preference. Carries the admin's reason and never their name; one row per removal, never coalesced |
+| 34 | Namespace pulse ready (§49.7) | Namespace admins and committee members of each namespace whose weekly brief the Monday run published, who can see at least one of its entries — one row per person per week across their namespaces. Immediate, never digested; muted by the *Namespace pulse* preference. Carries no AI text and names no item |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
@@ -3036,7 +3055,8 @@ a day or a week.
   — for the assignee and followers). Everything
   else stays **immediate** whatever the choice: the admin attention events (1, 2, 9,
   10, 14 and 29 to admins), and the actionable author and assignee events (4, 5, 7, 11,
-  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer). Events 13, 23
+  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer), and event 34 (the weekly
+  pulse notice, §49.7). Events 13, 23
   and 31 have no e-mail at all.
 - **Hold, don't send.** When a covered event's outbox row is written for a recipient
   on `daily` or `weekly`, it gets `digest_due_at` = the recipient's next send slot,
@@ -3100,7 +3120,9 @@ A fourth toggle, *Invitations to propose a solution* (`notify_invitations`, defa
 **on**, §40.6), gates **event 22** the same row-level way, and a fifth, *Mentions*
 (`notify_mentions`, default **on**, §43.6, §44.6), gates **events 26 and 27**. These
 three are the only actionable events a person can mute, because anyone who can see a
-challenge may send one.
+challenge may send one. A sixth, *Namespace pulse* (`notify_pulse`, default **on**,
+§49.7), gates **event 34** the same way; it is a weekly reading notice, not a duty, so
+it may be muted.
 
 These are **row-level, applied at insert time**: an opted-out recipient is removed
 from the recipient set before either the inbox row or the outbox row is written — no
@@ -3915,7 +3937,9 @@ in the viewer's local time, through `useDateFmt()`), disabled while the e-mail s
 — followed by the three §12.1 per-event toggles — *Comments on items
 I follow*, *Status changes on items I follow*, *New solutions on challenges I
 follow* — the §40.6 *Invitations to propose a solution* toggle and the *Mentions*
-toggle (§43.6, §44.6: mentions in solutions and in comments), all rendered as the
+toggle (§43.6, §44.6: mentions in solutions and in comments) and — for a namespace
+admin or committee member, while the pulse is on — the *Namespace pulse* toggle
+(§49.7), all rendered as the
 same pill switch with the same on-left travel, optimistic flip and inline-error
 revert), then the §34.6 **Topics** section (a pill switch of the
 same kind per active topic: follow or unfollow it), followed by the §13.10 **Feedback** section (*Ask me for
@@ -5108,8 +5132,9 @@ The **Administration console** (`/admin`) is the hub: namespace admins and platf
 admins land here (platform-admin-only cards — settings, audit, system banner §14.6,
 system log §14.7, channel webhooks §12.4, identity sync §14.10, survey results
 §14.11, the trash §10.4, public submissions §24.5, real user monitoring §14.12, feature
-ideas §38.5 — are hidden from namespace admins, §4). Its sub-pages — the triage queue
-(§14.1), platform settings (§14.3), the audit browser (§15), the system log (§14.7), real
+ideas §38.5 — are hidden from namespace admins, §4; the **Namespace pulse** card, §49.5,
+shows to both while a brief exists that the viewer can read). Its sub-pages — the
+triage queue (§14.1), the namespace pulse (§49.5), platform settings (§14.3), the audit browser (§15), the system log (§14.7), real
 user monitoring (§14.12) and feature ideas (§38.5) — each render a
 **breadcrumb** above the page title, via a shared component: **Administration** (a link back to `/admin`) › *current
 page* (the trailing crumb is plain text, not a link). Every present and future
@@ -6354,7 +6379,11 @@ anomalies. Since v0.10 also:
   `solution.status_changed` row, with the §8.3 cascade rows for a move into
   `implemented`, and nothing in a row says the move was made on the board. A refused
   move — the 409 for an out-of-date card included — writes nothing, and reading the
-  board is not audited (§46.13).
+  board is not audited (§46.13);
+- **namespace pulse** — `pulse.pair_dismissed` (actor the admin, target the
+  lower-numbered challenge; under Admin) and
+  `settings.ai_namespace_pulse_enabled_changed`. Runs, Regenerate, reads and event 34
+  are not audited (§49.11).
 
 **Deliberately not audited:** the worker's scheduled sweeps, webhook deliveries (their
 trace is the delivery row and, on final failure, the system log), identity-sync reads
@@ -6526,7 +6555,7 @@ optional and composable (each an additional `AND`):
   (`user.*`, `scim.*`, `role_mapping.*`, `recon.*`) / Admin (`settings.*`,
   `namespace.*`, `impact_area.*`, `topic.*`, `system_banner.*`, `presence.*`, `email.*`,
   `audit.*`, `webhook.*`, `survey.*`, `ai.*`, `public_submission.*`,
-  `innovation_board.*`, every
+  `innovation_board.*`, `pulse.*`, every
   `*.exported`) / **Anonymity** (`anonymity.*` — admin
   reveals and self-reveals, the most sensitive reads to review). The curation events (`challenge.featured` /
   `challenge.unfeatured`) fall under Challenges by prefix; `like.*` rows appear under
@@ -6758,6 +6787,12 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
 - `ai/draft` (`GET` availability, `POST` a draft — §22.10), `ai/summary/:parentType/:number`
   (`GET` the cached summary, `POST` to make or refresh it — §22.13); triage notes ride on
   the challenge detail and triage-queue payloads for the roles that may see them (§22.11)
+- namespace pulse (§49.11): `pulse` (`GET` the namespaces and weeks the caller may
+  read), `pulse/:namespaceId?week=` (`GET` one brief, filtered per reader; 404 for
+  anything the caller may not read), `pulse/:namespaceId/regenerate` (`POST`, 202; 403,
+  409 while off or running, 429 at 3 a day) and `pulse/pairs/dismiss` (`POST`, 204);
+  `admin/ai/switches` accepts `features.namespace_pulse`, `profile` accepts `pulse`, and
+  `me` carries `pulse: { canRead, preference }`
 - **Unauthenticated API routes** — exactly these:
   - `POST /api/csp-report` — the CSP report sink
     (§2.4): `application/csp-report` or `application/reports+json`, 64 KB cap, per-IP
@@ -6898,6 +6933,11 @@ estimates, no colour, target or alert on the time in stage, no liking, hyping,
 following or commenting from a card, no saved filters, no export, no dragging on
 touch, no tile on Home, nothing through MCP, and no new notification, points, badge,
 webhook event or platform switch;
+for the namespace pulse (§49): no brief for ordinary members, no AI-written text in any
+e-mail or notification, no overview paragraph, no targets or alerts on waiting time
+(left to a later stuck-item feature), no all-namespaces roll-up, no per-namespace
+switch, no per-user send time, no export, no KPI or chart, no undo of *Not a
+duplicate* in the UI, no points or badge, and nothing through MCP or webhooks;
 no i18n;
 no Kubernetes/Helm, HA, or SAML; no mobile app; no audit-log trim or retention window (considered and rejected: deleting audit rows violates
 invariant 5 and would sever the hash chain's anchor, §15); no external anchoring of the
@@ -6908,7 +6948,8 @@ webhooks (§12.4): no per-user webhooks, no per-webhook event selection, no HMAC
 signing, no egress proxy, and no port other than 443; no export of feedback-survey
 responses, and no survey surface for namespace admins (§14.11); for the §22 AI
 integration: no streaming, tool use, embeddings or images, no AI on attachments, no
-AI-driven status, assignment or notification, no second simultaneous provider or
+AI-driven status, assignment or notification (the §49 pulse notice says only that a
+brief exists, and AI decides neither its recipients nor its timing), no second simultaneous provider or
 per-task model, no Azure OpenAI, no egress proxy and no non-public or non-443 provider
 address, and no stored prompts or responses beyond the cached task results.
 
@@ -7414,7 +7455,8 @@ encrypted-token pattern. Platform admins only.
   needsSwitch? }`; an unregistered key throws `ai_unknown_feature` before any network
   call; `test` is reserved. Output-token ceiling 8 192 by default (a task may register up
   to 32 768); default timeout 60 s (registered up to 900 s). Registered by §22.10–§22.13:
-  `submit_draft`, `triage_assist`, `duplicate_explain`, `discussion_summary`.
+  `submit_draft`, `triage_assist`, `duplicate_explain`, `discussion_summary`; and by §49,
+  `namespace_pulse`.
 - **Recording:** every call that reaches the provider writes **one** `ai_usage` row (a
   retried call is still one row) and updates `last_call_*`; calls refused before the
   network write nothing (`ai_token_undecryptable` updates `last_call_*` only).
@@ -7475,11 +7517,15 @@ encrypted-token pattern. Platform admins only.
   whenever AI is on.
 - **Visibility of output (invariant 2):** AI output derived from content is shown only
   to viewers who pass the same visibility test as **every** input — the item's, and for
-  cross-item tasks each candidate's. A cached result belongs to its item and inherits its
-  visibility and lifecycle: it joins the §10.3 delete cascade, an edit (§10.1)
-  invalidates it, and a `withdrawn` item gets none.
-- **State (invariant 6):** no AI output is ever a status transition, an assignment, a
-  visibility change or a notification.
+  cross-item tasks each candidate's. A cached **per-item** result belongs to its item and
+  inherits its visibility and lifecycle: it joins the §10.3 delete cascade, an edit
+  (§10.1) invalidates it, and a `withdrawn` item gets none. The §49 weekly brief is not
+  a per-item result: it is a dated snapshot whose entries are filtered per reader by the
+  same every-input rule, survive an edit, and join the §10.3 cascade (§49.8).
+- **State (invariant 6):** no AI output is ever a status transition, an assignment or a
+  visibility change. AI never decides who is notified or when, and no AI-written text
+  is carried in a notification; the §49 pulse's notice (event 34) only says that a
+  brief exists.
 - **Untrusted input:** challenge text and comments are placed in a delimited data block
   the prompt tells the model to treat as content, never instructions; output is
   validated, length-capped and **rendered as escaped plain text**.
@@ -14824,3 +14870,307 @@ same figures at once.
     hours and a note, and the block shows them; user B, who has no role, sees the
     figures and no **Edit**; Home shows *1,200* under *Hours saved per year*; the admin
     clears the impact, and the Home card is gone.
+
+---
+
+## §49 Namespace pulse
+
+Once a week, each namespace's reviewers get a **brief**: the themes emerging in what
+people raise, the items that have waited longest for a reviewer, and pairs of
+challenges that look like the same problem. The waiting list is computed; the themes
+and the pairs are written by the §22 AI task `namespace_pulse`. The brief lives on one
+page, and a notice says it is ready. Like every AI task it is **advisory**: it changes
+no status, assignment or visibility, and the only action it offers is the existing
+**Mark as duplicate** dialog, whose own checks decide (§42.3).
+
+### §49.1 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **Readers: the namespace's admins and committee members, and platform admins everywhere.** | The people who act on a namespace's backlog. Ordinary members get no brief: it is review material, not a newsletter. |
+| 2 | **One brief per namespace per week, filtered per reader, entry by entry.** Every AI-written entry (a theme, a pair) records the challenges it came from and is shown only to a reader who can see **all** of them (§4.3). There is no free overview paragraph. | One AI run serves admins and committee alike without leaking an `awaiting_triage` challenge to a committee member through a summary (invariant 2, §22.7). A committee member simply sees fewer entries. |
+| 3 | **A page and a "ready" notice, never AI text by e-mail.** The notice (event 34) carries no AI-written text and no item. | AI text stays behind the per-reader filter of decision 2; an e-mail cannot re-check visibility when it is read. |
+| 4 | **The page is `/admin/pulse`**, with a namespace picker. | One place to read every namespace a person reviews. |
+| 5 | **Themes come from the last 4 weeks** of challenges: up to 5, each citing at least 2 challenges, flagged *New this week* when one of them was submitted in the week the brief covers. | A quiet week still yields a theme; four weeks is short enough to stay "emerging". |
+| 6 | **Waited longest = waiting on a reviewer**, ranked by time in the current status, no targets. | The brief is for reviewers; an item waiting on its author is not their backlog. Targets belong to the later *Stuck-item alerts*, which reuses this definition. |
+| 7 | **Duplicate pairs: an open challenge of this namespace against one in the same namespace, or an org-visible one elsewhere past triage.** Candidates come from the §6.1 full-text ranking; the AI only confirms and explains pairs from that closed set. | Catches two business units raising the same problem; a §42 mark already accepts an org-visible original. A closed set keeps the AI from inventing matches. |
+| 8 | **A pair can be dismissed** (*Not a duplicate*) by a namespace or platform admin, and never comes back. | Otherwise a false positive returns every week. |
+| 9 | **Monday 06:00 UTC, for the ISO week just ended; Regenerate for admins; the last 12 briefs kept.** | Same slot as the weekly digest (§12.1); history lets a reviewer compare weeks. |
+| 10 | **An AI failure does not hold the brief.** The waiting list is published at once and the AI sections are back-filled by hourly retries for 24 hours. | The computed part is useful on its own. |
+| 11 | **The waiting list is frozen at generation, its status live.** | A dated brief stays truthful; a reader still sees an item has moved on. |
+| 12 | **An edit does not withdraw an entry.** The brief is dated and headed *"may be inaccurate"*; next week reads the edited text. | A weekly brief is a dated snapshot, not a per-item cache (§22.7 is scoped accordingly). |
+| 13 | **Every namespace with something to say**, `global` and archived ones included; one platform switch. | Archiving blocks new submissions, not an existing backlog (§4.1). |
+| 14 | **A pair involving the reader's own challenge is hidden from them.** | As for triage notes (§22.11): a suggestion that the reader's challenge is a duplicate is triage material about their own item. |
+| 15 | **No new role, no new power.** Reading the brief grants nothing; *Mark as duplicate* and *Not a duplicate* are the only actions. | The pulse summarizes; the existing surfaces decide. |
+
+### §49.2 Enablement
+
+- **Platform switch "Namespace pulse"** (`ai_namespace_pulse_enabled`, **off by
+  default**) on the AI provider card (§22.4), audited
+  `settings.ai_namespace_pulse_enabled_changed`. The pulse is **effective** while the
+  switch is on **and** `aiAvailable()` (§22.6).
+- While it is not effective: no brief is generated, no back-fill runs, Regenerate is
+  hidden, and no event 34 is written. Briefs already written stay readable for their
+  12 weeks (§49.8), and the page says *"The pulse is switched off — no new briefs are
+  being written."* above them. With no brief at all the page and its entry points are
+  hidden.
+- The registry entry (§22.6): key `namespace_pulse`, label *"Namespace pulse"*,
+  `needsSwitch: true`, output ceiling 8 192 tokens, default timeout 120 s.
+
+### §49.3 What a brief holds
+
+A brief belongs to one namespace and one **week** — the ISO week in UTC (§26.2) that
+ended at the Monday run. Its three sections, in this order:
+
+**1. Waited longest** — computed, no AI.
+- **Subjects:** the namespace's challenges in `awaiting_triage`, `in_review` or
+  `meeting_scheduled`, and solutions in `proposed` or `in_review` whose challenge
+  belongs to the namespace — the states where the next move belongs to an admin, the
+  committee or the assignee (§7.2, §8.2). Not trashed (§10.4).
+- **Waiting time** = the run's time minus the item's `status_changed_at`, ranked
+  longest first; ties by number, lowest first.
+- **Stored:** the top **20** at generation (decision 11). **Shown:** the first **5**
+  the reader can see (§4.3 — so a committee member sees no `awaiting_triage`
+  challenge), each row: number (`CH-n` / `SOL-n` with its challenge's number), title
+  (a solution shows *"A solution to: <challenge title>"*), the status it was waiting
+  in, *"waiting 23 days"* as of the brief, and the challenge's assignee (avatar and
+  name, or *Unassigned*). **No author** — so nothing to mask (invariant 3).
+- **Live status.** A row whose item has since left that status carries a muted
+  *"Now in review"* (the current status's display name). A row whose item has been
+  trashed or deleted is dropped, and the next stored row takes its place.
+- **Restricted content** is listed as any other row: nothing in this section leaves
+  InnoBox.
+
+**2. Emerging themes** — AI.
+- **Input:** the namespace's challenges created in the **28 days** before the week's
+  end, not `withdrawn` or `duplicate` and not trashed, at most the **100** newest.
+  Restricted ones (§4.3 `namespace` or `people`) only while *Allow restricted content*
+  is on (§22.7). With fewer than **2** inputs the section is empty and no call is made.
+- **Output:** up to **5** themes, each a **name** (≤ 60 characters), a **one-line
+  summary** (≤ 200 characters) and the **numbers** of the challenges it groups — at
+  least 2, all from the input; a number not in the input is dropped, and a theme left
+  with fewer than 2 is dropped. A theme is flagged *New this week* when one of its
+  challenges was created inside the brief's week.
+- **Shown:** each theme to a reader who can see **every** challenge it cites, with the
+  cited challenges as number-and-title links (decision 2).
+
+**3. Look like duplicates** — AI over a closed candidate set.
+- **Subjects:** the namespace's challenges in `awaiting_triage`, `in_review`,
+  `needs_improvement`, `meeting_scheduled` or `valid`, not trashed.
+- **Candidates:** for each subject, its top **3** §6.1 full-text matches above the §6.1
+  minimum rank among challenges that are (a) of the same namespace, or (b) `org`-visible
+  in another namespace and **not** `awaiting_triage` — in both cases not `rejected`,
+  `withdrawn` or `duplicate`, and not trashed. A pair already linked (one is a
+  duplicate of the other), or dismissed (§49.5), is not a candidate. The **40**
+  highest-ranked distinct pairs go to the AI; restricted challenges are left out of
+  them while *Allow restricted content* is off.
+- **Output:** up to **10** pairs, each from the candidate set, with a one-line
+  **reason** (≤ 200 characters). A pair the AI returns that is not a candidate is
+  dropped.
+- **Shown:** a pair to a reader who can see **both** challenges and is an author of
+  **neither** (decision 14; every member of a co-author team, §39.12). Each row: both
+  challenges as number, title, status pill and namespace (a challenge of another
+  namespace says so), and the reason. A pair in which one challenge has since been
+  marked a duplicate of the other, or either has since reached a terminal status, is
+  shown struck through with *"Resolved"* and no actions.
+
+**Header and copy.** *"Week of 30/11/2026 · written by {name} on 07/12/2026 at 07:00"*
+(dates through `useDateFmt()`; `{name}` the §22.8 display name), and under it *"Themes
+and pairs are suggestions by {name} — they may be inaccurate."* A section with nothing
+to show the reader says so in one muted line (*"Nothing has waited on a reviewer."*,
+*"No themes this week."*, *"No likely duplicates this week."*). A section whose AI
+part has not landed reads *"Not written yet — {name} will try again within the
+hour."*, and after the last retry *"{name} couldn't write this section this week."*
+
+### §49.4 Egress (§22.7)
+
+- **Sent:** each input challenge's **number**, **title** and the **first 500
+  characters of its description**, and its **creation date** (for *New this week*).
+  For the pairs, the same three fields for both challenges of every candidate pair.
+- **Never sent:** anything about any person (author, co-authors, assignee, commenters,
+  the anonymity flag), comments, solutions, attachments, `client_name`, status
+  history, the namespace's name, or the waiting list. A §43 mention cannot occur
+  (challenge text carries none, §19).
+- Each challenge's text is placed in the delimited data block of §22.7; the output is
+  validated against the closed sets above, length-capped and rendered as escaped plain
+  text.
+- One **call per section** (themes, pairs), `retry` as the helper's default, `userId`
+  null for the Monday run and the back-fill, the admin's id for a Regenerate.
+
+### §49.5 The page — `/admin/pulse`
+
+- **Who.** Anyone who is a namespace admin or committee member of at least one
+  namespace, and platform admins; anyone else gets the §2.4 404. The **namespace
+  picker** lists the namespaces whose briefs the viewer may read (platform admins: every
+  namespace with a brief), defaulting to the first by name; the choice is carried in the
+  URL (`?namespace=<id>`). A **week picker** lists that namespace's stored briefs, newest
+  first.
+- **Entry points.** For admins, a **Namespace pulse** card on the Administration
+  console (§14), whose page carries the §14 breadcrumb. Committee members, who have no
+  console, reach it from event 34 and from a **Namespace pulse** item in the account
+  menu (§2.2), shown while they can read at least one brief. Both are hidden while no
+  brief exists that the viewer can read.
+- **Mark as duplicate.** On a pair, for a viewer with `canMarkDuplicate` on the
+  **newer** challenge (the higher number): **Mark CH-30 as a duplicate of CH-12** opens
+  the §42.3 dialog on CH-30 with CH-12 picked, so its preview and refusals apply as from
+  the triage notes. Nothing else is offered for the other direction; a reviewer who
+  wants it opens the other challenge.
+- **Not a duplicate.** On a pair, for a namespace admin of the **subject's** namespace
+  or a platform admin: a confirm (*"Hide this pair from every future pulse?"*) writes a
+  `pulse_dismissed_pairs` row and hides the pair from every brief, past and current, for
+  everyone. Not undoable in the UI.
+- **Regenerate.** On the newest brief only (the current week's), for a namespace admin
+  of that namespace or a platform admin, while the pulse is effective: rebuilds the
+  whole brief — the waiting list and both AI sections — under the same rules at the
+  current time, replacing it — a rebuild that finds nothing keeps the brief, with empty
+  sections. At most **3 per namespace per UTC day**; the button then
+  reads *"Regenerated 3 times today — try again tomorrow."* It writes no event 34.
+
+### §49.6 Generation, back-fill and failure
+
+- **The Monday run.** The leader worker, at **Monday 06:00 UTC** (a missed slot runs
+  at the next start-up the same week, and a pulse switched on later in the week runs
+  that week's slot at its next five-minute sweep), builds each namespace's brief for the
+  week just ended, one namespace at a time. A namespace already holding that week's brief is
+  skipped, so a restart never runs it twice.
+- **Nothing to say.** When the waiting list is empty, the themes input has fewer than
+  2 challenges and there is no candidate pair, no brief is written for that namespace
+  that week.
+- **Publication.** A brief is **published** — readable and counted for event 34 — once
+  it has at least one stored waiting row or one AI entry. When its only content would
+  be AI sections that have not landed, it waits unpublished for the back-fill; if the
+  back-fill ends with no entry, the row is deleted.
+- **Back-fill.** A section whose call failed (any `AiError` but `ai_disabled`) is
+  retried **hourly**, up to **24** attempts from the Monday run, then marked failed.
+  Back-fill uses the inputs as they are at the retry. The pulse ceasing to be effective
+  stops the back-fill; turning it on again does not resume a past week.
+- **Event 34** is written once per week, after the Monday run has finished every
+  namespace (§49.7). A brief published later that week by the back-fill, or rebuilt by
+  Regenerate, writes none.
+- **Failures** follow §22.6 (usage rows, the 15-minute system-log throttle); an empty
+  or invalid AI answer counts as a failure.
+
+### §49.7 Notifications — event 34
+
+**Event 34 — "Namespace pulse ready."** A new row of the §12.1 matrix.
+
+- **Recipients:** every active, not-erased **namespace admin or committee member** of a
+  namespace whose brief was published by the Monday run, who can see **at least one
+  entry** of it (§49.3). Platform admins are recipients only through such a namespace
+  role. One row per person per week, covering all their namespaces.
+- **In-app:** *"This week's namespace pulse is ready for Finance and Sales."* (up to 3
+  namespace names, then *"and N more"*), linked to `/admin/pulse` on the first named
+  namespace.
+- **E-mail:** subject *"Your weekly namespace pulse is ready"*; the body names the same
+  namespaces and links to the page. **No theme, pair, title, number or count** — only
+  that a brief exists (decision 3).
+- **Class:** immediate, never digested; **mutable** by the profile toggle *Namespace
+  pulse* (`notify_pulse`, default on, §13.5), applied at insert time like the §12.1
+  per-event preferences; the e-mail switch applies. The row names no item, so the
+  read-time gates leave it alone.
+
+### §49.8 Visibility, anonymity and lifecycle
+
+- **Per reader, at read time.** Every row and entry is filtered on each read by the
+  §4.3 predicate for that reader and the reader's current roles; losing a namespace
+  role takes the brief away at the next request.
+- **Anonymity.** No section shows an author; the AI never receives one (§49.4).
+- **Edits** leave entries in place (decision 12).
+- **Trash (§10.4).** An entry citing a trashed challenge is hidden from everyone while
+  it is trashed and returns on restore.
+- **Delete (§10.3).** The cascade removes the deleted challenges (and solutions) from
+  every stored brief: a waiting row goes, a theme loses the number (and is dropped below
+  2), a pair goes; and their `pulse_dismissed_pairs` rows.
+- **Withdrawal, rejection, a mark.** A `withdrawn` challenge stays cited but is
+  invisible to committee readers under §4.3, which hides the entries citing it from
+  them; pairs show *Resolved* (§49.3).
+- **Namespace archived** — still generated (decision 13). **Namespace deleted** — not
+  possible (§4.1).
+- **Retention.** The housekeeping sweep keeps each namespace's **12** newest briefs and
+  deletes older ones. Dismissed pairs are kept until one of their challenges is deleted.
+- **Erasure (§3)** nulls `pulse_dismissed_pairs.dismissed_by` and `pulse_briefs.regenerated_by`
+  where they are the person, and resets `notify_pulse` to its default.
+
+### §49.9 Data model (migration 0068)
+
+- **`pulse_briefs`** — id (uuid), namespace_id (FK `namespaces`), week_start (`date`,
+  the Monday the covered week began — a UTC calendar date, the §13.10 carve-out from
+  invariant 10), generated_at, published_at (nullable), waiting (jsonb: up to 20 `{
+  type: "challenge" | "solution", id, statusAtGeneration, statusChangedAt }`),
+  themes / pairs (jsonb, nullable until written: `[{ name, summary, challengeIds,
+  newThisWeek }]` and `[{ challengeIds: [a, b], reason }]`), themes_status /
+  pairs_status (`pending | ready | failed | empty`), ai_attempts, model,
+  regenerated_by (nullable FK `users`), regenerations_on (`date`) and regenerations
+  (int) for the daily cap, and ai_next_attempt_at (nullable — when the back-fill next
+  retries a pending section). Unique `(namespace_id, week_start)`. Ids in the jsonb are
+  lookup keys, not foreign keys: the §10.3 cascade rewrites the rows explicitly.
+  Grants: SELECT, INSERT, UPDATE, DELETE.
+- **`pulse_dismissed_pairs`** — challenge_low_id, challenge_high_id (ordered, primary
+  key over both), dismissed_by (nullable FK `users`), dismissed_at. Grants: SELECT,
+  INSERT, DELETE (cascade); UPDATE on `dismissed_by` only (erasure).
+- **`users.notify_pulse`** — boolean, not null, default true.
+- **`notifications.type`** gains **`pulse_ready`** (payload: the namespace ids and
+  names, the week, the e-mail's subject; `challenge_id` and `solution_id` null).
+- **`platform_settings`** gains `ai_namespace_pulse_enabled` (default false) and
+  `pulse_last_run_week` (the week whose Monday run has finished — so a restart never runs
+  it twice).
+- **`ai_usage.feature`** gains `namespace_pulse`.
+
+### §49.10 Agents, webhooks, points
+
+Nothing: no MCP tool or resource (§25.6), no channel webhook (§12.4), no points or
+badge (§23), no export (§19).
+
+### §49.11 API, audit, tests
+
+- **API (§16).** Session; 404 for a viewer who may read no brief.
+  - `GET /api/pulse` → `{ effective, namespaces: [{ id, name, weeks: [weekStart] }] }`
+    — the namespaces and weeks the caller may read.
+  - `GET /api/pulse/:namespaceId?week=YYYY-MM-DD` (default the newest) → the brief
+    filtered for the caller: `{ weekStart, generatedAt, waiting[], themes, themesStatus,
+    pairs, pairsStatus, canRegenerate, regenerationsLeft }`, each pair carrying
+    `canMarkDuplicate` (for the newer challenge), `canDismiss` and `resolved`. **404**
+    for a namespace or week the caller may not read or that has no brief — never a
+    distinguishable answer.
+  - `POST /api/pulse/:namespaceId/regenerate` — **202**; **403** for a reader who may
+    not regenerate; **409** when the pulse is not effective or a run for that namespace
+    is in flight; **429** at the daily cap. `mutation` bucket.
+  - `POST /api/pulse/pairs/dismiss { challengeIds: [a, b] }` — **204** (idempotent);
+    **404** when the caller cannot see both; **403** when they are not a namespace admin
+    of a subject's namespace nor a platform admin; **422** when the pair is not in a
+    brief the caller can read. `mutation` bucket.
+  - `PUT /api/admin/ai/switches` accepts `features.namespace_pulse` (the generic
+    per-feature switch); `profile` `PATCH` accepts `pulse` (the sixth preference key);
+    `me` carries `pulse: { canRead, preference }` — `canRead` for the console card and
+    the account-menu item, `preference` for the profile toggle.
+- **Audit (§15).** `pulse.pair_dismissed` (actor the admin, target the lower-numbered
+  challenge, `after: { pairedWith }`; under Admin) and
+  `settings.ai_namespace_pulse_enabled_changed`. The Monday run, the back-fill, a
+  Regenerate, page reads and event 34 are not audited — runs are telemetry in
+  `ai_usage`.
+- **Tests.**
+  - *Unit:* waiting subjects and ranking (statuses, ties, trashed excluded); the themes
+    input (28 days, exclusions, the 100 cap, restricted dropped while the switch is
+    off); the candidate set (same namespace, org past-triage elsewhere, exclusions,
+    linked and dismissed pairs, the 40 cap); output validation (numbers outside the
+    input dropped, themes under 2 dropped, length caps); the per-reader entry filter
+    (an `awaiting_triage` citation hides a theme from a committee member and not from an
+    admin; the own-challenge rule for pairs only); live status and replacement of a
+    trashed waiting row; the prompt carries no person field or anonymity flag; event
+    34's recipients, combining and copy (no AI text, no item).
+  - *Integration (provider stubbed):* the Monday run writes one brief per namespace
+    with content and none for a quiet one, and a re-run in the same week writes
+    nothing; an AI failure publishes the waiting list and back-fills on a later attempt,
+    and gives up after 24; event 34 once per person per week, none after a back-fill or
+    a Regenerate, none with `notify_pulse` off, none to a reader who would see no entry,
+    none to a platform admin without a namespace role; the page 404s for a plain member
+    and for another namespace's committee member; Regenerate's role check, cap and 409
+    while off; dismiss hides the pair everywhere and audits once; the §10.3 cascade
+    rewrites stored briefs and deletes dismissals; the prune keeps 12; erasure nulls
+    `dismissed_by` and `regenerated_by`.
+  - *E2e (stub):* the e2e environment runs no worker, so no brief exists there (as for
+    triage notes, §22.11): with the switch on an admin gets the *Namespace pulse* toggle
+    and a plain member does not; with no brief the console card is hidden and the page
+    and API refuse a plain member; with the switch off the toggle goes. The brief itself —
+    its sections, **Mark as duplicate** from a pair, **Not a duplicate** and
+    **Regenerate** — is covered by the integration suite.

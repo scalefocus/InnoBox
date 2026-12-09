@@ -49,12 +49,19 @@ export function MarkDuplicateButton({
   busy,
   openRequest = 0,
   openWith = null,
+  label = "Mark as duplicate",
+  original = null,
+  testId = "mark-duplicate",
   onMarked,
 }: {
   challengeNumber: string;
   busy: boolean;
   openRequest?: number;
   openWith?: string | null;
+  /** §49.5: the namespace pulse names the pair on the button and opens with the older one picked. */
+  label?: string;
+  original?: string | null;
+  testId?: string;
   /** Called with the toast once the dialog has closed after a successful mark. */
   onMarked: (toast: string) => Promise<void> | void;
 }) {
@@ -76,13 +83,13 @@ export function MarkDuplicateButton({
         type="button"
         className="btn btn-sm"
         disabled={busy}
-        data-testid="mark-duplicate"
+        data-testid={testId}
         onClick={() => {
-          setPreset(null);
+          setPreset(original);
           setOpen(true);
         }}
       >
-        Mark as duplicate
+        {label}
       </button>
       {open && <MarkDuplicateDialog challengeNumber={challengeNumber} preset={preset} onMarked={onMarked} onClose={() => setOpen(false)} />}
     </>

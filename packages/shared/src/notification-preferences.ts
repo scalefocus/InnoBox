@@ -7,7 +7,7 @@
 // never mutable.
 import { EMAIL_DELIVERY_MODES, isEmailDelivery, type EmailDelivery } from "./email-digest.js";
 
-export const NOTIFICATION_PREFERENCES = ["followedComments", "followedStatus", "followedSolutions", "invitations", "mentions"] as const;
+export const NOTIFICATION_PREFERENCES = ["followedComments", "followedStatus", "followedSolutions", "invitations", "mentions", "pulse"] as const;
 export type NotificationPreference = (typeof NOTIFICATION_PREFERENCES)[number];
 
 /** The users column behind each toggle — a fixed map, so it is safe to interpolate. */
@@ -17,6 +17,9 @@ export const NOTIFICATION_PREFERENCE_COLUMN: Record<NotificationPreference, stri
   followedSolutions: "notify_followed_solutions",
   invitations: "notify_invitations",
   mentions: "notify_mentions",
+  // §49.7: event 34, the weekly namespace pulse — shown only to admins and committee members while
+  // the pulse is on.
+  pulse: "notify_pulse",
 };
 
 export const NOTIFICATION_PREFERENCE_LABEL: Record<NotificationPreference, { title: string; sub: string }> = {
@@ -39,6 +42,10 @@ export const NOTIFICATION_PREFERENCE_LABEL: Record<NotificationPreference, { tit
   mentions: {
     title: "Mentions",
     sub: "When a colleague mentions you in a solution or a comment you can see.",
+  },
+  pulse: {
+    title: "Namespace pulse",
+    sub: "When this week's brief of your namespace is ready.",
   },
 };
 

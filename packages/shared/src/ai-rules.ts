@@ -313,6 +313,15 @@ export const AI_FEATURES: readonly AiFeature[] = [
     maxTokens: 4096,
     needsSwitch: true,
   },
+  {
+    key: "namespace_pulse",
+    label: "Namespace pulse",
+    egress:
+      "Once a week, for each namespace: the number, title, creation date and the first 500 characters of the description of the challenges raised in the last four weeks, and of the open challenges a text search paired as possible duplicates. Never who wrote anything, never a comment, a solution or an attachment.",
+    maxTokens: 8192,
+    timeoutMs: 120_000,
+    needsSwitch: true,
+  },
 ];
 
 export function findAiFeature(key: string, features: readonly AiFeature[] = AI_FEATURES): AiFeature | null {

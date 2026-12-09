@@ -55,6 +55,8 @@ export const AUDIT_CATEGORY_PATTERNS: Record<Exclude<AuditCategory, "all">, read
     "public_submission.%",
     // §45.10 the innovation board: a member added or removed.
     "innovation_board.%",
+    // §49.11 the namespace pulse: a pair dismissed as not a duplicate.
+    "pulse.%",
     "%.exported",
     // The triage CSV export was once audited under this name (now `triage.exported`). Audit rows
     // are immutable, so the historical ones are kept under the same chip by name.

@@ -40,6 +40,8 @@ function loadAdminCardState(): Record<string, boolean> {
 
 interface MeResponse {
   roles: { platformAdmin: boolean; namespaceAdmin: string[] };
+  /** §49.5: a namespace pulse brief the caller can read exists. */
+  pulse?: { canRead: boolean };
 }
 
 interface NamespaceRecord {
@@ -73,12 +75,14 @@ const ROLE_LABEL: Record<Role, string> = {
 
 export default function AdminPage() {
   const [gate, setGate] = useState<"loading" | "forbidden" | "namespace_admin" | "platform_admin">("loading");
+  const [pulse, setPulse] = useState(false);
 
   useEffect(() => {
     let live = true;
     cachedGet<MeResponse>("/api/me")
       .then((me) => {
         if (!live) return;
+        setPulse(me.pulse?.canRead === true);
         if (me.roles.platformAdmin) setGate("platform_admin");
         else if (me.roles.namespaceAdmin.length > 0) setGate("namespace_admin");
         else setGate("forbidden");
@@ -119,6 +123,14 @@ export default function AdminPage() {
             <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>Triage queue →</h3>
             <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Filter, assign, bulk-update, and export challenges.</p>
           </Link>
+          {pulse && (
+            <Link href="/admin/pulse" className="card card-pad" data-testid="pulse-card">
+              <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>Namespace pulse →</h3>
+              <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+                A weekly brief of each namespace: what has waited longest for a reviewer, emerging themes and likely duplicates.
+              </p>
+            </Link>
+          )}
           {gate === "platform_admin" && (
             <Link href="/admin/settings" className="card card-pad">
               <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>Platform settings →</h3>

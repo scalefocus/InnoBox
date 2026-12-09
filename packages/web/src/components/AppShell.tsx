@@ -52,6 +52,8 @@ interface MeResponse {
   /** §25.9: true while agent access is on, or while the user still holds a live connection —
    *  shows the account menu's AI agents item. */
   agentsMenu?: boolean;
+  /** §49.5: a namespace pulse brief the caller can read exists. */
+  pulse?: { canRead: boolean; preference: boolean };
   /** §14.12: whether this tab starts the monitoring collector, and at what sample rate. */
   rum?: RumConfig | null;
 }
@@ -639,7 +641,7 @@ function AccountMenu({
   onGiveFeedback,
   onNotify,
 }: {
-  me: Pick<MeResponse, "user" | "gamification" | "agentsMenu"> | null;
+  me: Pick<MeResponse, "user" | "gamification" | "agentsMenu" | "roles" | "pulse"> | null;
   /** §13.10: while an offer is open, "Take the survey" leads the menu. */
   survey: SurveyOfferPayload | null;
   onTakeSurvey: () => void;
@@ -705,6 +707,14 @@ function AccountMenu({
             <Link className="user-menu-item" role="menuitem" href="/agents" data-testid="menu-ai-agents" onClick={() => setOpen(false)}>
               <AgentIcon />
               AI agents
+            </Link>
+          )}
+          {/* §49.5: a committee member has no Administration console, so the namespace pulse is
+              reached from here while they can read a brief. Admins use the console card. */}
+          {me?.pulse?.canRead === true && !me.roles.platformAdmin && me.roles.namespaceAdmin.length === 0 && (
+            <Link className="user-menu-item" role="menuitem" href="/admin/pulse" data-testid="menu-namespace-pulse" onClick={() => setOpen(false)}>
+              <PulseIcon />
+              Namespace pulse
             </Link>
           )}
           <Link className="user-menu-item" role="menuitem" href="/whats-new" onClick={() => setOpen(false)}>
@@ -965,6 +975,14 @@ function AgentIcon() {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <rect x="5" y="8" width="14" height="11" rx="2.5" />
       <path d="M12 4v4M9.5 13h.01M14.5 13h.01M9.5 16.5h5M3 12.5v2.5M21 12.5v2.5" />
+    </svg>
+  );
+}
+
+function PulseIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
     </svg>
   );
 }
