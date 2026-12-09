@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.1.0",
+    date: "2026-12-09",
+    summary:
+      "New: impact tracking. Once a solution is implemented, its assignee, its authors and admins can record what it delivers each year: hours saved, costs avoided and revenue won, with a short note. Home shows the value delivered so far, and the figures appear on profiles, the implementation board and the triage export. Platform admins choose the currency in Platform settings.",
+  },
+  {
     version: "2.0.0",
     date: "2026-12-03",
     summary:

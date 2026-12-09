@@ -113,6 +113,14 @@ test("renderDigest: hypes get one line per item — the challenge's first, then 
   assert.ok(sol > own, "the challenge's own line comes first");
 });
 
+test("event 32 (impact changed) is digestable with one line per solution; event 31 (asked to record) is never held (§48.9)", () => {
+  assert.equal(isDigestableEvent(32), true);
+  assert.equal(isDigestableEvent(31), false);
+  const digest = renderDigest([update({ kind: "impact", solutionNumber: "17" }), update({ kind: "impact", solutionNumber: "17" })], "daily", "https://x.test");
+  assert.ok(digest);
+  assert.equal(digest!.text.split("SOL-17: impact updated").length - 1, 1, digest!.text);
+});
+
 test("isEmailDelivery accepts the three modes only", () => {
   assert.equal(isEmailDelivery("immediate"), true);
   assert.equal(isEmailDelivery("daily"), true);

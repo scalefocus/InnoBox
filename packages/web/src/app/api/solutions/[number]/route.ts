@@ -8,7 +8,7 @@
 import { BOARD_COPY, isSolutionStatus, MENTION_MESSAGES, parseBaseEditedAt, parseMentionsInput, TEAM_MESSAGES, validateDeleteReason } from "@innobox/shared";
 import { requireUser, resolveRolesForUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
-import { logNotifyFailure, notifyInvitationPayoffs, notifyMentioned, notifySolutionStatusChanged } from "@/lib/notify-events";
+import { logNotifyFailure, notifyImpactAsked, notifyInvitationPayoffs, notifyMentioned, notifySolutionStatusChanged } from "@/lib/notify-events";
 import { getStorage } from "@/lib/storage";
 import { isEntityNumber, parseSolutionStatusBase, parseStatusOverride } from "../../challenges/validation";
 import { deleteSolution } from "../../challenges/delete";
@@ -75,6 +75,12 @@ async function handlePATCH(req: Request, context: { params: Promise<{ number: st
       await notifyMentioned({ pool, actorId: gate.user.id, resolveRoles: resolveRolesForUser }, result.solution.id, result.mentioned).catch(
         logNotifyFailure("mention notification failed"),
       );
+      // §48.9 event 31: a solution that just became `implemented` is asked for its impact, once.
+      if (result.askImpact) {
+        await notifyImpactAsked({ pool, actorId: gate.user.id, resolveRoles: resolveRolesForUser }, result.solution.id).catch(
+          logNotifyFailure("impact request notification failed"),
+        );
+      }
       return Response.json({ solution: result.solution });
     }
     case "not_found":

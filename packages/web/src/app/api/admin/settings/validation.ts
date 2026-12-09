@@ -1,5 +1,5 @@
 // Pure request-shape parsing for /api/admin/settings (INNOBOX_SPEC.md §14.3).
-import { isDateFormat, validatePrivacyNotice } from "@innobox/shared";
+import { isDateFormat, isSupportedCurrency, validatePrivacyNotice } from "@innobox/shared";
 import type { AttachmentLimits } from "./store";
 import { parseFeaturedLimit } from "../../challenges/featured-rules";
 
@@ -24,6 +24,10 @@ export interface SettingsPatch {
   hypeEnabled?: boolean;
   /** §38.11 the feature-ideas switch. */
   featureIdeasEnabled?: boolean;
+  /** §48.10 the impact tracking switch. */
+  impactEnabled?: boolean;
+  /** §48.10 the platform currency — an ISO 4217 code. */
+  impactCurrency?: string;
   /** §24.2 the public submissions card: the switch and/or the privacy notice. */
   publicSubmissions?: { enabled?: boolean; privacyNotice?: string };
 }
@@ -105,6 +109,16 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.featureIdeasEnabled = rec.featureIdeasEnabled;
   }
 
+  if (rec.impactEnabled !== undefined) {
+    if (typeof rec.impactEnabled !== "boolean") return fail("impactEnabled must be a boolean");
+    value.impactEnabled = rec.impactEnabled;
+  }
+
+  if (rec.impactCurrency !== undefined) {
+    if (!isSupportedCurrency(rec.impactCurrency)) return fail("impactCurrency must be a three-letter currency code");
+    value.impactCurrency = rec.impactCurrency;
+  }
+
   if (rec.publicSubmissions !== undefined) {
     const ps = rec.publicSubmissions;
     if (typeof ps !== "object" || ps === null || Array.isArray(ps)) return fail("publicSubmissions must be an object");
@@ -132,10 +146,12 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.gamificationEnabled === undefined &&
     value.hypeEnabled === undefined &&
     value.featureIdeasEnabled === undefined &&
+    value.impactEnabled === undefined &&
+    value.impactCurrency === undefined &&
     value.publicSubmissions === undefined
   ) {
     return fail(
-      "request must include at least one of: dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, publicSubmissions",
+      "request must include at least one of: dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, impactEnabled, impactCurrency, publicSubmissions",
     );
   }
 

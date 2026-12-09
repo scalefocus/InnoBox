@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.35 — draft for review** (2026-12-02; v0.2 added the UI and CI/CD
+> Status: **v0.36 — draft for review** (2026-12-09; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -163,7 +163,14 @@
 > page builds each tool's block from its approved client. It replaces v0.34's verified
 > applications: a verified client becomes an approved one, the *Unverified applications*
 > setting and the waiting page go, and events 29 and 30, *first opened by* and the
-> client-configuration endpoint carry over, re-anchored on approval (§47.16)).
+> client-configuration endpoint carry over, re-anchored on approval (§47.16); v0.36
+> (2026-12-09) specified **impact tracking** as a new-feature gap — the assignee, the
+> authors and admins record what an implemented solution delivers each year (hours
+> saved, costs avoided, revenue won, in one platform currency), with no approval step
+> and no recorder named; the totals show per viewer on Home and on profiles, the
+> figures on the implementation board, in the triage export and through MCP, where
+> `record_impact` is the sixteenth tool; events 31 and 32; no points; a platform switch
+> that is on by default (§48; the retired §28 stays unused)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
 > and a requirements interview with the product owner. This is a **brand-new
@@ -2943,6 +2950,8 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 28 | Added to the innovation board (§45.6) | The person a platform admin added — never an admin who added themselves, and nobody on a removal. Actionable: immediate, never digested, not mutable |
 | 29 | AI tool waiting for approval (§47.16) | All platform admins, except the person who was refused — an admin attention event: never mutable, never digested. Once per waiting identity URL or older registration, and at most three that one person can cause in 24 hours |
 | 30 | AI tool approved (§47.16) | The person recorded as its *first opened by*, when they are not connected through it — never the admin who approved it. Actionable: immediate, never digested, not mutable |
+| 31 | Asked to record impact (§48.9) | The challenge's assignee and the implemented solution's authors — never the person who made the status change. Once per solution, at its entry into `implemented`, only while impact tracking is on and no impact is recorded. Actionable: immediate, never digested, not mutable |
+| 32 | Impact recorded, changed or cleared (§48.9) | The challenge's assignee and the admins of its namespace — never the actor, the solution's authors or platform admins as such. Names nobody and carries no figures. Follower-type: honors the e-mail opt-out and the digest choice; coalesced per solution in the inbox like events 6 and 16 |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
@@ -3681,6 +3690,9 @@ visitors — it is the app's only public page (§2.1 invariant 2, §2.2).
   swapped/mislabeled counters are not reproduced): challenges by status
   (in review / valid / solved / rejected — a `duplicate` is in none of them, §42.5) and
   solutions by status (in review / valid / in implementation / implemented).
+- **Value delivered** (§48.6), while impact tracking is on: the yearly totals of the
+  impact recorded on implemented solutions the viewer can see. Omitted entirely, like
+  Featured, when nothing counts for the viewer.
 - **Spotlight cards:** most recently `implemented` solution; most recent
   `in_implementation` solution. Unlike the implementation board, the spotlights and the
   solution tiles do not require the challenge to be `valid` or `solved` and have no
@@ -3917,6 +3929,10 @@ The owner's own profile is unaffected: it lists all of their own contributions, 
 
 A person's contributions — on their own profile and, by the same org-visible test, on
 other people's view of it — include every item they are a co-author of (§39.12).
+
+While impact tracking is on, a profile also carries an **Impact** section: the yearly
+totals of the impact recorded on that person's implemented solutions, by the same
+own-view and org-visible rules (§48.7).
 
 A **deactivated** user's profile still renders — the greyed bubble (§13.6), a muted
 **"Deactivated"** notice, their directory fields and their contributions by the rules
@@ -5150,6 +5166,8 @@ the export, and a co-author team fills the author cell with every member in orde
 separated by `; ` (§39.7); a **Topics** column carries the topic names joined by `; `
 (§34.6); a **Reach** column after it carries the reach (§41.5); a **Duplicate of**
 column after that carries a duplicate's original, when the exporter can see it (§42.5);
+three columns after it carry the impact of the challenge's implemented solution, while
+impact tracking is on (§48.8);
 the rows follow the queue's current sort; every export is audited (who, filter, row
 count).
 
@@ -5281,6 +5299,10 @@ delegated per namespace.**
   *Coming soon*; the list and its upvotes are always on. Edited in the action slot of the
   console's **Feature ideas** card, not here; the settings page carries only a link.
   Audited as `settings.feature_ideas_enabled_changed`.
+- **Impact tracking** — the §48.10 card: the *Impact tracking* switch (**on** by
+  default) and the platform currency (default `EUR`). Off hides every §48 surface and
+  closes its routes; the records are kept. Audited as `settings.impact_enabled_changed`
+  and `settings.impact_currency_changed`.
 
 All settings changes are audited.
 
@@ -8652,7 +8674,7 @@ the response shaping.
 - The switch governs what leaves through MCP, not what the person may see: it never
   changes the web.
 
-### §25.6 Tools — 15, no escape hatch
+### §25.6 Tools — 16, no escape hatch
 
 Every tool: bearer-authenticated, roles re-resolved, visibility- and §25.5-filtered,
 anonymity-masked, rate-limited (§25.11), and for writes audited (§25.13). Tools are
@@ -8666,14 +8688,14 @@ carry `readOnlyHint: false`, so clients ask the person before running them.
 |---|---|
 | `search_challenges` | The §13.4 full-text search plus the §13.1 filters (status, namespace, impact area, topic, mine, following). Paginated (≤ 25 per page). Each hit: number, title, status, namespace, impact area, topic names, author (masked), like and solution counts, `url`. |
 | `get_challenge` | The §13.1 detail: title, description, status, namespace, visibility, impact area, topics, client name, author (masked) and `authors` (§39.10), assignee, dates (including `editedAt`), like count, `reach` and `affectedPeople` (§41.8), `duplicateOf`, `duplicateNote` and `duplicates` (§42.8), whether the caller follows it, attachment metadata (§25.7), its solutions as summaries (number, status, author masked, first 280 characters), `canPropose`, `canEdit`, `canResubmit`, `url`. |
-| `get_solution` | One solution in full: description, cost vs benefits, status, author (masked) and `authors` (§39.10), dates (including `editedAt`), attachment metadata, `canEdit`, `canResubmit`, `url`. |
+| `get_solution` | One solution in full: description, cost vs benefits, status, author (masked) and `authors` (§39.10), dates (including `editedAt`), attachment metadata, `canEdit`, `canResubmit`, `url`; while impact tracking is on, `impact` and `canRecordImpact` (§48.8). |
 | `list_comments` | Comments on a challenge or a solution, oldest first, paginated; each row carries its §10.2 thread fields. Deleted comments appear as the web shows them. The text is the comment's Markdown as written, with each mention as `@` and the person's name (§44.7). |
 | `find_similar_challenges` | The §6.1 duplicate check: up to 5 visible matches for a title and description. |
 | `list_my_items` | The caller's own challenges and solutions (every item they are a co-author of, §39.10) with status and `canEdit` / `canResubmit` — including their `awaiting_triage` items, but never an item in the trash (§10.4), neither a trashed challenge nor a solution trashed on its own under a live one: the trash does not exist to an agent, the caller's own items included. |
 | `list_my_notifications` | The caller's §12.2 inbox, newest first, paginated, with read state. Read-only: nothing is marked read. |
 | `get_reference_data` | What a submission needs: the namespaces the caller can submit to, active impact areas, the active topics (id, name, description, §34.2), the statuses, field length limits, whether anonymous submission is available, and whether restricted content is available over MCP. |
 
-**Contribute (7)**
+**Contribute (8)**
 
 | Tool | Behavior |
 |---|---|
@@ -8684,6 +8706,7 @@ carry `readOnlyHint: false`, so clients ask the person before running them.
 | `resubmit` | §10.1 resubmit of the caller's own challenge or solution from `needs_improvement` to `in_review`. |
 | `post_comment` | §10.2 comment on a challenge or a solution the caller can see (with an optional `replyTo`). Never anonymous, as on the web. The text is Markdown (§44.3); an `@` in it is plain text and mentions nobody (§44.7). |
 | `set_follow` | §12.3: follow or unfollow a challenge or solution. Takes the wanted state (`true` / `false`) rather than toggling, so a retried call is harmless. |
+| `record_impact` | §48.8: records or replaces the impact of an `implemented` solution — hours saved, costs avoided and revenue won per year, and a note — for a caller who may record it (§48.3). Requires `baseUpdatedAt` from `get_solution` when an impact exists; a stale copy is refused. Never clears one. |
 
 Errors are MCP tool errors carrying the same plain message the API returns (§21.9 — no
 `§` references): a refused transition, a closed edit window, a challenge that is not
@@ -8718,7 +8741,7 @@ Errors are MCP tool errors carrying the same plain message the API returns (§21
   as before.
 - **Profiles, leaderboards and gamification.**
 
-**15 is the ceiling.** A sixteenth tool is a spec change, and the first answer to
+**16 is the ceiling** — 15 until impact tracking added `record_impact` (§48). A seventeenth tool is a spec change, and the first answer to
 pressure for more is to fold a capability into an existing tool.
 
 ### §25.7 Attachments
@@ -13066,6 +13089,9 @@ Top to bottom:
 - **Hover cards.** Real-user bubbles carry the directory card (§13.8) and anonymous
   ones never do. No directory card opens while a board card is being dragged, and a
   drag closes an open one.
+- **Impact (§48.8).** While impact tracking is on, a card in *Implemented* carries one
+  more muted line under the date: the recorded figures, or *"No impact recorded"* for a
+  viewer who may record it.
 - **Not on a card:** the solution's text, the challenge's reach (§41) or client name, a
   visibility chip, a *new* tag, a comment count, and any like, hype or follow control.
 
@@ -14294,3 +14320,327 @@ them; no other client gets a token.
   the verify and unverify routes are gone.
 - *E2e:* an unknown identity URL is refused with the closing line, and a platform admin
   finds it under **Waiting for approval** and dismisses it.
+
+## §48 Impact tracking
+
+An `implemented` solution is where the process ends today: nothing records what the
+work was worth. **Impact tracking** lets the people closest to an implemented solution
+record what it delivers each year — hours saved, costs avoided, revenue won — and adds
+the figures up on Home.
+
+In this section a solution's **impact** is its one record of those figures. It has
+nothing to do with a challenge's *impact area* (§5), which is a category chosen at
+submission.
+
+### §48.1 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **The challenge's assignee, the solution's authors, and the namespace's and the platform's admins record impact.** Committee members as such do not. | The people who built it and the people who drove it know the number. A committee member reviews proposals and has no part in delivery. |
+| 2 | **Three fixed figures — hours saved, costs avoided, revenue won — each optional, at least one required, and a short note.** | Three figures that can each be added up. The note carries what a number cannot. A curated list of metric types would give Home one total per type. |
+| 3 | **Every figure is an estimate per year. One record per solution, edited in place.** | One comparable basis, and one form to keep current. Dated entries would be more exact and would not be kept up. |
+| 4 | **One currency for the whole platform, chosen by a platform admin. No conversion.** | A total needs one unit, and exchange rates are not this app's business. |
+| 5 | **No approval step.** Every recording and change is audited, the assignee and the admins can correct it, and the assignee and the namespace's admins are told when someone else records or changes it. | A review queue for a figure that anyone can see and an admin can fix would cost more than it protects. |
+| 6 | **Anyone who may record may edit; only namespace and platform admins may clear.** | Correcting a figure is ordinary. Removing the record is a moderation act. |
+| 7 | **Impact is shown to everyone who can see the solution.** | The totals on Home must be traceable to the solutions they come from. |
+| 8 | **Nothing outside the audit log says who recorded or changed it** — no name on the page, in a notice, in a tool result or in an export. | An author may be anonymous and may record their own solution's impact (invariant 3). |
+| 9 | **Impact counts only while its solution is `implemented`.** A solution moved out keeps its record, read-only and uncounted, and counts again on return. | A mistaken status change loses nothing, and no total counts work that is no longer implemented. |
+| 10 | **Home shows the three yearly totals as entered, per viewer.** No running "so far" figure. | Invariant 2. A prorated figure would be a number nobody typed. |
+| 11 | **One request to record, once per solution, plus a prompt on the page.** No reminder. | A reminder schedule is a feature of its own. The prompt stays until the impact is recorded. |
+| 12 | **Impact also appears on the implementation board, in the triage export, on profiles and through MCP,** where an agent may record it for its person. | The figure is only as useful as its reach. `record_impact` is the sixteenth tool (§25.6). |
+| 13 | **Each co-author's profile counts the full figures.** | Co-authors already share full credit (§39). Profile totals are per person and are never added across people. |
+| 14 | **No points, no badge, no leaderboard metric.** | Authors may record their own solution's impact. A reward would pay for a larger number. |
+| 15 | **A platform switch, on by default,** on a card that also holds the currency. | The feature shows nothing until someone records, so it is safe to ship on. An organization that does not want figures can turn it off. |
+
+### §48.2 The record
+
+A solution has at most one impact. It holds:
+
+| Field | Value |
+|---|---|
+| **Hours saved per year** | A whole number from 1 to 1,000,000, or empty. |
+| **Costs avoided per year** | A whole number of currency units from 1 to 1,000,000,000, or empty. |
+| **Revenue won per year** | A whole number of currency units from 1 to 1,000,000,000, or empty. |
+| **Note** | Plain text of at most 500 characters (§2.4), or empty. No Markdown and no mentions: an `@` is plain text. |
+
+- **At least one of the three figures** is required. A note alone is refused, and so is
+  a figure of 0, a negative number or a fraction: a figure that does not apply is left
+  empty.
+- **Money carries no currency of its own.** It is shown in the platform currency
+  (§48.10) at the moment it is read.
+- **Display.** A figure is shown with digit grouping and its unit after it: *"1,200
+  hours saved per year"*, *"30,000 EUR in costs avoided per year"*, *"5,000 EUR in
+  revenue won per year"*. The currency is always its three-letter code, never a symbol.
+- The record stores **no person**. Who recorded or changed it is in the audit log only
+  (decision 8).
+
+### §48.3 Who can record, edit and clear
+
+A caller **may record** a solution's impact when all of the following hold:
+
+1. impact tracking is on (§48.10);
+2. the solution's status is `implemented`;
+3. neither the solution nor its challenge is in the trash (§10.4);
+4. the caller can see the challenge under §4.3;
+5. the caller is the **challenge's assignee**, a **member of the solution's team**
+   (§39), an **admin of the challenge's namespace** or a **platform admin**.
+
+- **Recording and editing are one permission.** Whoever may record may change every
+  field of an existing record, whoever entered it.
+- **Clearing** removes the record. Only an admin of the challenge's namespace or a
+  platform admin may clear, under conditions 1 to 4.
+- **The challenge's status does not matter.** An `implemented` solution under a
+  challenge an admin has moved back to `valid` can still have its impact recorded.
+- **An author who can no longer see the challenge** gets the ordinary 404, as on every
+  other route.
+- Roles are resolved as everywhere else (invariant 1); the assignee and the team are
+  database rows.
+
+### §48.4 The Impact block
+
+On the solution, on its challenge's page (§13.1), an **Impact** block follows *cost vs
+benefits*. It is rendered only while impact tracking is on.
+
+- **Recorded, solution `implemented`.** The figures that are set, one per line as in
+  §48.2, then the note, then a muted *"Updated <date>"* through `useDateFmt()`. A viewer
+  who may record sees **Edit**; an admin who may clear also sees **Clear**.
+- **Not recorded, solution `implemented`.** A viewer who may record sees the prompt
+  *"What did this solution deliver? Record its impact."* with a **Record impact**
+  button. Everyone else sees no block at all.
+- **Recorded, solution not `implemented`.** The figures and the note, muted, with the
+  line *"Not counted while this solution is not implemented."* Nobody can edit or clear
+  it until the solution is `implemented` again (decision 9).
+- **Not recorded, solution not `implemented`.** No block.
+- **The form** is a dialog: three number fields labelled as in §48.2, each with the
+  hint *"Estimate per year"*, the two money fields followed by the currency code, the
+  note with its character counter, **Save** and **Cancel**. The same dialog serves a
+  first recording and an edit.
+- **A stale copy is refused.** An edit sends the `updatedAt` it was opened with; if the
+  record has changed since, or was cleared, the save is refused with *"The impact was
+  changed while you were editing. Reload to see the latest figures."* and nothing is
+  written. A first recording that finds a record already there is refused the same way.
+- **Clear** asks first: *"Remove the recorded impact of SOL-34? This cannot be
+  undone."*
+- A save that changes nothing writes nothing: no audit row, no notice, and `updatedAt`
+  stays.
+
+### §48.5 When impact counts
+
+A solution's impact **counts** toward a total when all of the following hold:
+
+1. impact tracking is on;
+2. the solution has an impact;
+3. the solution's status is `implemented`;
+4. neither the solution nor its challenge is in the trash.
+
+Every total in this section adds up counting impacts only, and each surface then
+applies its own visibility rule (§48.6, §48.7, §48.8). A figure that is empty adds
+nothing to its total.
+
+### §48.6 Home
+
+The authenticated dashboard (§13.2) gains a **Value delivered** card, directly below
+the KPI tiles and above the spotlight cards.
+
+- **What it adds up.** The counting impacts (§48.5) of the solutions whose challenge the
+  viewer can see under the **full** §4.3 predicate — the rule of the solution tiles. Two
+  viewers can see different totals (decision 10).
+- **What it shows.** Up to three figures — *Hours saved per year*, *Costs avoided per
+  year*, *Revenue won per year* — the money ones with the currency code. A total of zero
+  is left out. Under them, a muted line: *"Estimates per year, from 12 implemented
+  solutions."* (*"from 1 implemented solution"* for one).
+- **Omitted entirely,** like Featured, when no impact counts for the viewer or impact
+  tracking is off: no heading and no empty state.
+- **No link and no breakdown.** The card names no solution, namespace or person.
+- **Invariant 2.** `/api/dashboard` carries `impact` only when something counts for the
+  viewer, and never a total across viewers, a count of hidden solutions or an
+  unfiltered figure beside a filtered one.
+- The signed-out Home is unchanged.
+
+### §48.7 Profile
+
+A profile (§13.5) gains an **Impact** section while impact tracking is on.
+
+- **Own profile.** The totals of the counting impacts of every solution the owner is on
+  the team of, anonymous ones included, since only the owner sees this view.
+- **Another person's profile.** The totals of the counting impacts of the solutions that
+  the §13.5 org-visible test lists for that person — so never an anonymous solution and
+  never one under a restricted challenge.
+- **Team credit.** A co-authored solution counts in full on each member's profile
+  (decision 13).
+- The section shows the same three figures and the same muted line as the Home card,
+  and is omitted when nothing counts.
+- It does not follow the *Show my level and badges to others* switch (§23.9): impact is
+  not gamification.
+
+### §48.8 Other surfaces
+
+- **Implementation board (§46.4).** A card in *Implemented* whose solution has an impact
+  shows one more muted line under the date, with the figures that are set in short form:
+  *"1,200 h · 30,000 EUR avoided · 5,000 EUR won per year"*. A card without one shows
+  *"No impact recorded"* to a viewer who may record it, and nothing to anyone else. The
+  line is text, not a control: the card opens the solution as before. Cards in the
+  in-progress columns show neither.
+- **Triage export (§14.1).** The CSV gains three columns after *Duplicate of*: **Hours
+  saved per year**, **Costs avoided per year (EUR)** and **Revenue won per year (EUR)**,
+  the headers carrying the current currency code. A challenge's row carries the counting
+  impact of its `implemented` solution, and empty cells otherwise. The note is not
+  exported. While impact tracking is off the three columns are absent.
+- **MCP (§25.6).** `get_solution` carries `impact` (the three figures, the note, the
+  currency and `updatedAt`) and `canRecordImpact`. A new write tool, **`record_impact`**,
+  records or replaces a solution's impact for its person under §48.3 and the stale-copy
+  rule: it takes the solution's number, the three figures, the note and, for an existing
+  record, `baseUpdatedAt` from `get_solution`. No tool clears an impact. While impact
+  tracking is off, `get_solution` carries neither field and `record_impact` returns the
+  API's refusal. Sixteen tools.
+- **Not touched:** the gallery, search, the leaderboard, points and badges (§23), hype
+  (§26), channel webhooks (§12.4), every AI task (§22) and the public form (§24).
+
+### §48.9 Notifications — events 31 and 32
+
+**Event 31 — asked to record impact.**
+
+- **When.** At a solution's entry into `implemented`, after commit, when impact tracking
+  is on, the solution has no impact, and it has never been asked for before
+  (`solutions.impact_asked_at` is null). The write sets `impact_asked_at`, so a solution
+  is asked for **once**, whatever happens to its status afterwards.
+- **Who.** The challenge's assignee and every member of the solution's team — never the
+  person who made the status change, and nobody the §12.1 rules drop (a recipient who
+  cannot see the challenge, a deactivated or erased user).
+- **Text.** Subject *"What did SOL-34 deliver?"*; the body names the challenge's title
+  and both numbers and links to the solution (`/challenges/:number#SOL-<n>`).
+- **Class.** Actionable: immediate, never digested, not mutable.
+- Nothing is written while impact tracking is off, and nothing is backfilled when it is
+  switched on: the prompt on the page (§48.4) covers those solutions.
+
+**Event 32 — impact recorded, changed or cleared.**
+
+- **When.** After commit of a recording, a change or a clear.
+- **Who.** The challenge's assignee and the admins of the challenge's namespace — never
+  the actor, and nobody the §12.1 rules drop. Platform admins as such and the solution's
+  authors are not told.
+- **Text.** *"The impact of SOL-34 was recorded."*, *"…was changed."* or *"…was
+  removed."*, with the link. It carries no figures and **names nobody** (decision 8).
+- **Class.** Follower-type: it honors the e-mail opt-out and the digest choice, has no
+  preference of its own, and is coalesced per solution in the inbox like events 6 and
+  16.
+
+Both rows carry the solution and its challenge as columns (§5), so the read-time gates
+of §12.1 apply.
+
+### §48.10 Platform settings (§14.3)
+
+An **Impact tracking** card on `/admin/settings` with:
+
+- **The switch,** *"Impact tracking"*, **on by default**, with the line *"Let the
+  assignee, the authors and admins record what an implemented solution delivers each
+  year, and show the totals on Home."* Audited as `settings.impact_enabled_changed`
+  (`after: { enabled }`).
+- **The currency,** a select of ISO 4217 codes (those `Intl.supportedValuesOf
+  ("currency")` lists), default **`EUR`**, with the line *"Money figures are shown in
+  this currency. Changing it relabels existing figures; it does not convert them."*
+  Audited as `settings.impact_currency_changed` (`before: { currency }`, `after:
+  { currency }`). The select stays editable while the switch is off.
+
+**Off:** the Impact block, the Home card, the profile section, the board line and the
+export columns are hidden; the payload fields are absent; both routes answer **404**;
+no event 31 or 32 is written. Every record is kept, so turning it back on shows the
+same figures at once.
+
+### §48.11 Visibility, anonymity and lifecycle
+
+- **Invariant 2.** An impact is part of its solution's payload and travels with the
+  solution's visibility. Each total is computed per viewer (§48.6) or under the
+  org-visible test (§48.7). Nothing adds up impacts across solutions the viewer cannot
+  see.
+- **Invariant 3.** No surface names the recorder (decision 8), and both notices are
+  written without one. An anonymous solution's impact is shown like any other, and the
+  solution stays masked beside it. In the audit log the actor is the real user, as for
+  an anonymous author's edit (§9, §15).
+- **Leaving `implemented`.** The record is kept, read-only and uncounted (decision 9).
+  Nothing is written to it, and no notice is sent. It counts again when the solution is
+  `implemented` again, without a second event 31.
+- **Trash (§10.4).** A trashed solution, or one under a trashed challenge, counts
+  nowhere and cannot have its impact recorded or changed. The record returns with the
+  restore.
+- **Delete (§10.3).** The cascade removes the record with its solution. The audit rows
+  that recorded it stay.
+- **Visibility change (§4.3).** Nothing is rewritten; the per-viewer filter does the
+  rest.
+- **Reassignment.** The new assignee may record and edit from that moment, and the
+  former one no longer may unless another rule of §48.3 admits them.
+- **A team change (§39).** A member added to the solution's team may record from then
+  on; a removed one no longer may. Profile totals follow the team as it is at the read.
+- **Deactivation and erasure (§3).** The record holds no person, so there is nothing to
+  scrub. The note is free text and is kept.
+- **Archived namespace (§4.1).** Impact is recorded and counted as usual.
+- **Changing the currency** rewrites no record (§48.10).
+
+### §48.12 Data model, API, audit, tests
+
+- **Migration.**
+  - **`solution_impacts`** — `solution_id` (primary key, references `solutions`,
+    `ON DELETE CASCADE`), `hours_saved_per_year` (integer, null), `cost_avoided_per_year`
+    (bigint, null), `revenue_per_year` (bigint, null), `note` (text, null, ≤ 500),
+    `created_at` and `updated_at` (`timestamptz`, not null). Checks: at least one of the
+    three figures is not null, and each lies in its §48.2 range. The app role gets
+    SELECT, INSERT, UPDATE and DELETE.
+  - **`solutions`** gains **`impact_asked_at`** (`timestamptz`, null).
+  - **`platform_settings`** gains **`impact_enabled`** (default **true**) and
+    **`impact_currency`** (default **`EUR`**).
+  - Two notification types, for events 31 and 32.
+- **`@innobox/shared/impact`** holds the ranges, the note limit, the validation, the
+  may-record and may-clear rules, the counting rule, the formatting of a figure in its
+  long and short forms and every string of this section.
+- **API (§16).**
+  - `PUT /api/solutions/:number/impact` — body `{ hoursSavedPerYear?,
+    costAvoidedPerYear?, revenuePerYear?, note?, baseUpdatedAt? }`; a missing or `null`
+    figure is empty. **200** with the record. **404** for a caller who cannot see the
+    solution, and while impact tracking is off; **403** for one who may not record;
+    **409** while the solution is not `implemented` or is in the trash; **409** for a
+    stale or missing `baseUpdatedAt` on an existing record, and for a `baseUpdatedAt`
+    sent when there is none; **422** for a figure out of range, no figure at all, or a
+    note over the limit. The 404 comes before the 403, and the 403 before the 409s.
+  - `DELETE /api/solutions/:number/impact` — a namespace or platform admin. **204**;
+    the same 404, 403 and status 409 as above; **404** when there is no record.
+  - The solution in the challenge detail payload gains `impact` (`{ hoursSavedPerYear,
+    costAvoidedPerYear, revenuePerYear, note, currency, updatedAt }`, absent when there
+    is none), `canRecordImpact` and `canClearImpact`,
+    and — only for a viewer who may record — `impactCurrency`, the platform currency the
+    form labels its money fields with before any record exists.
+  - `/api/dashboard` gains `impact` (`{ hoursSavedPerYear, costAvoidedPerYear,
+    revenuePerYear, solutionCount, currency }`, §48.6); the profile payload gains the
+    same shape (§48.7); a card of `GET /api/implementation-board` in *Implemented* gains
+    `impact` and `canRecordImpact` (§48.8).
+  - All of these fields are absent while impact tracking is off.
+- **Audit (§15).** `solution.impact_recorded` (`after`: the four fields),
+  `solution.impact_changed` (`before` and `after`: the fields that changed),
+  `solution.impact_cleared` (`before`: the four fields), and the two settings actions of
+  §48.10. A refused request writes nothing. An agent's recording is audited as any MCP write is
+  (§25.13).
+- **Tests.**
+  - *Unit:* the validation — each range edge, 0, a negative, a fraction, no figure, a
+    note alone, the note limit; the may-record rule for each role, each solution status,
+    the trash and the switch; may-clear for admins only; the counting rule; the long and
+    short forms of each figure, with one, two and three set; the Home line for one and
+    for several solutions; the stale-copy check.
+  - *Integration:* each of the five kinds of caller records, and a committee member and
+    a bystander are refused; an edit by a second person replaces the first's figures; a
+    stale `baseUpdatedAt` is 409 and writes nothing; a clear by an author is 403 and by
+    an admin removes the row; a solution that is not `implemented` is 409, and its
+    record survives a move out and counts again on return; Home's totals for an `org`
+    challenge, and for a `namespace` one as a member and as an outsider, who gets
+    neither the figures nor the count; a trashed solution leaves the totals and returns;
+    the delete cascade removes the row; the profile counts a co-authored solution in
+    full on each member, leaves an anonymous one out of another person's view and keeps
+    it in the owner's; the board card's line and its marker; the export's three columns
+    and their absence while off; event 31 to the assignee and the team but not the
+    actor, once only across a second implementation, and not while off; event 32 to the
+    assignee and the namespace's admins but not the actor, with no name in the row, for
+    an anonymous author too; every field absent and both routes 404 while off, with the
+    rows kept; the currency change relabels and rewrites no row; `get_solution` and
+    `record_impact` under the same rules.
+  - *E2e:* an admin implements a solution; its author finds the prompt, records 1,200
+    hours and a note, and the block shows them; user B, who has no role, sees the
+    figures and no **Edit**; Home shows *1,200* under *Hours saved per year*; the admin
+    clears the impact, and the Home card is gone.
