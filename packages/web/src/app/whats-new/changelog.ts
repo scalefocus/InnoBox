@@ -17,6 +17,12 @@ export const CHANGELOG: ChangelogEntry[] = [
       "New: impact tracking. Once a solution is implemented, its assignee, its authors and admins can record what it delivers each year: hours saved, costs avoided and revenue won, with a short note. Home shows the value delivered so far, and the figures appear on profiles, the implementation board and the triage export. Platform admins choose the currency in Platform settings.",
   },
   {
+    version: "2.0.1",
+    date: "2026-12-09",
+    summary:
+      "Behind the scenes: the implementation board's automatic refresh, the rules for when a card can be dragged and its checks of the filters in a shared link now have their own automated tests. Nothing changes in how the board looks or works, and there is nothing you need to do.",
+  },
+  {
     version: "2.0.0",
     date: "2026-12-03",
     summary:
