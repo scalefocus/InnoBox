@@ -15,6 +15,8 @@
 // than matched against their true author, so it can never distinguish "no match" from "hidden
 // because anonymous" — for anyone, revealers included (the audited reveal is the only path to
 // an anonymous author's identity, §9).
+import { CAMPAIGN_ROW_SQL, campaignRefFor, pushCampaignFilter, type CampaignRowJson } from "../campaigns/refs";
+import type { CampaignRef } from "@innobox/shared";
 import type { Pool } from "pg";
 import {
   canSeeChallenge,
@@ -62,6 +64,8 @@ export interface ChallengeSearchResult {
   namespaceSlug: string;
   /** §34.6: the challenge's topics, alphabetical. */
   topics: TopicRef[];
+  /** §48.10: the challenge's campaign — null unless the viewer can see it. */
+  campaign: CampaignRef | null;
   /** §42.5: a duplicate's original — only when the viewer can see it. */
   duplicateOf: DuplicateRef | null;
 }
@@ -94,11 +98,13 @@ const EMPTY: SearchResults = { challenges: [], solutions: [] };
 type Push = (v: unknown) => string;
 
 /** The gallery filters that live on the challenge row (alias `c`) — for a solution hit, its parent. */
-function pushChallengeFilterConditions(filters: GalleryFilters, push: Push, conditions: string[]): void {
+function pushChallengeFilterConditions(filters: GalleryFilters, viewer: Viewer, push: Push, conditions: string[]): void {
   if (filters.status) conditions.push(`c.status = ${push(filters.status)}`);
   if (filters.impactAreaId) conditions.push(`c.impact_area_id = ${push(filters.impactAreaId)}`);
   // §34.6: a solution hit is filtered by its parent challenge's topics, as by its impact area.
   pushTopicFilter(filters, push, conditions);
+  // §48.10: likewise by its parent's campaign.
+  pushCampaignFilter(filters, viewer, push, conditions);
   if (filters.namespaceId) conditions.push(`c.namespace_id = ${push(filters.namespaceId)}`);
 }
 
@@ -152,6 +158,7 @@ interface ChallengeCandidate {
   assignee_id: string | null;
   namespace_slug: string;
   topics: TopicRef[];
+  campaign_row: CampaignRowJson | null;
   duplicate_of_id: string | null;
 }
 
@@ -194,7 +201,7 @@ async function challengeCandidates(pool: Pool, viewer: Viewer, match: Match, fil
     orderBy = `ts_rank(c.search_vector, plainto_tsquery('english', ${q})) desc`;
   }
   pushChallengeVisibilityConditions(viewer, push, conditions);
-  pushChallengeFilterConditions(filters, push, conditions);
+  pushChallengeFilterConditions(filters, viewer, push, conditions);
   pushAuthorCondition(filters, "c", push, conditions);
 
   const { rows } = await pool.query<ChallengeCandidate>(
@@ -203,7 +210,8 @@ async function challengeCandidates(pool: Pool, viewer: Viewer, match: Match, fil
             ${challengeTeamJsonSql("c")} as team,
             c.id, c.namespace_id, c.visibility, c.assignee_id, ns.slug as namespace_slug, c.duplicate_of_id,
             (select coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'active', t.active) order by lower(t.name)), '[]'::json)
-               from challenge_topics ct join topics t on t.id = ct.topic_id where ct.challenge_id = c.id) as topics
+               from challenge_topics ct join topics t on t.id = ct.topic_id where ct.challenge_id = c.id) as topics,
+            ${CAMPAIGN_ROW_SQL} as campaign_row
        from challenges c
        left join users u on u.id = c.author_id
        left join public_submissions ps on ps.id = c.public_submission_id
@@ -235,7 +243,7 @@ async function solutionCandidates(pool: Pool, viewer: Viewer, match: Match, filt
   // they apply before the candidate limit.
   pushChallengeVisibilityConditions(viewer, push, conditions);
   pushSolutionVisibilityConditions(viewer, push, conditions);
-  pushChallengeFilterConditions(filters, push, conditions);
+  pushChallengeFilterConditions(filters, viewer, push, conditions);
   pushAuthorCondition(filters, "s", push, conditions);
 
   const { rows } = await pool.query<SolutionCandidate>(
@@ -284,6 +292,7 @@ async function toChallengeResults(pool: Pool, viewer: Viewer, rows: ChallengeCan
       status: row.status,
       namespaceSlug: row.namespace_slug,
       topics: row.topics ?? [],
+      campaign: campaignRefFor(viewer, row.campaign_row),
       duplicateOf: row.duplicate_of_id ? (refs.get(row.duplicate_of_id) ?? null) : null,
     };
   });
@@ -389,7 +398,7 @@ export async function searchChallengePage(pool: Pool, viewer: Viewer, input: Cha
     orderBy = `ts_rank(c.search_vector, plainto_tsquery('english', ${q})) desc, c.created_at desc`;
   }
   pushChallengeVisibilityConditions(viewer, push, conditions);
-  pushChallengeFilterConditions(input.filters, push, conditions);
+  pushChallengeFilterConditions(input.filters, viewer, push, conditions);
   pushAuthorCondition(input.filters, "c", push, conditions);
   // §39.10: "mine" means "a member of".
   if (input.mine) conditions.push(isChallengeMemberSql("c", push(viewer.userId)));
@@ -412,5 +421,5 @@ export async function searchChallengePage(pool: Pool, viewer: Viewer, input: Cha
       trashed: row.trashed_at !== null,
     }),
   );
-  return { items: visible.slice(0, input.limit).map(toListItem), hasMore: rows.length > input.limit };
+  return { items: visible.slice(0, input.limit).map((row) => toListItem(row, viewer)), hasMore: rows.length > input.limit };
 }

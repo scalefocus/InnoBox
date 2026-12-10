@@ -6,6 +6,7 @@
 // plain node test runner (mirrors packages/web/src/app/api/admin/store.ts).
 import type { Pool, PoolClient } from "pg";
 import {
+  CAMPAIGN_MESSAGES,
   addAccessForAssignment,
   areLikesFrozen,
   auditMentions,
@@ -77,12 +78,15 @@ import {
   type SolutionStatus,
   type TeamAuthor,
   type TeamMemberRow,
+  type CampaignRef,
   type TopicRef,
   type TopicSetProblem,
   type TransitionMode,
   type ViaAgent,
 } from "@innobox/shared";
 import { challengeTopicIds, checkChallengeTopics, writeChallengeTopics } from "../topics/tagging";
+import { CAMPAIGN_ROW_SQL, authorMayChangeCampaign, campaignRefFor, pushCampaignFilter, type CampaignRowJson } from "../campaigns/refs";
+import { checkAuthorCampaign } from "../campaigns/store";
 import { appendAudit } from "../../../lib/audit";
 import { inTransaction } from "../../../lib/db";
 import { isScanAvailable } from "../../../lib/clamav";
@@ -162,6 +166,8 @@ export interface ChallengeListItem {
   impactAreaName: string;
   /** §34.6: the challenge's topics, alphabetical — retired ones included (`active: false`). */
   topics: TopicRef[];
+  /** §48.10: the challenge's campaign — null unless the viewer can see the campaign. */
+  campaign: CampaignRef | null;
   status: ChallengeStatus;
   createdAt: string;
   likeCount: number;
@@ -315,6 +321,11 @@ export interface ChallengeDetail extends ChallengeListItem, FeaturedDetailFields
   /** §34.3 Edit topics — the challenge's namespace admins and platform admins, in every status
    *  but the read-only trashed view. Curation, not a content edit. */
   canEditTopics: boolean;
+  /** §48.4 Edit campaign — the same people as Edit topics. */
+  canEditCampaign: boolean;
+  /** §48.4: the author's edit form carries the campaign field (no campaign, or a running one the
+   *  author can see); false shows the campaign as plain text or nothing. */
+  canAuthorChangeCampaign: boolean;
   /** §42.3: Mark as duplicate — rules 1–3 (the actor and the status, not trashed, no open solution). */
   canMarkDuplicate: boolean;
   /** §42.5: the marker's note — only beside a non-null `duplicateOf` (it may name the original). */
@@ -349,6 +360,8 @@ export interface ChallengeRow {
   impact_area_name: string;
   /** §34.6: `json_agg` of the challenge's topics, alphabetical. */
   topics: TopicRef[];
+  /** §48: the campaign the challenge is in, raw — never sent without campaignRefFor. */
+  campaign_row: CampaignRowJson | null;
   client_name: string | null;
   /** Null for a challenge accepted from the public form (§24.6); the author columns are then null. */
   author_id: string | null;
@@ -432,6 +445,7 @@ export const CHALLENGE_SELECT = `
          c.impact_area_id, ia.name as impact_area_name,
          (select coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'active', t.active) order by lower(t.name)), '[]'::json)
             from challenge_topics ct join topics t on t.id = ct.topic_id where ct.challenge_id = c.id) as topics,
+         ${CAMPAIGN_ROW_SQL} as campaign_row,
          c.client_name, c.author_id, u.display_name as author_display_name, u.active as author_active, u.scrubbed_at is not null as author_scrubbed, c.is_anonymous,
          ${challengeTeamJsonSql("c")} as team,
          c.public_submission_id, ps.company as external_company, ps.submitter_name as external_name, ps.submitter_email as external_email,
@@ -481,7 +495,9 @@ function memberIds(team: readonly TeamMemberRow[] | null | undefined): string[] 
   return (team ?? []).map((m) => m.id);
 }
 
-export function toListItem(row: ChallengeRow): ChallengeListItem {
+/** A list item from a row. `viewer` decides whether the campaign chip shows (§48.10); without one
+ *  (a path that sends no chip) the campaign reads as none — fail closed. */
+export function toListItem(row: ChallengeRow, viewer?: Viewer): ChallengeListItem {
   const authors = challengeAuthors(row);
   return {
     id: row.id,
@@ -492,6 +508,7 @@ export function toListItem(row: ChallengeRow): ChallengeListItem {
     namespaceSlug: row.namespace_slug,
     impactAreaName: row.impact_area_name,
     topics: row.topics ?? [],
+    campaign: viewer ? campaignRefFor(viewer, row.campaign_row) : null,
     status: row.status as ChallengeStatus,
     createdAt: row.created_at.toISOString(),
     likeCount: Number(row.like_count),
@@ -714,7 +731,7 @@ function toDetail(
   const external = row.public_submission_id !== null;
   const roles = reviewRoles(viewer, row.namespace_id, row.assignee_id, authorIds);
   return {
-    ...toListItem(row),
+    ...toListItem(row, viewer),
     authors: challengeAuthors(row, true),
     description: row.description,
     clientName: row.client_name,
@@ -759,6 +776,9 @@ function toDetail(
     viaAgent: viaAgentOf(row.mcp_client_name, row.is_anonymous),
     // §34.3: curation by the item's admins; `isAdmin` is already false on a trashed challenge.
     canEditTopics: isAdmin,
+    // §48.4: the same curators as topics.
+    canEditCampaign: isAdmin,
+    canAuthorChangeCampaign: isLiveMine && canAuthorEditChallenge(status) && authorMayChangeCampaign(viewer, row.campaign_row),
     // §42.5: the pointer, the note (only beside a visible original — it may name it) and the list of
     // duplicates are per viewer; without the context (a lean write path) they read as none.
     duplicateOf: dup?.duplicateOf ?? null,
@@ -1190,6 +1210,7 @@ export async function listChallenges(
   if (filters.status) conditions.push(`c.status = ${push(filters.status)}`);
   if (filters.impactAreaId) conditions.push(`c.impact_area_id = ${push(filters.impactAreaId)}`);
   pushTopicFilter(filters, push, conditions);
+  pushCampaignFilter(filters, viewer, push, conditions);
   if (filters.namespaceId) conditions.push(`c.namespace_id = ${push(filters.namespaceId)}`);
   if (filters.authorName) {
     // Anonymity-safety: a name filter must never distinguish "not a match" from "hidden
@@ -1221,7 +1242,7 @@ export async function listChallenges(
   return attachDuplicateRefs(
     pool,
     viewer,
-    rows.map((row) => ({ ...toListItem(row), reach: row.reach })),
+    rows.map((row) => ({ ...toListItem(row, viewer), reach: row.reach })),
     rows.map((row) => row.duplicate_of_id),
   );
 }
@@ -1262,6 +1283,8 @@ export type CreateChallengeResult =
   | { status: "inactive_impact_area" }
   /** §34.3: the chosen topics break a tagging rule (→ 422). */
   | { status: "invalid_topics"; problem: TopicSetProblem }
+  /** §48.4: the chosen campaign is not open to this author for this namespace (→ 422). */
+  | { status: "invalid_campaign"; error: string }
   | { status: "attachments_not_clean" }
   | { status: "attachments_over_limit" }
   /** §39.2: a picked co-author can't be added (→ 422, one message for every reason). */
@@ -1340,6 +1363,8 @@ export async function createChallenge(
     /** §41.2: the authors' estimate of how many people it affects, already parsed — null or absent
      *  when left empty. */
     affectedEstimate?: number | null;
+    /** §48.4: the optional campaign, already shape-checked (a uuid) — null or absent for none. */
+    campaignId?: string | null;
   },
   via?: AgentSource,
 ): Promise<CreateChallengeResult> {
@@ -1392,6 +1417,14 @@ export async function createChallenge(
   const topicCheck = topicIds.length > 0 ? await checkChallengeTopics(pool, topicIds, []) : null;
   if (topicCheck?.problem) return { status: "invalid_topics", problem: topicCheck.problem };
 
+  // §48.4: a campaign must be running now, visible to the author and eligible for the namespace —
+  // one answer for an unknown, a hidden, a scheduled and a closed one.
+  const campaignId = input.campaignId ?? null;
+  if (campaignId) {
+    const refusal = await checkAuthorCampaign(pool, author, campaignId, input.namespaceId);
+    if (refusal) return { status: "invalid_campaign", error: refusal };
+  }
+
   // §11 staging: bind any files staged during the form to this challenge (in-transaction).
   const draftKey = typeof input.draftKey === "string" && isUuid(input.draftKey) ? input.draftKey : null;
   // §11 scan gate: when a scanner is available, refuse to submit while any staged file is still
@@ -1407,8 +1440,8 @@ export async function createChallenge(
     if (staged && staged.status !== "ok") return staged;
     const affectedEstimate = input.affectedEstimate ?? null;
     const { rows } = await client.query<{ id: string }>(
-      `insert into challenges (namespace_id, visibility, title, description, impact_area_id, client_name, is_anonymous, author_id, mcp_client_name, affected_estimate)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `insert into challenges (namespace_id, visibility, title, description, impact_area_id, client_name, is_anonymous, author_id, mcp_client_name, affected_estimate, campaign_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        returning id`,
       [
         input.namespaceId,
@@ -1421,6 +1454,7 @@ export async function createChallenge(
         author.userId,
         via?.clientName ?? null,
         affectedEstimate,
+        campaignId,
       ],
     );
     const id = rows[0]!.id;
@@ -1436,6 +1470,8 @@ export async function createChallenge(
         visibility: validated.value.visibility,
         isAnonymous: validated.value.isAnonymous,
         ...(topicIds.length > 0 ? { topicIds } : {}),
+        // §48.4: the author's campaign, when they picked one.
+        ...(campaignId ? { campaignId } : {}),
         // §41.10: the authors' estimate, when they gave one.
         ...(affectedEstimate !== null ? { affectedEstimate } : {}),
         // §6.1: present only when the author submitted past a duplicate warning.
@@ -2449,6 +2485,8 @@ export type EditChallengeResult =
   | { status: "inactive_impact_area" }
   /** §34.3: the chosen topics break a tagging rule (→ 422). */
   | { status: "invalid_topics"; problem: TopicSetProblem }
+  /** §48.4: the chosen campaign is not open to this author, or the current one has closed (→ 422). */
+  | { status: "invalid_campaign"; error: string }
   | { status: "invalid"; error: string };
 
 /** §39.5: the stale-copy refusal when nothing changed — a no-op save from a stale copy is refused
@@ -2475,6 +2513,8 @@ export async function editChallenge(
     topicIds?: string[];
     /** §41.2: the authors' estimate, already parsed — absent keeps the current one; null clears it. */
     affectedEstimate?: number | null;
+    /** §48.4: the campaign, already shape-checked — absent keeps it; null clears it. */
+    campaignId?: string | null;
     baseEditedAt: string | null;
   },
   via?: AgentSource,
@@ -2488,9 +2528,12 @@ export async function editChallenge(
       client_name: string | null;
       is_anonymous: boolean;
       affected_estimate: number | null;
+      campaign_id: string | null;
+      campaign_row: CampaignRowJson | null;
     }
   >(
-    `select ${CHALLENGE_VIS_COLS}, c.impact_area_id, c.title, c.description, c.client_name, c.is_anonymous, c.affected_estimate
+    `select ${CHALLENGE_VIS_COLS}, c.impact_area_id, c.title, c.description, c.client_name, c.is_anonymous, c.affected_estimate,
+            c.campaign_id, ${CAMPAIGN_ROW_SQL} as campaign_row
        from challenges c where c.number = $1`,
     [number],
   );
@@ -2536,14 +2579,34 @@ export async function editChallenge(
     diff.after.topicIds = [...nextTopics].sort();
   }
 
+  // §48.4: the campaign, in the edit window — only while there is none, or it is still running and
+  // the author can see it. An author who can no longer see it has no field: the save leaves it.
+  let nextCampaign = cur.campaign_id;
+  if (input.campaignId !== undefined && input.campaignId !== cur.campaign_id) {
+    if (authorMayChangeCampaign(author, cur.campaign_row)) {
+      if (input.campaignId !== null) {
+        const refusal = await checkAuthorCampaign(pool, author, input.campaignId, cur.namespace_id);
+        if (refusal) return { status: "invalid_campaign", error: refusal };
+      }
+      nextCampaign = input.campaignId;
+    } else if (campaignRefFor(author, cur.campaign_row)?.state === "closed") {
+      return { status: "invalid_campaign", error: CAMPAIGN_MESSAGES.closed };
+    }
+  }
+  const campaignChanged = nextCampaign !== cur.campaign_id;
+  if (campaignChanged) {
+    diff.before.campaignId = cur.campaign_id;
+    diff.after.campaignId = nextCampaign;
+  }
+
   return inTransaction(pool, async (client): Promise<EditChallengeResult> => {
-    if (diff.changed || topicsChanged) {
+    if (diff.changed || topicsChanged || campaignChanged) {
       // §39.5: the stale-copy check and the write are one statement; a refusal writes nothing.
       const { rowCount } = await client.query(
         `update challenges set title = $2, description = $3, client_name = $4, impact_area_id = $5, affected_estimate = $7,
-                edited_at = now(), updated_at = now()
+                campaign_id = $8, edited_at = now(), updated_at = now()
           where id = $1 and ${sameEditSql("edited_at", "$6")}`,
-        [cur.id, validated.value.title, validated.value.description, validated.value.clientName, input.impactAreaId, input.baseEditedAt, nextEstimate],
+        [cur.id, validated.value.title, validated.value.description, validated.value.clientName, input.impactAreaId, input.baseEditedAt, nextEstimate, nextCampaign],
       );
       if (!rowCount) return { status: "stale" };
       if (topicsChanged && topicCheck) await writeChallengeTopics(client, cur.id, currentTopics, nextTopics, topicCheck.topics, author.userId);

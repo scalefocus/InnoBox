@@ -24,9 +24,9 @@ async function handleGET(req: Request): Promise<Response> {
   }
 
   const { rows } = await exportTriageCsv(pool, admin, parsed.value);
-  // §41.5: a Reach column after Topics; the rows follow the queue's current sort.
+  // §48.10: a Campaign column after Topics. §41.5: a Reach column after it; the rows follow the queue's current sort.
   // §42.5: a Duplicate of column after Reach — the original, when the exporter can see it.
-  const header = toCsvRow(["Number", "Title", "Author", "Status", "Impact area", "Topics", "Reach", "Duplicate of", "Namespace", "Assignee", "Created"]);
+  const header = toCsvRow(["Number", "Title", "Author", "Status", "Impact area", "Topics", "Campaign", "Reach", "Duplicate of", "Namespace", "Assignee", "Created"]);
   const body = [
     header,
     ...rows.map((r) =>
@@ -39,6 +39,8 @@ async function handleGET(req: Request): Promise<Response> {
         r.impactAreaName,
         // §34.6: the topic names, alphabetical, joined by "; " (the neutralization still applies).
         r.topics.map((t) => t.name).join("; "),
+        // §48.10: the campaign's title, when the exporter can see it (the neutralization still applies).
+        r.campaign?.title ?? "",
         String(r.reach),
         r.duplicateOf?.number ?? "",
         r.namespaceSlug,

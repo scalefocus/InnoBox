@@ -1,13 +1,14 @@
 // Per-event notification preferences (INNOBOX_SPEC.md §12.1) — pure and CLIENT-SAFE (also
-// exposed at `@innobox/shared/notification-preferences` for the profile page). Five toggles,
+// exposed at `@innobox/shared/notification-preferences` for the profile page). Six toggles,
 // default on, that remove a recipient from an event before any row is written: the three
 // follower-derived ones, §40.6's invitations to propose a solution and the one *Mentions* toggle
-// for mentions in solutions (§43.6, event 26) and in comments (§44.6, event 27) — the only
+// for mentions in solutions (§43.6, event 26) and in comments (§44.6, event 27), and §48.9's
+// *Campaign announcements* (events 31, 32) — the only
 // actionable events a person can mute, since anyone who can see a challenge may send one. The admin attention events and the other actionable author/assignee events are
 // never mutable.
 import { EMAIL_DELIVERY_MODES, isEmailDelivery, type EmailDelivery } from "./email-digest.js";
 
-export const NOTIFICATION_PREFERENCES = ["followedComments", "followedStatus", "followedSolutions", "invitations", "mentions"] as const;
+export const NOTIFICATION_PREFERENCES = ["followedComments", "followedStatus", "followedSolutions", "invitations", "mentions", "campaigns"] as const;
 export type NotificationPreference = (typeof NOTIFICATION_PREFERENCES)[number];
 
 /** The users column behind each toggle — a fixed map, so it is safe to interpolate. */
@@ -17,6 +18,7 @@ export const NOTIFICATION_PREFERENCE_COLUMN: Record<NotificationPreference, stri
   followedSolutions: "notify_followed_solutions",
   invitations: "notify_invitations",
   mentions: "notify_mentions",
+  campaigns: "notify_campaigns",
 };
 
 export const NOTIFICATION_PREFERENCE_LABEL: Record<NotificationPreference, { title: string; sub: string }> = {
@@ -39,6 +41,10 @@ export const NOTIFICATION_PREFERENCE_LABEL: Record<NotificationPreference, { tit
   mentions: {
     title: "Mentions",
     sub: "When a colleague mentions you in a solution or a comment you can see.",
+  },
+  campaigns: {
+    title: "Campaign announcements",
+    sub: "When a campaign you can take part in starts, and when it is about to close.",
   },
 };
 

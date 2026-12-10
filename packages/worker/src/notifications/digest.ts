@@ -17,7 +17,10 @@
 import type { Pool } from "pg";
 import {
   buildRoleSet,
+  campaignState,
+  canSeeCampaign,
   canSeeChallenge,
+  type CampaignScope,
   challengeAuthorIdsSql,
   solutionAuthorIdsSql,
   type ChallengeVisibility,
@@ -75,6 +78,37 @@ export function heldRowDropReason(row: HeldRow, visible: boolean): DropReason | 
 /** §38.8: a "feature now available" row names no item — there is no visibility to re-check. */
 export function namesNoItem(row: HeldRow): boolean {
   return row.payload.digest?.kind === "feature";
+}
+
+/** A campaign as the send-time check reads it. */
+export interface HeldCampaign {
+  scope: CampaignScope;
+  namespaceId: string | null;
+  startsAt: Date;
+  endsAt: Date;
+}
+
+/**
+ * §48.9 Digests: whether a held row about a campaign still goes in, as far as the campaign is
+ * concerned — the campaign still exists and the recipient can see it now, and a held event 32
+ * ("closes soon") is dropped once the campaign has closed. Rows about no campaign pass. Pure.
+ */
+export function campaignHeldRowOk(facts: DigestFacts, campaign: HeldCampaign | null, roles: RoleSet, now: Date): boolean {
+  if (facts.kind !== "campaign" && facts.kind !== "campaign_challenge") return true;
+  if (!campaign) return false;
+  if (!canSeeCampaign({ roles }, campaign, now)) return false;
+  if (facts.kind === "campaign" && facts.campaignEvent === "closing" && campaignState(campaign, now) === "closed") return false;
+  return true;
+}
+
+async function loadHeldCampaign(pool: Pool, id: unknown): Promise<HeldCampaign | null> {
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { rows } = await pool.query<{ scope: CampaignScope; namespace_id: string | null; starts_at: Date; ends_at: Date }>(
+    `select scope, namespace_id, starts_at, ends_at from campaigns where id = $1`,
+    [id],
+  );
+  const r = rows[0];
+  return r ? { scope: r.scope, namespaceId: r.namespace_id, startsAt: r.starts_at, endsAt: r.ends_at } : null;
 }
 
 /** A kept row as a digest update. A coalesced comment row counts every comment its inbox row
@@ -234,9 +268,14 @@ export async function runDigestSweep(
       const dropped: string[] = [];
       for (const row of held) {
         // §38.8 event 20 names no item: there is nothing to re-check, only the read and gone rules.
+        // §48.9: events 31, 32 and 34 name a campaign and no item — the campaign's own check is
+        // the visibility test; event 33 passes both its challenge's and its campaign's.
+        const facts = row.payload.digest;
+        const aboutCampaign = facts?.kind === "campaign" || facts?.kind === "campaign_challenge";
         const visible =
-          row.payload.digest && row.inbox_id && !row.inbox_read_at
-            ? namesNoItem(row) || (await isVisibleTo(pool, viewer, row.payload.parentType, row.payload.parentId))
+          facts && row.inbox_id && !row.inbox_read_at
+            ? (namesNoItem(row) || facts.kind === "campaign" || (await isVisibleTo(pool, viewer, row.payload.parentType, row.payload.parentId))) &&
+              (!aboutCampaign || campaignHeldRowOk(facts, await loadHeldCampaign(pool, facts.campaignId), viewer.roles, new Date()))
             : false;
         if (heldRowDropReason(row, visible) === null) kept.push(row);
         else dropped.push(row.id);

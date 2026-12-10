@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.1.0",
+    date: "2026-12-09",
+    summary:
+      "New: Campaigns. Platform admins can run a time-boxed call for challenges on one theme for the whole organization, and namespace admins one for their namespace. While a campaign runs it shows as a banner on Home and you can pick it when you submit a challenge; when it closes, its page shows the results. Follow a campaign to hear about its challenges, and turn launch e-mails off in your profile.",
+  },
+  {
     version: "2.0.0",
     date: "2026-12-03",
     summary:

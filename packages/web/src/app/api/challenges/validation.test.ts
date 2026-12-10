@@ -177,3 +177,13 @@ test("parseSimilarAcknowledged keeps well-formed numbers only, deduped, at most 
   assert.deepEqual(parseSimilarAcknowledged("CH-1"), []);
   assert.deepEqual(parseSimilarAcknowledged(undefined), []);
 });
+
+test("parseCampaignIdField: absent, null or empty, a lower-cased id, and the refusals (§48.4)", async () => {
+  const { parseCampaignIdField } = await import("./validation.js");
+  assert.deepEqual(parseCampaignIdField(undefined, "nope"), { ok: true, value: undefined });
+  assert.deepEqual(parseCampaignIdField(null, "nope"), { ok: true, value: null });
+  assert.deepEqual(parseCampaignIdField("", "nope"), { ok: true, value: null });
+  assert.deepEqual(parseCampaignIdField(AREA_ID.toUpperCase(), "nope"), { ok: true, value: AREA_ID });
+  assert.deepEqual(parseCampaignIdField("not-a-uuid", "nope"), { ok: false, error: "nope" });
+  assert.equal(parseCampaignIdField(42, "nope").ok, false);
+});

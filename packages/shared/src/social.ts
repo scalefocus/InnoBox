@@ -126,6 +126,16 @@ export const NOTIFICATION_TYPES = [
   // for — that one person only. Immediate, never digested, not mutable; names no item either. The
   // key is kept from v1.33.0, where the step was called "verify".
   "mcp_client_verified",
+  // §12.1 events 31 / 32 / 34 / §48.9: a campaign launched, closes soon, or closed with results —
+  // written once per campaign by the worker's campaign sweep; follower-type (digestable). 31 and 32
+  // are muted by the Campaign announcements preference; 34 has none. Rows carry the campaign in
+  // `notifications.campaign_id` for the read-time gate.
+  "campaign_launched",
+  "campaign_closing",
+  "campaign_results",
+  // §12.1 event 33 / §48.9: a challenge in a campaign the recipient follows opened for solutions —
+  // the campaign twin of event 18, sharing its `topic_notices` marker; digestable.
+  "campaign_challenge",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

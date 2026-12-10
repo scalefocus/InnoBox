@@ -9,7 +9,10 @@
 // `orgVisibleOnly`, honoured by canSeeChallenge and the SQL predicate), the client name on writes
 // (§25.8), and the response shaping below — people by display name only, an anonymous author as
 // "Anonymous", a `url` back to the browser on every challenge and solution. Item text is returned
-// in plain fields, never merged into a description (§25.4 "content is data").
+// in plain fields, never merged into a description (§25.4 "content is data"). Campaigns (§48.10)
+// ride on the existing tools only — reference data, the submit/edit `campaignId`, the search filter
+// and the `campaign` on hits and details — and a namespace campaign is restricted content: while it
+// is off for agents the viewer's `orgVisibleOnly` hides it from every result and refuses it as unknown.
 // Relative imports only (no `@/`) so the gated .dbtest.ts suites run under the plain node runner.
 import type { Pool } from "pg";
 import {
@@ -62,6 +65,7 @@ import { searchChallengePage } from "../../app/api/search/store";
 import { listInboxPage } from "../../app/api/notifications/store";
 import { listNamespaces } from "../../app/api/admin/store";
 import { listActiveTopics } from "../../app/api/topics/store";
+import { pickableCampaigns } from "../../app/api/campaigns/store";
 import { parseSimilarAcknowledged } from "../../app/api/challenges/validation";
 import type { RateLimitBucket } from "../rate-limit";
 import type { NotifyContext } from "../notify";
@@ -190,6 +194,17 @@ function uuidArg(args: Record<string, unknown>, key: string, required = false): 
   return value;
 }
 
+/** §48.10: `campaignId` — undefined when absent, null when cleared (an edit only), else an id from
+ *  innobox_get_reference_data. Whether the campaign is open to the person is the store's check. */
+function campaignIdArg(args: Record<string, unknown>, allowNull: boolean): string | null | undefined {
+  if (args.campaignId === undefined) return undefined;
+  if (args.campaignId === null) {
+    if (allowNull) return null;
+    return undefined;
+  }
+  return uuidArg(args, "campaignId")!.toLowerCase();
+}
+
 const PAGE_SIZE_MAX = 25;
 
 function page(args: Record<string, unknown>): { limit: number; offset: number; page: number } {
@@ -233,6 +248,23 @@ async function parentId(ctx: ToolContext, args: Record<string, unknown>, key = "
   return { type, id: await resolveVisibleParent(ctx.pool, ctx.viewer, type, number) };
 }
 
+/** §48.10 reference data: the running campaigns the person can see — a namespace campaign only
+ *  while restricted content is shared with agents (`orgVisibleOnly` hides it otherwise). */
+async function referenceCampaigns(ctx: ToolContext): Promise<Record<string, unknown>[]> {
+  const running = await pickableCampaigns(ctx.pool, ctx.viewer);
+  if (running.length === 0) return [];
+  const { rows } = await ctx.pool.query<{ id: string; summary: string }>(`select id, summary from campaigns where id = any($1::uuid[])`, [running.map((c) => c.id)]);
+  const summaries = new Map(rows.map((r) => [r.id, r.summary]));
+  return running.map((c) => ({
+    id: c.id,
+    title: c.title,
+    summary: summaries.get(c.id) ?? "",
+    endsAt: c.endsAt,
+    scope: c.scope,
+    ...(c.namespace ? { namespace: { id: c.namespace.id, slug: c.namespace.slug, name: c.namespace.name } } : {}),
+  }));
+}
+
 // ── Schemas ──────────────────────────────────────────────────────────────────────────────
 
 const NUMBER_SCHEMA = (what: string) => ({ type: ["string", "integer"], description: `${what} number, e.g. ${what === "Challenge" ? "CH-12" : "SOL-7"}` });
@@ -250,7 +282,7 @@ export const TOOLS: readonly ToolDef[] = [
     name: "search_challenges",
     title: "Search challenges",
     description:
-      "Full-text search over the challenges the signed-in person can see, with optional filters. Returns one page (at most 25) of hits with number, title, status, namespace, impact area, topics, author, like and solution counts, and a url.",
+      "Full-text search over the challenges the signed-in person can see, with optional filters. Returns one page (at most 25) of hits with number, title, status, namespace, impact area, topics, campaign, author, like and solution counts, and a url.",
     readOnly: true,
     bucket: "search",
     inputSchema: {
@@ -261,6 +293,7 @@ export const TOOLS: readonly ToolDef[] = [
         namespaceId: { type: "string", description: "A namespace id from innobox_get_reference_data" },
         impactAreaId: { type: "string", description: "An impact area id from innobox_get_reference_data" },
         topicId: { type: "string", description: "A topic id from innobox_get_reference_data" },
+        campaign: { type: "string", description: "A campaign id — only the challenges in that campaign" },
         mine: { type: "boolean", description: "Only challenges the person is an author of (alone or as a co-author)" },
         following: { type: "boolean", description: "Only challenges the person follows" },
         ...PAGING,
@@ -273,7 +306,14 @@ export const TOOLS: readonly ToolDef[] = [
       const paging = page(args);
       const { items, hasMore } = await searchChallengePage(ctx.pool, ctx.viewer, {
         query: str(args, "query", { max: 200 }) ?? "",
-        filters: { status: status as never, namespaceId: uuidArg(args, "namespaceId"), impactAreaId: uuidArg(args, "impactAreaId"), topicId: uuidArg(args, "topicId")?.toLowerCase() },
+        filters: {
+          status: status as never,
+          namespaceId: uuidArg(args, "namespaceId"),
+          impactAreaId: uuidArg(args, "impactAreaId"),
+          topicId: uuidArg(args, "topicId")?.toLowerCase(),
+          // §48.10: a campaign the person cannot see filters to nothing, as an unknown id.
+          campaignId: uuidArg(args, "campaign")?.toLowerCase(),
+        },
         mine: bool(args, "mine") ?? false,
         following: bool(args, "following") ?? false,
         limit: paging.limit,
@@ -291,6 +331,8 @@ export const TOOLS: readonly ToolDef[] = [
             namespace: c.namespaceSlug,
             impactArea: c.impactAreaName,
             topics: c.topics.map((t) => t.name),
+            // §48.10: null unless the person can see the campaign.
+            campaign: c.campaign,
             author: person(c.author),
             authors: people(c.authors),
             likeCount: c.likeCount,
@@ -304,7 +346,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: "get_challenge",
     title: "Get a challenge",
-    description: "One challenge in full, with its visible solutions as summaries, its attachments' metadata, and what the person may do next (canPropose, canEdit, canResubmit).",
+    description: "One challenge in full (its campaign included), with its visible solutions as summaries, its attachments' metadata, and what the person may do next (canPropose, canEdit, canResubmit).",
     readOnly: true,
     bucket: "search",
     inputSchema: { type: "object", properties: { number: NUMBER_SCHEMA("Challenge") }, required: ["number"], additionalProperties: false },
@@ -322,6 +364,8 @@ export const TOOLS: readonly ToolDef[] = [
           visibility: c.visibility,
           impactArea: c.impactAreaName,
           topics: c.topics.map((t) => t.name),
+          // §48.10: null unless the person can see the campaign.
+          campaign: c.campaign,
           clientName: c.clientName,
           author: person(c.author),
           // §39.10: the team in order (or "Anonymous"), and whether the person is on it.
@@ -522,12 +566,17 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: "get_reference_data",
     title: "Get reference data",
-    description: "What a submission needs: the namespaces the person can submit to, active impact areas, active topics, the statuses, field length limits, whether anonymous submission is available, and whether namespace-restricted content is shared with agents.",
+    description: "What a submission needs: the namespaces the person can submit to, active impact areas, active topics, the running campaigns the person can see, the statuses, field length limits, whether anonymous submission is available, and whether namespace-restricted content is shared with agents.",
     readOnly: true,
     bucket: "search",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async run(ctx) {
-      const [namespaces, impactAreas, topics] = await Promise.all([listNamespaces(ctx.pool), listActiveImpactAreas(ctx.pool), listActiveTopics(ctx.pool)]);
+      const [namespaces, impactAreas, topics, campaigns] = await Promise.all([
+        listNamespaces(ctx.pool),
+        listActiveImpactAreas(ctx.pool),
+        listActiveTopics(ctx.pool),
+        referenceCampaigns(ctx),
+      ]);
       return {
         ok: true,
         data: {
@@ -536,6 +585,7 @@ export const TOOLS: readonly ToolDef[] = [
             .map((ns) => ({ id: ns.id, slug: ns.slug, name: ns.displayName })),
           impactAreas: impactAreas.map((a) => ({ id: a.id, name: a.name, requiresClientName: a.name === "Client" })),
           topics: topics.map((t) => ({ id: t.id, name: t.name, description: t.description })),
+          campaigns,
           challengeStatuses: [...CHALLENGE_STATUSES],
           solutionStatuses: [...SOLUTION_STATUSES],
           limits: {
@@ -557,7 +607,7 @@ export const TOOLS: readonly ToolDef[] = [
     name: "submit_challenge",
     title: "Submit a challenge",
     description:
-      "Submits a new challenge as the signed-in person, shown as \"via agent\". It starts awaiting triage. Call innobox_find_similar_challenges first; pass the numbers you showed the person in similarAcknowledged. No attachments — the person adds files in the browser.",
+      "Submits a new challenge as the signed-in person, shown as \"via agent\". It starts awaiting triage. Call innobox_find_similar_challenges first; pass the numbers you showed the person in similarAcknowledged. Optionally put it into a running campaign (campaignId from innobox_get_reference_data; a namespace campaign takes only challenges of its namespace). No attachments — the person adds files in the browser.",
     readOnly: false,
     bucket: "create",
     inputSchema: {
@@ -572,6 +622,7 @@ export const TOOLS: readonly ToolDef[] = [
         anonymous: { type: "boolean", default: false },
         topicIds: TOPIC_IDS_SCHEMA,
         affectedEstimate: AFFECTED_ESTIMATE_SCHEMA,
+        campaignId: { type: "string", description: "A running campaign's id from innobox_get_reference_data — optional" },
         similarAcknowledged: { type: "array", items: { type: "string" }, maxItems: 5 },
       },
       required: ["title", "description", "impactAreaId", "namespaceId"],
@@ -597,6 +648,9 @@ export const TOOLS: readonly ToolDef[] = [
           similarAcknowledged: parseSimilarAcknowledged(args.similarAcknowledged),
           topicIds: topicIdsArg(args) ?? [],
           affectedEstimate: affectedEstimateArg(args) ?? null,
+          // §48.4: checked by the store — running, visible to the person (restricted content
+          // honoured) and eligible for the namespace, or refused with the same 422 as unknown.
+          campaignId: campaignIdArg(args, false) ?? null,
         },
         via(ctx),
       );
@@ -621,6 +675,8 @@ export const TOOLS: readonly ToolDef[] = [
           return fail(400, "impact area is retired");
         case "invalid_topics":
           return fail(422, TOPIC_SET_ERROR[result.problem]);
+        case "invalid_campaign":
+          return fail(422, result.error);
         case "attachments_not_clean":
         case "attachments_over_limit":
           return fail(409, "attachments can only be added in the browser");
@@ -689,7 +745,7 @@ export const TOOLS: readonly ToolDef[] = [
     name: "edit_challenge",
     title: "Edit my challenge",
     description:
-      "Edits the title, description, impact area, client name, topics or the estimate of how many people it affects of a challenge the person is an author of, inside its edit window (awaiting triage or needs improvement). Pass baseEditedAt — the editedAt from innobox_get_challenge. Fields left out keep their value; topicIds replaces the topics; affectedEstimate null clears the estimate.",
+      "Edits the title, description, impact area, client name, topics, campaign or the estimate of how many people it affects of a challenge the person is an author of, inside its edit window (awaiting triage or needs improvement). Pass baseEditedAt — the editedAt from innobox_get_challenge. Fields left out keep their value; topicIds replaces the topics; campaignId picks another running campaign and null takes it out of its campaign (not once that campaign has closed); affectedEstimate null clears the estimate.",
     readOnly: false,
     bucket: "mutation",
     inputSchema: {
@@ -703,6 +759,7 @@ export const TOOLS: readonly ToolDef[] = [
         clientName: { type: "string", maxLength: CLIENT_NAME_MAX },
         topicIds: TOPIC_IDS_SCHEMA,
         affectedEstimate: AFFECTED_ESTIMATE_SCHEMA,
+        campaignId: { type: ["string", "null"], description: "A running campaign's id from innobox_get_reference_data; null takes the challenge out of its campaign" },
       },
       required: ["number", "baseEditedAt"],
       additionalProperties: false,
@@ -724,6 +781,8 @@ export const TOOLS: readonly ToolDef[] = [
           ...(args.topicIds !== undefined && args.topicIds !== null ? { topicIds: topicIdsArg(args) } : {}),
           // §41.8: absent keeps the authors' estimate; null clears it.
           ...(args.affectedEstimate !== undefined ? { affectedEstimate: affectedEstimateArg(args) } : {}),
+          // §48.4: absent keeps the campaign; null clears it; an id picks another running one.
+          ...(args.campaignId !== undefined ? { campaignId: campaignIdArg(args, true) } : {}),
           baseEditedAt,
         },
         via(ctx),
@@ -755,6 +814,8 @@ export const TOOLS: readonly ToolDef[] = [
           return fail(400, "that impact area is retired");
         case "invalid_topics":
           return fail(422, TOPIC_SET_ERROR[result.problem]);
+        case "invalid_campaign":
+          return fail(422, result.error);
         case "invalid":
           return fail(400, result.error);
       }

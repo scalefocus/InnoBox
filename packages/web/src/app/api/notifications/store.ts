@@ -5,6 +5,8 @@
 // a challenge the viewer can no longer see is kept but hidden, and returns with access.
 import type { Pool } from "pg";
 import { closedAsDuplicateMessage } from "@innobox/shared";
+import { bootstrapAdminGroup, resolveRoleSets } from "../../../lib/role-resolution";
+import { campaignVisibilitySql } from "../campaigns/refs";
 import { CHALLENGE_VIS_COLS, isChallengeRowVisible, pushChallengeVisibilityConditions, type ChallengeVisibilityColumns, type Viewer } from "../challenges/store";
 
 interface InboxRow {
@@ -108,6 +110,20 @@ function pushInboxVisibilityCondition(viewer: Viewer, push: (v: unknown) => stri
     select 1 from challenges c
      where c.id = n.challenge_id
        and not coalesce((${visible.join(" and ")}), false))`);
+  pushCampaignInboxCondition(viewer, push, conditions);
+}
+
+/**
+ * §48.9 the campaign half of the read-time gate: a row about a campaign (`campaign_id`, set by the
+ * 0067 trigger from the payload) is hidden while the viewer cannot see that campaign — a namespace
+ * campaign after they left the namespace, or any namespace campaign for an agent without restricted
+ * content (§48.10) — and returns with access. Event 33 rows pass the challenge gate as well. Rows
+ * naming no campaign pass. The bell, the pulse count and the agent view all go through it. Over
+ * `notifications n`.
+ */
+function pushCampaignInboxCondition(viewer: Pick<Viewer, "roles" | "orgVisibleOnly">, push: (v: unknown) => string, conditions: string[]): void {
+  conditions.push(`(n.campaign_id is null or exists (
+    select 1 from campaigns k where k.id = n.campaign_id and ${campaignVisibilitySql(viewer, push, "k")}))`);
 }
 
 /** The inbox's own WHERE clause: the viewer's rows, minus the trash (§10.4) and minus what the
@@ -170,8 +186,17 @@ export async function listInboxPage(
   opts: { limit: number; offset: number; unreadOnly?: boolean; orgVisibleOnly?: boolean },
 ): Promise<{ notifications: NotificationItem[]; hasMore: boolean }> {
   // §10.4: rows about the trash stay hidden here too.
+  const params: unknown[] = [userId];
+  const push = (v: unknown): string => {
+    params.push(v);
+    return `$${params.length}`;
+  };
   const conditions = [`n.user_id = $1`, NOT_ABOUT_TRASH];
   if (opts.unreadOnly) conditions.push(`n.read_at is null`);
+  // §48.9: the campaign gate, against the caller's roles resolved the only way they ever are
+  // (invariant 1) — the agent view shares the bell's predicate.
+  const roles = (await resolveRoleSets(pool, [userId], bootstrapAdminGroup())).get(userId)!;
+  pushCampaignInboxCondition({ roles, orgVisibleOnly: opts.orgVisibleOnly }, push, conditions);
   if (opts.orgVisibleOnly) {
     conditions.push(`not exists (
       select 1 from challenges c
@@ -181,7 +206,7 @@ export async function listInboxPage(
     `select n.id, n.type, n.payload, n.read_at, n.created_at from notifications n
       where ${conditions.join(" and ")}
       order by n.created_at desc limit ${opts.limit + 1} offset ${opts.offset}`,
-    [userId],
+    params,
   );
   const rows = await renderInboxRows(pool, raw, visibleToEveryone);
   return {

@@ -69,3 +69,12 @@ test("anonymity reveals have their own chip and land nowhere else", () => {
   }
   assert.ok(!inCategory("anonymity", "challenge.status_changed"));
 });
+
+test("campaign actions land under Admin; a challenge's campaign change under Challenges", () => {
+  for (const action of ["campaign.created", "campaign.updated", "campaign.ended", "campaign.deleted", "campaign.note_changed"]) {
+    assert.ok(inCategory("admin", action), action);
+    assert.ok(!inCategory("challenges", action), `${action} is not a challenge event`);
+  }
+  assert.ok(inCategory("challenges", "challenge.campaign_changed"));
+  assert.ok(!inCategory("admin", "challenge.campaign_changed"), "curation of one challenge stays with the challenge");
+});

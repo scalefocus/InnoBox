@@ -18,6 +18,11 @@ import {
   affectedEmailSubject,
   affectedNotificationMessage,
   applyPreferenceMute,
+  CAMPAIGNS_PATH,
+  campaignChallengeFootnote,
+  campaignChallengeMessage,
+  campaignChallengeSubject,
+  canSeeCampaign,
   closedAsDuplicateMessage,
   closedAsDuplicateSubject,
   commentNotificationMessage,
@@ -32,6 +37,7 @@ import {
   topicNoticeFootnote,
   topicNoticeMessage,
   topicNoticeSubject,
+  type CampaignScope,
   type ChallengeVisibility,
   type DigestCadence,
   type DigestFacts,
@@ -373,7 +379,8 @@ export async function dispatchCoalescedComment(
 }
 
 /** §12.1 read action: opening a challenge's page reads the viewer's unread comment rows — and,
- *  since §26.6, their unread "hyped" rows, since §34.5 their event-18 row, since §40.6 their
+ *  since §26.6, their unread "hyped" rows, since §34.5 their event-18 row (and since §48.9 its
+ *  campaign twin, event 33), since §40.6 their
  *  event-22 invitations (the page shows them in its banner), since §41.6 their event-24 row and
  *  since §43.6 their event-26 mentions in its solutions and since §44.6 their event-27 mentions in
  *  its comments — for the challenge itself AND its solutions (the page shows both). A solution row carries its challenge in `challenge_id` (§5, migration
@@ -381,7 +388,7 @@ export async function dispatchCoalescedComment(
 export async function markCommentNotificationsReadForChallenge(db: Db, userId: string, challengeId: string): Promise<void> {
   await db.query(
     `update notifications set read_at = now()
-      where user_id = $1 and type in ('comment_posted', 'hyped', 'topic_challenge', 'invitation', 'affected', 'mentioned', 'mentioned_in_comment') and read_at is null and challenge_id = $2::uuid`,
+      where user_id = $1 and type in ('comment_posted', 'hyped', 'topic_challenge', 'campaign_challenge', 'invitation', 'affected', 'mentioned', 'mentioned_in_comment') and read_at is null and challenge_id = $2::uuid`,
     [userId, challengeId],
   );
 }
@@ -462,6 +469,98 @@ export async function dispatchTopicNotices(ctx: NotifyContext, notice: TopicNoti
         facts: { kind: "topic", challengeNumber: number, challengeTitle: title, topics },
       });
     }
+    return rows.length;
+  });
+}
+
+// ── §12.1 event 33 / §48.9: a new challenge in a followed campaign ────────────────────────
+
+/** One event-33 trigger, as the dispatch needs it. */
+export interface CampaignNotice {
+  challenge: { id: string; number: string; title: string; namespaceSlug: string; /** Masked per §9. */ author: string };
+  campaign: { id: string; title: string; scope: CampaignScope; namespaceId: string | null; startsAt: Date; endsAt: Date };
+  /** The campaign's followers who hold no marker for the challenge yet. */
+  followers: readonly string[];
+  /** The challenge's authors — every member of its team (§39.12) — never recipients. */
+  authorIds: readonly string[];
+  via: "opening" | "widened" | "campaign_added";
+  /** "widened" only: the visibility before the change — whoever could already see it is skipped. */
+  previousVisibility?: ChallengeVisibility;
+}
+
+/** Of the candidates, who event 33 reaches: the campaign and the challenge both visible now (and,
+ *  for a widening, the challenge not visible before). Pure — the dbtests and the unit tests pin it. */
+export function campaignNoticeAudience(
+  candidates: readonly string[],
+  roles: ReadonlyMap<string, Viewer["roles"]>,
+  campaign: CampaignNotice["campaign"],
+  parent: ParentVisibility,
+  before: ParentVisibility | null,
+  now: Date,
+): string[] {
+  return candidates.filter((userId) => {
+    const viewer = { userId, roles: roles.get(userId)! };
+    if (!viewer.roles || !canSeeCampaign(viewer, campaign, now)) return false;
+    if (parentAccessFor(viewer, parent) !== "live") return false;
+    return before === null || parentAccessFor(viewer, before) !== "live";
+  });
+}
+
+/**
+ * Event 33 delivery (§48.9), the campaign twin of event 18: it shares the `topic_notices` marker,
+ * so at most one of the two ever reaches a person about a challenge. Of the candidate followers, the
+ * actor and the authors are dropped, then the deactivated and erased (§12.1), then everyone who
+ * cannot see the campaign or the challenge now (invariant 2) — and, for a widening, everyone who
+ * could see the challenge before. The survivors' markers are written in the same transaction as
+ * their inbox and outbox rows, and only a person whose marker is NEW gets a row. Returns how many
+ * people were told.
+ */
+export async function dispatchCampaignNotices(ctx: NotifyContext, notice: CampaignNotice): Promise<number> {
+  const candidates = finalizeRecipients([...notice.followers], ctx.actorId).filter((id) => !notice.authorIds.includes(id));
+  const active = await activeRecipients(ctx.pool, candidates);
+  if (active.length === 0) return 0;
+  const parent = await loadParentVisibility(ctx.pool, "challenge", notice.challenge.id);
+  if (!parent || parent.parentType !== "challenge") return 0;
+  const before: ParentVisibility | null = notice.previousVisibility
+    ? { parentType: "challenge", row: { ...parent.row, visibility: notice.previousVisibility } }
+    : null;
+  const roles = await resolveAllRoles(ctx.resolveRoles, active);
+  const recipients = campaignNoticeAudience(active, roles, notice.campaign, parent, before, new Date());
+  if (recipients.length === 0) return 0;
+
+  const { id, number, title } = notice.challenge;
+  const campaign = notice.campaign;
+  return inTransaction(ctx.pool, async (client) => {
+    const { rows } = await client.query<{ user_id: string }>(
+      `insert into topic_notices (challenge_id, user_id, via)
+       select $1, u, $3 from unnest($2::uuid[]) as u
+       on conflict do nothing
+       returning user_id`,
+      [id, recipients, notice.via],
+    );
+    if (rows.length === 0) return 0;
+    const payload: NotificationPayload = {
+      message: campaignChallengeMessage({ campaignTitle: campaign.title, number, title }),
+      subject: campaignChallengeSubject(campaign.title, number),
+      // The e-mail's second line and closing note (the worker's composeOutboxEmail).
+      emailDetail: `${formatChallengeNumber(number)} ${title}\nIn /${notice.challenge.namespaceSlug} · submitted by ${notice.challenge.author}`,
+      footnote: { text: campaignChallengeFootnote(campaign.title), link: `${CAMPAIGNS_PATH}/${campaign.id}` },
+      link: `/challenges/${number}`,
+      parentType: "challenge",
+      parentId: id,
+      challengeId: id,
+      number: formatChallengeNumber(number),
+      title,
+      campaignId: campaign.id,
+      campaignTitle: campaign.title,
+    };
+    await writeNotifications(
+      client,
+      rows.map((r) => r.user_id),
+      "campaign_challenge",
+      payload,
+      { event: 33, facts: { kind: "campaign_challenge", challengeNumber: number, challengeTitle: title, campaignId: campaign.id, campaignTitle: campaign.title } },
+    );
     return rows.length;
   });
 }

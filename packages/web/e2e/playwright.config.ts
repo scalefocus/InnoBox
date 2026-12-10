@@ -32,6 +32,7 @@ const PLATFORM_STATE_SPECS = [
   "ai-similar.spec.ts",
   "ai-summary.spec.ts",
   "ai-triage.spec.ts",
+  "campaigns.spec.ts", // an organization-wide campaign shows on every Home and counts toward the running cap
   "feature-ideas.spec.ts",
   "featured.spec.ts",
   "gamification.spec.ts",

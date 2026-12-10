@@ -6,6 +6,7 @@
 import type { Pool } from "pg";
 import { appendAudit } from "../../../lib/audit";
 import { inTransaction } from "../../../lib/db";
+import { settleCampaignsOnArchive } from "../campaigns/store";
 import type { Role } from "./validation";
 
 export interface NamespaceRecord {
@@ -158,6 +159,8 @@ export async function patchNamespace(
         before: { archived: false },
         after: { archived: true },
       });
+      // §48.3: the namespace's running campaign ends now; its scheduled ones are deleted.
+      await settleCampaignsOnArchive(client, id, actorUserId);
     } else if (patch.archived === false && current.archived_at !== null) {
       await client.query(`update namespaces set archived_at = null where id = $1`, [id]);
       archivedAt = null;

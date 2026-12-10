@@ -50,6 +50,7 @@ import { startTriageAssistSweeps } from "./ai/triage.js";
 import { runGamificationBackfill } from "./gamification/backfill.js";
 import { TRASH_PURGE_INTERVAL_MS, runTrashPurgeSweep } from "./trash/purge.js";
 import { runPublicIntakeRetention } from "./public-intake/retention.js";
+import { CAMPAIGN_SWEEP_INTERVAL_MS, runCampaignSweep } from "./campaigns/sweep.js";
 
 // ENTRA_AUTH_SPEC.md §3 *Auth*: SCIM_BEARER_TOKEN guards a public endpoint that can create users
 // and change group membership, so a missing or short (< 32 chars) value refuses to start. The
@@ -172,6 +173,7 @@ let scanInterval: NodeJS.Timeout | null = null;
 let housekeepingInterval: NodeJS.Timeout | null = null;
 let systemLogAlertInterval: NodeJS.Timeout | null = null;
 let trashPurgeInterval: NodeJS.Timeout | null = null;
+let campaignInterval: NodeJS.Timeout | null = null;
 let stopWebhookSweeps: (() => void) | null = null;
 let stopTriageAssistSweeps: (() => void) | null = null;
 
@@ -311,6 +313,21 @@ const leaderElection = startLeaderElection(dbUrl, {
     };
     void runTrashPurge();
     trashPurgeInterval = setInterval(runTrashPurge, TRASH_PURGE_INTERVAL_MS);
+
+    // §48.9 campaign sweep (every 60 s): events 31, 32 and 34, each once per campaign, claimed by
+    // its stamp in the transaction that writes the rows. Pure DB work.
+    const runCampaigns = async () => {
+      try {
+        const summary = await runCampaignSweep(pool, { bootstrapAdminGroup: process.env.INNOBOX_BOOTSTRAP_ADMIN_GROUP });
+        if (summary.launched || summary.closing || summary.results || summary.stampedOnly) {
+          console.log(JSON.stringify({ level: "info", msg: "campaign sweep", ...summary }));
+        }
+      } catch (err) {
+        console.error(JSON.stringify({ level: "error", msg: "campaign sweep failed", error: String(err) }));
+      }
+    };
+    void runCampaigns();
+    campaignInterval = setInterval(runCampaigns, CAMPAIGN_SWEEP_INTERVAL_MS);
 
     // §12.4 channel-webhook delivery sweep (30 s) + 30-day trim (hourly). Pure DB + outbound HTTPS.
     stopWebhookSweeps = startWebhookSweeps(pool, { onSweep: recordWebhookSweep });
@@ -476,6 +493,10 @@ const leaderElection = startLeaderElection(dbUrl, {
       clearInterval(trashPurgeInterval);
       trashPurgeInterval = null;
     }
+    if (campaignInterval) {
+      clearInterval(campaignInterval);
+      campaignInterval = null;
+    }
     if (systemLogAlertInterval) {
       clearInterval(systemLogAlertInterval);
       systemLogAlertInterval = null;
@@ -498,6 +519,7 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
     if (housekeepingInterval) clearInterval(housekeepingInterval);
     if (systemLogAlertInterval) clearInterval(systemLogAlertInterval);
     if (trashPurgeInterval) clearInterval(trashPurgeInterval);
+    if (campaignInterval) clearInterval(campaignInterval);
     stopWebhookSweeps?.();
     stopTriageAssistSweeps?.();
     await leaderElection.stop();
