@@ -53,7 +53,7 @@ interface MeResponse {
   /** §25.9: true while agent access is on, or while the user still holds a live connection —
    *  shows the account menu's AI agents item. */
   agentsMenu?: boolean;
-  /** §48.7: the account menu's Year in review item — null while the feature is off. */
+  /** §49.7: the account menu's Year in review item — null while the feature is off. */
   yearInReview?: { year: number | null } | null;
   /** §14.12: whether this tab starts the monitoring collector, and at what sample rate. */
   rum?: RumConfig | null;
@@ -698,7 +698,7 @@ function AccountMenu({
             <PersonIcon />
             My profile
           </Link>
-          {/* §48.7: directly below My profile while the year in review is on. */}
+          {/* §49.7: directly below My profile while the year in review is on. */}
           {me?.yearInReview && (
             <Link className="user-menu-item" role="menuitem" href="/year-in-review" data-testid="menu-year-in-review" onClick={() => setOpen(false)}>
               <CalendarIcon />

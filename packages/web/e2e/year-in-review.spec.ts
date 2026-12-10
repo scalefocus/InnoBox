@@ -1,4 +1,4 @@
-// Year in review e2e (INNOBOX_SPEC.md §48.12): a person who has raised a challenge and had a
+// Year in review e2e (INNOBOX_SPEC.md §49.12): a person who has raised a challenge and had a
 // solution implemented opens Year in review from the account menu and finds What you raised, What
 // you solved and a highlight; a person with nothing to show finds the empty state (or, before
 // 1 December, the line saying when it opens); a platform admin turns the switch off and the menu

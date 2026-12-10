@@ -8,8 +8,8 @@ import { GAMIFICATION_ENABLED_AT_KEY, GAMIFICATION_ENABLED_KEY, getGamificationS
 import { appendAudit } from "../../../../lib/audit";
 import { inTransaction } from "../../../../lib/db";
 import { HYPE_ENABLED_KEY } from "../../../../lib/hype-settings";
-import { YEAR_IN_REVIEW_ENABLED_KEY } from "@innobox/shared";
-import { FEATURE_IDEAS_ENABLED_KEY } from "@innobox/shared";
+import { FEATURE_IDEAS_ENABLED_KEY, IMPACT_CURRENCY_KEY, IMPACT_ENABLED_KEY, YEAR_IN_REVIEW_ENABLED_KEY } from "@innobox/shared";
+import { getImpactSettings } from "../../../../lib/impact-settings";
 import {
   PUBLIC_PRIVACY_NOTICE_KEY,
   PUBLIC_SUBMISSIONS_ENABLED_KEY,
@@ -115,7 +115,51 @@ export async function setHypeEnabled(pool: Pool, enabled: boolean, actorUserId: 
   });
 }
 
-// ── Year in review switch (§48.9) ────────────────────────────────────────────────────────
+// ── Impact tracking (§48.10) ─────────────────────────────────────────────────────────────
+
+export { getImpactSettings } from "../../../../lib/impact-settings";
+
+async function writeSetting(client: PoolClient, key: string, value: unknown, actorUserId: string): Promise<void> {
+  await client.query(
+    `insert into platform_settings (key, value, updated_by, updated_at)
+     values ($1, $2::jsonb, $3, now())
+     on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
+    [key, JSON.stringify(value), actorUserId],
+  );
+}
+
+/** The switch, on by default. Off hides every impact surface and closes its routes; the records
+ *  are kept, so turning it back on shows the same figures at once. */
+export async function setImpactEnabled(pool: Pool, enabled: boolean, actorUserId: string): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    await writeSetting(client, IMPACT_ENABLED_KEY, enabled, actorUserId);
+    await appendAudit(client, {
+      actorUserId,
+      action: "settings.impact_enabled_changed",
+      targetType: "platform_settings",
+      targetId: IMPACT_ENABLED_KEY,
+      after: { enabled },
+    });
+  });
+}
+
+/** The one platform currency. A change relabels existing figures; it rewrites no record. */
+export async function setImpactCurrency(pool: Pool, currency: string, actorUserId: string): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    const before = (await getImpactSettings(client)).currency;
+    await writeSetting(client, IMPACT_CURRENCY_KEY, currency, actorUserId);
+    await appendAudit(client, {
+      actorUserId,
+      action: "settings.impact_currency_changed",
+      targetType: "platform_settings",
+      targetId: IMPACT_CURRENCY_KEY,
+      before: { currency: before },
+      after: { currency },
+    });
+  });
+}
+
+// ── Year in review switch (§49.9) ────────────────────────────────────────────────────────
 
 export { getYearInReviewEnabled } from "@innobox/shared";
 
@@ -124,12 +168,7 @@ export { getYearInReviewEnabled } from "@innobox/shared";
  *  tells only the people who have not been told. */
 export async function setYearInReviewEnabled(pool: Pool, enabled: boolean, actorUserId: string): Promise<void> {
   await inTransaction(pool, async (client) => {
-    await client.query(
-      `insert into platform_settings (key, value, updated_by, updated_at)
-       values ($1, $2::jsonb, $3, now())
-       on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
-      [YEAR_IN_REVIEW_ENABLED_KEY, JSON.stringify(enabled), actorUserId],
-    );
+    await writeSetting(client, YEAR_IN_REVIEW_ENABLED_KEY, enabled, actorUserId);
     await appendAudit(client, {
       actorUserId,
       action: "settings.year_in_review_enabled_changed",

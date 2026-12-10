@@ -1,9 +1,9 @@
-// The database half of the year in review (INNOBOX_SPEC.md §48) that both tiers share: the
-// platform switch, the §48.3 counting SQL — the ONE source of every number on the page and of the
-// worker's *something to show* test (§48.8) — and event 31's rows. Server-only. Authorization is the
+// The database half of the year in review (INNOBOX_SPEC.md §49) that both tiers share: the
+// platform switch, the §49.3 counting SQL — the ONE source of every number on the page and of the
+// worker's *something to show* test (§49.8) — and event 33's rows. Server-only. Authorization is the
 // caller's job: every function here reads the given person's own rows and nothing else's.
 //
-// "Your items" (§48.3) are the challenges and solutions the person is a member of today (the
+// "Your items" (§49.3) are the challenges and solutions the person is a member of today (the
 // co-author tables, read live — someone who left counts nothing), neither withdrawn nor trashed, a
 // solution also not while its challenge is trashed; anonymous and restricted ones included. For a
 // member the time of an event is the later of the event's time and their join (`added_at`), so a
@@ -27,26 +27,26 @@ import {
 export const YEAR_IN_REVIEW_ENABLED_KEY = "year_in_review_enabled";
 export const YEAR_IN_REVIEW_TYPE = "year_in_review";
 
-/** §48.9: on unless the stored value is exactly `false` (the migration seeds `true`). */
+/** §49.9: on unless the stored value is exactly `false` (the migration seeds `true`). */
 export async function getYearInReviewEnabled(db: DbClient): Promise<boolean> {
   const { rows } = await db.query<{ value: unknown }>(`select value from platform_settings where key = $1`, [YEAR_IN_REVIEW_ENABLED_KEY]);
   return rows[0]?.value !== false;
 }
 
-/** The switches the counting depends on (§48.9). */
+/** The switches the counting depends on (§49.9). */
 export interface RecapSwitches {
   gamification: boolean;
   hype: boolean;
 }
 
-/** Your challenges (§48.3), with the moment you joined each. Params: $1 the person. */
+/** Your challenges (§49.3), with the moment you joined each. Params: $1 the person. */
 const MY_CHALLENGES = `
   select c.id, c.status, c.created_at, c.first_valid_at, c.resolved_at, c.is_anonymous, ca.added_at as joined
     from challenge_authors ca
     join challenges c on c.id = ca.challenge_id
    where ca.user_id = $1 and c.status <> 'withdrawn' and c.trashed_at is null`;
 
-/** Your solutions (§48.3), with the moment you joined each and their first entry into `valid` —
+/** Your solutions (§49.3), with the moment you joined each and their first entry into `valid` —
  *  the first `valid` status audit row, as the §39.9 replay finds it, else (a row written before
  *  the audit existed) the status change of one still sitting in `valid`. Params: $1 the person. */
 const MY_SOLUTIONS = `
@@ -82,7 +82,7 @@ interface CountRow {
 }
 
 /**
- * Every number of §48.3 for `userId` in `year`, under the switches of §48.9: `along.hypes` is null
+ * Every number of §49.3 for `userId` in `year`, under the switches of §49.9: `along.hypes` is null
  * while hype is off and `recognition` null while gamification is off. Computed live (decision 6).
  */
 export async function recapCounts(db: DbClient, userId: string, year: number, switches: RecapSwitches): Promise<RecapCounts> {
@@ -162,7 +162,7 @@ export async function recapCounts(db: DbClient, userId: string, year: number, sw
   };
 }
 
-/** §48.4 Recognition: the year's points, the level before and after, the badges earned in it. */
+/** §49.4 Recognition: the year's points, the level before and after, the badges earned in it. */
 async function recapRecognition(db: DbClient, userId: string, year: number): Promise<RecapCounts["recognition"]> {
   const { start, end } = yearBounds(year);
   const { rows: totals } = await db.query<{ before: number; during: number }>(
@@ -187,13 +187,13 @@ async function recapRecognition(db: DbClient, userId: string, year: number): Pro
   return { points: during, levelFrom, levelTo, badges: list };
 }
 
-/** §48.8 *something to show*: the page's own nothing-at-zero rule over the same counts. */
+/** §49.8 *something to show*: the page's own nothing-at-zero rule over the same counts. */
 export async function hasRecap(db: DbClient, userId: string, year: number, switches: RecapSwitches): Promise<boolean> {
   return hasSomethingToShow(await recapCounts(db, userId, year, switches));
 }
 
 /**
- * §12.1 event 31: the inbox row and its outbox row for one person, immediate (never held for a
+ * §12.1 event 33: the inbox row and its outbox row for one person, immediate (never held for a
  * digest). The payload names no item and no number, so the 0051 trigger leaves both item columns
  * null and nothing in it needs masking.
  */
@@ -211,7 +211,7 @@ export async function writeYearInReviewReady(db: DbClient, userId: string, year:
   ]);
 }
 
-// ── Highlights (§48.5) ───────────────────────────────────────────────────────────────────
+// ── Highlights (§49.5) ───────────────────────────────────────────────────────────────────
 
 /** One item competing for a highlight, as the page renders it. */
 export interface HighlightRow extends HighlightCandidate {
@@ -245,7 +245,7 @@ interface CandidateDbRow {
 }
 
 /**
- * The candidates of each §48.5 highlight, best first, ties to the item created first: the items
+ * The candidates of each §49.5 highlight, best first, ties to the item created first: the items
  * counted under *Challenges raised* and *Solutions proposed* (most liked, most hyped), the solutions
  * counted under *Solutions implemented* (first implemented), the challenges counted under raised
  * that are past triage (widest reach). The figure is the item's current one. The caller applies
@@ -306,7 +306,7 @@ export async function highlightCandidates(
   return { most_liked: mostLiked, first_implemented: firstImplemented, widest_reach: widestReach, most_hyped: mostHyped };
 }
 
-// ── Markers (§48.7, §48.8) ───────────────────────────────────────────────────────────────
+// ── Markers (§49.7, §49.8) ───────────────────────────────────────────────────────────────
 
 /** Opening a year's page: the seen marker moves up to `year` (never down), and the person's
  *  event-31 rows for that year are marked read. */

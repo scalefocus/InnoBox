@@ -88,6 +88,14 @@ test("parseSettingsPatch: featureIdeasEnabled is a boolean and may be sent alone
   for (const bad of ["false", 0, null]) assert.equal(parseSettingsPatch({ featureIdeasEnabled: bad }).ok, false, String(bad));
 });
 
+test("parseSettingsPatch: impactEnabled is a boolean and impactCurrency an ISO 4217 code (§48.10)", () => {
+  const parsed = parseSettingsPatch({ impactEnabled: false, impactCurrency: "USD" });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value, { impactEnabled: false, impactCurrency: "USD" });
+  for (const bad of ["true", 1, null]) assert.equal(parseSettingsPatch({ impactEnabled: bad }).ok, false, String(bad));
+  for (const bad of ["usd", "EURO", "ZZZ", "", 5, null]) assert.equal(parseSettingsPatch({ impactCurrency: bad }).ok, false, String(bad));
+});
+
 test("parseSettingsPatch: hypeEnabled is a boolean and may be sent alone (§26.8)", () => {
   const parsed = parseSettingsPatch({ hypeEnabled: false });
   assert.equal(parsed.ok, true);

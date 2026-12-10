@@ -1,4 +1,4 @@
-// The year in review announcement (INNOBOX_SPEC.md §48.8, §12.1 event 31): a daily, leader-only,
+// The year in review announcement (INNOBOX_SPEC.md §49.8, §12.1 event 33): a daily, leader-only,
 // pure-DB job. On every day of a year's announcement window (1 December to 31 January), at the first
 // pass at or after 06:00 UTC, it tells every active, not-erased person who has not been told about
 // that year and whose recap has something to show — judged by the same shared rule the page uses,
@@ -7,7 +7,7 @@
 // Once per person per year: the marker is moved to the year by a guarded UPDATE in the transaction
 // that writes the person's inbox and outbox rows, so a retried or overlapping run (another leader,
 // a restart) tells nobody twice. One `year_in_review.announced` audit row per run that told anyone,
-// actor the system, carrying a count only — never who (§48.10).
+// actor the system, carrying a count only — never who (§49.10).
 import type { Pool } from "pg";
 import {
   announcementRunDay,
@@ -50,7 +50,7 @@ export async function runYearInReviewAnnouncement(pool: Pool, deps: AnnounceDeps
   ]);
   const switches: RecapSwitches = { gamification: gamification.enabled, hype: hype.rows[0]?.value === true };
 
-  // Accounts created after the year are left out — the year is not one of theirs (§48.2).
+  // Accounts created after the year are left out — the year is not one of theirs (§49.2).
   const { rows: candidates } = await pool.query<{ id: string }>(
     `select id from users
       where active and scrubbed_at is null

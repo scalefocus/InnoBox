@@ -173,8 +173,11 @@ export * from "./innovation-board.js";
 // §46 the implementation board: the columns, limits, query parser, moves, order and copy (client-safe,
 // also at `@innobox/shared/implementation-board`). The rows and the status change live in the web tier.
 export * from "./implementation-board.js";
+// §48 impact tracking: the ranges, the validation, who may record and clear, when a record counts,
+// the formatting and the copy (client-safe, also at `@innobox/shared/impact`).
+export * from "./impact.js";
 
-// §48 the year in review: the calendar, the nothing-at-zero rule, highlights, ranks and copy
+// §49 the year in review: the calendar, the nothing-at-zero rule, highlights, ranks and copy
 // (client-safe, also at `@innobox/shared/year-in-review`), and the counting SQL both tiers share.
 export * from "./year-in-review.js";
 export * from "./year-in-review-db.js";

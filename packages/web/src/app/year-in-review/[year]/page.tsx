@@ -1,8 +1,8 @@
 "use client";
-// The year in review (INNOBOX_SPEC.md §48.4): the caller's own private recap of one calendar year —
+// The year in review (INNOBOX_SPEC.md §49.4): the caller's own private recap of one calendar year —
 // one scrolling page of stat-tile sections, highlights and top-10 places. Nothing at zero: a 0 tile
 // is not rendered and an empty section is left out; with nothing left the empty state shows.
-// Opening it records the year as seen (§48.7), which removes the Home card. Plain on purpose: no
+// Opening it records the year as seen (§49.7), which removes the Home card. Plain on purpose: no
 // count-up or reveal animation, and each tile's number and label form one accessible name.
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -76,7 +76,7 @@ export default function YearInReviewPage() {
         if (!res.ok) return setState("error");
         setRecap((await res.json()) as Recap);
         setState("ok");
-        // §48.7: opening the page records the year as seen — the Home card goes.
+        // §49.7: opening the page records the year as seen — the Home card goes.
         void fetch(`/api/me/year-in-review/${encodeURIComponent(params.year)}/seen`, { method: "POST" })
           .then(() => invalidateApi("/api/dashboard"))
           .catch(() => {});

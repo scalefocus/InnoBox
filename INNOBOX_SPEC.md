@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.36 — draft for review** (2026-12-09; v0.2 added the UI and CI/CD
+> Status: **v0.37 — draft for review** (2026-12-10; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -164,16 +164,23 @@
 > applications: a verified client becomes an approved one, the *Unverified applications*
 > setting and the waiting page go, and events 29 and 30, *first opened by* and the
 > client-configuration endpoint carry over, re-anchored on approval (§47.16); v0.36
-> (2026-12-09) specified the **year in review** as a new-feature gap — a private page
+> (2026-12-09) specified **impact tracking** as a new-feature gap — the assignee, the
+> authors and admins record what an implemented solution delivers each year (hours
+> saved, costs avoided, revenue won, in one platform currency), with no approval step
+> and no recorder named; the totals show per viewer on Home and on profiles, the
+> figures on the implementation board, in the triage export and through MCP, where
+> `record_impact` is the sixteenth tool; events 31 and 32; no points; a platform switch
+> that is on by default (§48; the retired §28 stays unused); v0.37
+> (2026-12-10) specified the **year in review** as a new-feature gap — a private page
 > per calendar year, on UTC boundaries, that opens on 1 December and stays available
 > afterwards, showing what a person raised and solved, their likes, hypes and comments,
 > up to four named highlights, the points, level and badges they earned, and their place
 > in the year's top 10 by the leaderboard's own rule; it counts the person's anonymous
 > and restricted work because nobody else can open it, is computed live with nothing
 > stored, is announced once a year in-app, by one e-mail that carries only a link (event
-> 31) and by a card on Home until 31 January, to people with something to show, and has
+> 33) and by a card on Home until 31 January, to people with something to show, and has
 > its own platform switch, on by default — with no sharing, no reviewer tallies and
-> nothing through MCP (§48; the retired §36 stays unused)).
+> nothing through MCP (§49; the retired §36 stays unused)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
 > and a requirements interview with the product owner. This is a **brand-new
@@ -237,7 +244,7 @@ TypeScript monorepo (pnpm workspaces — `@innobox/shared`, `@innobox/web`,
   leader-only sweeps include the notification and webhook-delivery sweeps (every 30 s),
   the first directory sync for new users (every 30 s, §3),
   the system-log alert (every 5 min, §14.7), the year-in-review announcement (daily at
-  06:00 UTC from 1 December to 31 January, pure-DB, §48.8), and the **hourly housekeeping sweep**
+  06:00 UTC from 1 December to 31 January, pure-DB, §49.8), and the **hourly housekeeping sweep**
   (presence rollup and daily snapshot §14.5, system-log trim §14.7, webhook-delivery trim §12.4, stale
   upload sessions §11, the real-user-monitoring rollup and trims §14.12). Pure-DB sweeps are scheduled before the Entra-credential check,
   so a missing Graph/S3 configuration never skips them. Only work that calls Microsoft
@@ -418,7 +425,7 @@ including theme-aware scrollbars and form controls. Pinned values:
     the account menu
     (display name + initials avatar, with My profile / Quick start / What's new /
     Sign out / **Sign out everywhere** (§3; the last item, below Sign out) — plus the
-    §48.7 **Year in review** item directly below My profile while that feature is on,
+    §49.7 **Year in review** item directly below My profile while that feature is on,
     plus the §25.9 **AI agents** item above What's new while agent access is
     on or the user still holds a connection, plus the §13.10 **Take the survey** as the first item while a survey
     offer is open, and **Give feedback** above Sign out when an on-demand survey can
@@ -1204,7 +1211,7 @@ Entra runbook); on conflict this document wins.
   solution or comment text is rewritten: a mention of them reads *"@Deleted User"* from
   then on, §43.8, §44.8), deletes the user's §45
   `innovation_board_members` row and nulls `added_by` on the rows they added (§45.8),
-  nulls the two §48 year-in-review markers (`year_in_review_announced`,
+  nulls the two §49 year-in-review markers (`year_in_review_announced`,
   `year_in_review_seen`),
   and resets the notification
   preferences (`email_notifications_enabled` to false, since no address is left; the
@@ -1499,7 +1506,7 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   **notify_achievements** / **achievements_seen_at** (the §23 opt-out, achievement
   notification preference and toast marker), **year_in_review_announced** /
   **year_in_review_seen** (nullable smallint each — the latest year the person was told
-  about and the latest whose page they opened, §48.11), deactivated_at.
+  about and the latest whose page they opened, §49.11), deactivated_at.
 - **`groups`** — id, external_id (Entra group object id), display_name,
   **scim_synced** (boolean, not null, default false; set true by every SCIM group
   create/replace/patch and left untouched by reconciliation's mirroring of mapped
@@ -2162,10 +2169,10 @@ people its text mentions once they can see it.
 - **Gamification exclusion:** the same holds for §23 points, levels and badges — no
   award exists for an anonymous item's author, and a self-reveal replays the item's
   awards in its own transaction (§23.2).
-- **The author's own year in review (§48)** counts their anonymous items and may name
+- **The author's own year in review (§49)** counts their anonymous items and may name
   one, tagged *Anonymous*. Nobody else can request that page, so the masking above is
   untouched; the year's rankings on it leave anonymous work out, as the leaderboard does
-  (§48.6).
+  (§49.6).
 
 *Implementation note:* the §13.1 Challenges page ships full masking — anonymous items
 always show "Anonymous" to every viewer, no exceptions. Both the audited admin
@@ -2963,7 +2970,9 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 28 | Added to the innovation board (§45.6) | The person a platform admin added — never an admin who added themselves, and nobody on a removal. Actionable: immediate, never digested, not mutable |
 | 29 | AI tool waiting for approval (§47.16) | All platform admins, except the person who was refused — an admin attention event: never mutable, never digested. Once per waiting identity URL or older registration, and at most three that one person can cause in 24 hours |
 | 30 | AI tool approved (§47.16) | The person recorded as its *first opened by*, when they are not connected through it — never the admin who approved it. Actionable: immediate, never digested, not mutable |
-| 31 | Year in review ready (§48.8) | Each active person with something to show for the year, once per person per year, at the first daily run from 1 December to 31 January while the feature is on. Names no item and carries no number; immediate, never digested, not mutable |
+| 31 | Asked to record impact (§48.9) | The challenge's assignee and the implemented solution's authors — never the person who made the status change. Once per solution, at its entry into `implemented`, only while impact tracking is on and no impact is recorded. Actionable: immediate, never digested, not mutable |
+| 32 | Impact recorded, changed or cleared (§48.9) | The challenge's assignee and the admins of its namespace — never the actor, the solution's authors or platform admins as such. Names nobody and carries no figures. Follower-type: honors the e-mail opt-out and the digest choice; coalesced per solution in the inbox like events 6 and 16 |
+| 33 | Year in review ready (§49.8) | Each active person with something to show for the year, once per person per year, at the first daily run from 1 December to 31 January while the feature is on. Names no item and carries no number; immediate, never digested, not mutable |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
@@ -2994,7 +3003,7 @@ comes back if access returns, exactly as rows about the trash are kept but hidde
 row is about — the row's `challenge_id` column (§5), joined to `challenges` by primary
 key — and the trash filter looks up `challenge_id` and `solution_id` the same way; rows
 that name no item (both columns null — achievements, scan failures, the §38 feature-idea
-events, the §48 year-in-review notice) are unaffected.
+events, the §49 year-in-review notice) are unaffected.
 **Since v1.18 neither gate matches on payload keys or the deep link**, so each costs one
 index lookup per row rather than a scan of the challenges table. The web inbox list,
 the §12.2 pulse count and the §25.6 agent view share this one predicate, so they can
@@ -3038,7 +3047,7 @@ a day or a week.
   else stays **immediate** whatever the choice: the admin attention events (1, 2, 9,
   10, 14 and 29 to admins), the actionable author and assignee events (4, 5, 7, 11,
   12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer), and the yearly
-  event 31 (§48.8). Events 13 and 23 have no e-mail at all.
+  event 33 (§49.8). Events 13 and 23 have no e-mail at all.
 - **Hold, don't send.** When a covered event's outbox row is written for a recipient
   on `daily` or `weekly`, it gets `digest_due_at` = the recipient's next send slot,
   and the dispatcher skips it until then. The inbox row is written and shown exactly as
@@ -3691,7 +3700,7 @@ The Home route (`/`) is the landing for **both** authenticated and unauthenticat
 visitors — it is the app's only public page (§2.1 invariant 2, §2.2).
 
 **Authenticated** — the dashboard:
-- **Year in review** (§48.7), first, only from the day a person is told their recap is
+- **Year in review** (§49.7), first, only from the day a person is told their recap is
   ready until they open it or the window closes on 31 January: one card with **See your
   year**. Absent for everyone else, with no heading and no empty state.
 - **Featured** (*Featured challenges*, below): the challenges a platform admin has
@@ -3705,6 +3714,9 @@ visitors — it is the app's only public page (§2.1 invariant 2, §2.2).
   swapped/mislabeled counters are not reproduced): challenges by status
   (in review / valid / solved / rejected — a `duplicate` is in none of them, §42.5) and
   solutions by status (in review / valid / in implementation / implemented).
+- **Value delivered** (§48.6), while impact tracking is on: the yearly totals of the
+  impact recorded on implemented solutions the viewer can see. Omitted entirely, like
+  Featured, when nothing counts for the viewer.
 - **Spotlight cards:** most recently `implemented` solution; most recent
   `in_implementation` solution. Unlike the implementation board, the spotlights and the
   solution tiles do not require the challenge to be `valid` or `solved` and have no
@@ -3827,7 +3839,7 @@ board, so it is not the per-viewer §4.3 predicate.
 metric. A member's contribution time is the later of the event's time and the moment
 they joined, so a late joiner is never backdated into a window (§39.9).
 
-**A calendar year** is not a window of this page. The year in review (§48.6) computes a
+**A calendar year** is not a window of this page. The year in review (§49.6) computes a
 year's boards by this same rule only to show each person their own place, from 1 to 10;
 nobody sees a year's board.
 
@@ -3945,6 +3957,10 @@ The owner's own profile is unaffected: it lists all of their own contributions, 
 
 A person's contributions — on their own profile and, by the same org-visible test, on
 other people's view of it — include every item they are a co-author of (§39.12).
+
+While impact tracking is on, a profile also carries an **Impact** section: the yearly
+totals of the impact recorded on that person's implemented solutions, by the same
+own-view and org-visible rules (§48.7).
 
 A **deactivated** user's profile still renders — the greyed bubble (§13.6), a muted
 **"Deactivated"** notice, their directory fields and their contributions by the rules
@@ -5178,6 +5194,8 @@ the export, and a co-author team fills the author cell with every member in orde
 separated by `; ` (§39.7); a **Topics** column carries the topic names joined by `; `
 (§34.6); a **Reach** column after it carries the reach (§41.5); a **Duplicate of**
 column after that carries a duplicate's original, when the exporter can see it (§42.5);
+three columns after it carry the impact of the challenge's implemented solution, while
+impact tracking is on (§48.8);
 the rows follow the queue's current sort; every export is audited (who, filter, row
 count).
 
@@ -5300,9 +5318,9 @@ delegated per namespace.**
 - **Hype** — one switch, *Weekly hype*, **off by default** (§26.8): shows or hides
   every §26 surface and closes the hype route; existing hypes, awards and badges are
   kept. Audited as `settings.hype_enabled_changed`.
-- **Year in review** — one switch, *Year in review*, **on by default** (§48.9): shows or
+- **Year in review** — one switch, *Year in review*, **on by default** (§49.9): shows or
   hides the recap page, its account-menu item and Home card, and starts or stops the
-  yearly announcement (event 31). Audited as `settings.year_in_review_enabled_changed`.
+  yearly announcement (event 33). Audited as `settings.year_in_review_enabled_changed`.
 - **Real user monitoring** — the `rum_enabled` switch (**off** by default) and the
   `rum_sample_rate` (100 / 50 / 25 / 10 / 1 %, default 100). Both are edited on the
   monitoring page itself (`/admin/monitoring`, §14.12), not here; the settings page
@@ -5312,6 +5330,10 @@ delegated per namespace.**
   *Coming soon*; the list and its upvotes are always on. Edited in the action slot of the
   console's **Feature ideas** card, not here; the settings page carries only a link.
   Audited as `settings.feature_ideas_enabled_changed`.
+- **Impact tracking** — the §48.10 card: the *Impact tracking* switch (**on** by
+  default) and the platform currency (default `EUR`). Off hides every §48 surface and
+  closes its routes; the records are kept. Audited as `settings.impact_enabled_changed`
+  and `settings.impact_currency_changed`.
 
 All settings changes are audited.
 
@@ -6661,10 +6683,10 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   the §13.10 feedback survey and bug reports, and `GET` carries `openSurvey`,
   `selfSurvey` and `bugReports`, plus the §23
   `gamification` block and `newAchievements`, the §14.12 `rum: { enabled, sampleRate }`,
-  the §45.10 `innovationBoard: { member, active }` and the §48.12 `yearInReview: { year }
+  the §45.10 `innovationBoard: { member, active }` and the §49.12 `yearInReview: { year }
   | null`; `me/year-in-review/:year` `GET` is the caller's own recap and
   `me/year-in-review/:year/seen` `POST` records it as opened (404 while the feature is
-  off or for a year that is not one of the caller's, §48.12);
+  off or for a year that is not one of the caller's, §49.12);
   `me/achievements-seen` `POST` advances the
   §23.7 toast marker), `rum` (`POST` — the §14.12 beacon: any signed-in user, `text/plain`
   JSON, **204**, never a row with a user id), `profile` (own and other users'
@@ -6679,7 +6701,7 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
 - `leaderboards` (incl. `metric=points` and each row's level, §23.12), `dashboard` (KPIs, spotlights, **featured** — visibility-filtered
   pins, §13.2 — **`hyped`**, the per-viewer "Hyped this week" board with the
   viewer's budget, `null` while hype is off, §26.5 — and **`yearInReview`**, set only
-  while the caller's Home card is due, §48.7)
+  while the caller's Home card is due, §49.7)
 - `admin/*` (queue incl. proposed-solutions tab, bulk — including the §34.6 `triage/bulk-topic` — export, settings, namespaces, role-mappings, audit; **triage mark-seen**, §14.4 — the attention count rides on `me/pulse`;
   **`admin/presence?window=5m|1h|8h|24h|30d` → `{ asOf, dau, wau, mau, total, users[] }`
   and `admin/presence/history?range=7d|30d|90d|all` → `{ range, enoughHistory,
@@ -6883,7 +6905,7 @@ estimates, no colour, target or alert on the time in stage, no liking, hyping,
 following or commenting from a card, no saved filters, no export, no dragging on
 touch, no tile on Home, nothing through MCP, and no new notification, points, badge,
 webhook event or platform switch;
-for the year in review (§48): no view of anyone else's recap, for any role, and no
+for the year in review (§49): no view of anyone else's recap, for any role, and no
 organization-wide recap; no share card, image, export, download or public link; no
 slideshow or animation; no stored or frozen numbers; no tallies of reviewer work by
 committee members or admins; no percentile, no place below 10 and no year window on
@@ -7870,10 +7892,10 @@ When the feature is **off** (§23.10) none of this renders and the payloads belo
   scrubbed bubble, nor for a hidden user when someone else is looking. The ring is
   decorative; the bubble's `aria-label` gains *", level 4"*. It does not animate under
   `prefers-reduced-motion: reduce`.
-- **Year in review (§48.4).** The person's own recap shows the points earned in a year,
+- **Year in review (§49.4).** The person's own recap shows the points earned in a year,
   the level at its start and end, and the badges earned in it — to them alone, whatever
   their opt-out, and only while gamification is on. Like the profile it names no item
-  behind an award; its named highlights come from the items themselves (§48.5).
+  behind an award; its named highlights come from the items themselves (§49.5).
 - **Nothing ever names the item behind an award** — not the profile, the card, the
   ledger API or a notification. That is what lets restricted work count (decision 5).
 
@@ -8699,7 +8721,7 @@ the response shaping.
 - The switch governs what leaves through MCP, not what the person may see: it never
   changes the web.
 
-### §25.6 Tools — 15, no escape hatch
+### §25.6 Tools — 16, no escape hatch
 
 Every tool: bearer-authenticated, roles re-resolved, visibility- and §25.5-filtered,
 anonymity-masked, rate-limited (§25.11), and for writes audited (§25.13). Tools are
@@ -8713,14 +8735,14 @@ carry `readOnlyHint: false`, so clients ask the person before running them.
 |---|---|
 | `search_challenges` | The §13.4 full-text search plus the §13.1 filters (status, namespace, impact area, topic, mine, following). Paginated (≤ 25 per page). Each hit: number, title, status, namespace, impact area, topic names, author (masked), like and solution counts, `url`. |
 | `get_challenge` | The §13.1 detail: title, description, status, namespace, visibility, impact area, topics, client name, author (masked) and `authors` (§39.10), assignee, dates (including `editedAt`), like count, `reach` and `affectedPeople` (§41.8), `duplicateOf`, `duplicateNote` and `duplicates` (§42.8), whether the caller follows it, attachment metadata (§25.7), its solutions as summaries (number, status, author masked, first 280 characters), `canPropose`, `canEdit`, `canResubmit`, `url`. |
-| `get_solution` | One solution in full: description, cost vs benefits, status, author (masked) and `authors` (§39.10), dates (including `editedAt`), attachment metadata, `canEdit`, `canResubmit`, `url`. |
+| `get_solution` | One solution in full: description, cost vs benefits, status, author (masked) and `authors` (§39.10), dates (including `editedAt`), attachment metadata, `canEdit`, `canResubmit`, `url`; while impact tracking is on, `impact` and `canRecordImpact` (§48.8). |
 | `list_comments` | Comments on a challenge or a solution, oldest first, paginated; each row carries its §10.2 thread fields. Deleted comments appear as the web shows them. The text is the comment's Markdown as written, with each mention as `@` and the person's name (§44.7). |
 | `find_similar_challenges` | The §6.1 duplicate check: up to 5 visible matches for a title and description. |
 | `list_my_items` | The caller's own challenges and solutions (every item they are a co-author of, §39.10) with status and `canEdit` / `canResubmit` — including their `awaiting_triage` items, but never an item in the trash (§10.4), neither a trashed challenge nor a solution trashed on its own under a live one: the trash does not exist to an agent, the caller's own items included. |
 | `list_my_notifications` | The caller's §12.2 inbox, newest first, paginated, with read state. Read-only: nothing is marked read. |
 | `get_reference_data` | What a submission needs: the namespaces the caller can submit to, active impact areas, the active topics (id, name, description, §34.2), the statuses, field length limits, whether anonymous submission is available, and whether restricted content is available over MCP. |
 
-**Contribute (7)**
+**Contribute (8)**
 
 | Tool | Behavior |
 |---|---|
@@ -8731,6 +8753,7 @@ carry `readOnlyHint: false`, so clients ask the person before running them.
 | `resubmit` | §10.1 resubmit of the caller's own challenge or solution from `needs_improvement` to `in_review`. |
 | `post_comment` | §10.2 comment on a challenge or a solution the caller can see (with an optional `replyTo`). Never anonymous, as on the web. The text is Markdown (§44.3); an `@` in it is plain text and mentions nobody (§44.7). |
 | `set_follow` | §12.3: follow or unfollow a challenge or solution. Takes the wanted state (`true` / `false`) rather than toggling, so a retried call is harmless. |
+| `record_impact` | §48.8: records or replaces the impact of an `implemented` solution — hours saved, costs avoided and revenue won per year, and a note — for a caller who may record it (§48.3). Requires `baseUpdatedAt` from `get_solution` when an impact exists; a stale copy is refused. Never clears one. |
 
 Errors are MCP tool errors carrying the same plain message the API returns (§21.9 — no
 `§` references): a refused transition, a closed edit window, a challenge that is not
@@ -8765,7 +8788,7 @@ Errors are MCP tool errors carrying the same plain message the API returns (§21
   as before.
 - **Profiles, leaderboards and gamification.**
 
-**15 is the ceiling.** A sixteenth tool is a spec change, and the first answer to
+**16 is the ceiling** — 15 until impact tracking added `record_impact` (§48). A seventeenth tool is a spec change, and the first answer to
 pressure for more is to fold a capability into an existing tool.
 
 ### §25.7 Attachments
@@ -13113,6 +13136,9 @@ Top to bottom:
 - **Hover cards.** Real-user bubbles carry the directory card (§13.8) and anonymous
   ones never do. No directory card opens while a board card is being dragged, and a
   drag closes an open one.
+- **Impact (§48.8).** While impact tracking is on, a card in *Implemented* carries one
+  more muted line under the date: the recorded figures, or *"No impact recorded"* for a
+  viewer who may record it.
 - **Not on a card:** the solution's text, the challenge's reach (§41) or client name, a
   visibility chip, a *new* tag, a comment count, and any like, hype or follow control.
 
@@ -14342,9 +14368,333 @@ them; no other client gets a token.
 - *E2e:* an unknown identity URL is refused with the closing line, and a platform admin
   finds it under **Waiting for approval** and dismisses it.
 
+## §48 Impact tracking
+
+An `implemented` solution is where the process ends today: nothing records what the
+work was worth. **Impact tracking** lets the people closest to an implemented solution
+record what it delivers each year — hours saved, costs avoided, revenue won — and adds
+the figures up on Home.
+
+In this section a solution's **impact** is its one record of those figures. It has
+nothing to do with a challenge's *impact area* (§5), which is a category chosen at
+submission.
+
+### §48.1 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **The challenge's assignee, the solution's authors, and the namespace's and the platform's admins record impact.** Committee members as such do not. | The people who built it and the people who drove it know the number. A committee member reviews proposals and has no part in delivery. |
+| 2 | **Three fixed figures — hours saved, costs avoided, revenue won — each optional, at least one required, and a short note.** | Three figures that can each be added up. The note carries what a number cannot. A curated list of metric types would give Home one total per type. |
+| 3 | **Every figure is an estimate per year. One record per solution, edited in place.** | One comparable basis, and one form to keep current. Dated entries would be more exact and would not be kept up. |
+| 4 | **One currency for the whole platform, chosen by a platform admin. No conversion.** | A total needs one unit, and exchange rates are not this app's business. |
+| 5 | **No approval step.** Every recording and change is audited, the assignee and the admins can correct it, and the assignee and the namespace's admins are told when someone else records or changes it. | A review queue for a figure that anyone can see and an admin can fix would cost more than it protects. |
+| 6 | **Anyone who may record may edit; only namespace and platform admins may clear.** | Correcting a figure is ordinary. Removing the record is a moderation act. |
+| 7 | **Impact is shown to everyone who can see the solution.** | The totals on Home must be traceable to the solutions they come from. |
+| 8 | **Nothing outside the audit log says who recorded or changed it** — no name on the page, in a notice, in a tool result or in an export. | An author may be anonymous and may record their own solution's impact (invariant 3). |
+| 9 | **Impact counts only while its solution is `implemented`.** A solution moved out keeps its record, read-only and uncounted, and counts again on return. | A mistaken status change loses nothing, and no total counts work that is no longer implemented. |
+| 10 | **Home shows the three yearly totals as entered, per viewer.** No running "so far" figure. | Invariant 2. A prorated figure would be a number nobody typed. |
+| 11 | **One request to record, once per solution, plus a prompt on the page.** No reminder. | A reminder schedule is a feature of its own. The prompt stays until the impact is recorded. |
+| 12 | **Impact also appears on the implementation board, in the triage export, on profiles and through MCP,** where an agent may record it for its person. | The figure is only as useful as its reach. `record_impact` is the sixteenth tool (§25.6). |
+| 13 | **Each co-author's profile counts the full figures.** | Co-authors already share full credit (§39). Profile totals are per person and are never added across people. |
+| 14 | **No points, no badge, no leaderboard metric.** | Authors may record their own solution's impact. A reward would pay for a larger number. |
+| 15 | **A platform switch, on by default,** on a card that also holds the currency. | The feature shows nothing until someone records, so it is safe to ship on. An organization that does not want figures can turn it off. |
+
+### §48.2 The record
+
+A solution has at most one impact. It holds:
+
+| Field | Value |
+|---|---|
+| **Hours saved per year** | A whole number from 1 to 1,000,000, or empty. |
+| **Costs avoided per year** | A whole number of currency units from 1 to 1,000,000,000, or empty. |
+| **Revenue won per year** | A whole number of currency units from 1 to 1,000,000,000, or empty. |
+| **Note** | Plain text of at most 500 characters (§2.4), or empty. No Markdown and no mentions: an `@` is plain text. |
+
+- **At least one of the three figures** is required. A note alone is refused, and so is
+  a figure of 0, a negative number or a fraction: a figure that does not apply is left
+  empty.
+- **Money carries no currency of its own.** It is shown in the platform currency
+  (§48.10) at the moment it is read.
+- **Display.** A figure is shown with digit grouping and its unit after it: *"1,200
+  hours saved per year"*, *"30,000 EUR in costs avoided per year"*, *"5,000 EUR in
+  revenue won per year"*. The currency is always its three-letter code, never a symbol.
+- The record stores **no person**. Who recorded or changed it is in the audit log only
+  (decision 8).
+
+### §48.3 Who can record, edit and clear
+
+A caller **may record** a solution's impact when all of the following hold:
+
+1. impact tracking is on (§48.10);
+2. the solution's status is `implemented`;
+3. neither the solution nor its challenge is in the trash (§10.4);
+4. the caller can see the challenge under §4.3;
+5. the caller is the **challenge's assignee**, a **member of the solution's team**
+   (§39), an **admin of the challenge's namespace** or a **platform admin**.
+
+- **Recording and editing are one permission.** Whoever may record may change every
+  field of an existing record, whoever entered it.
+- **Clearing** removes the record. Only an admin of the challenge's namespace or a
+  platform admin may clear, under conditions 1 to 4.
+- **The challenge's status does not matter.** An `implemented` solution under a
+  challenge an admin has moved back to `valid` can still have its impact recorded.
+- **An author who can no longer see the challenge** gets the ordinary 404, as on every
+  other route.
+- Roles are resolved as everywhere else (invariant 1); the assignee and the team are
+  database rows.
+
+### §48.4 The Impact block
+
+On the solution, on its challenge's page (§13.1), an **Impact** block follows *cost vs
+benefits*. It is rendered only while impact tracking is on.
+
+- **Recorded, solution `implemented`.** The figures that are set, one per line as in
+  §48.2, then the note, then a muted *"Updated <date>"* through `useDateFmt()`. A viewer
+  who may record sees **Edit**; an admin who may clear also sees **Clear**.
+- **Not recorded, solution `implemented`.** A viewer who may record sees the prompt
+  *"What did this solution deliver? Record its impact."* with a **Record impact**
+  button. Everyone else sees no block at all.
+- **Recorded, solution not `implemented`.** The figures and the note, muted, with the
+  line *"Not counted while this solution is not implemented."* Nobody can edit or clear
+  it until the solution is `implemented` again (decision 9).
+- **Not recorded, solution not `implemented`.** No block.
+- **The form** is a dialog: three number fields labelled as in §48.2, each with the
+  hint *"Estimate per year"*, the two money fields followed by the currency code, the
+  note with its character counter, **Save** and **Cancel**. The same dialog serves a
+  first recording and an edit.
+- **A stale copy is refused.** An edit sends the `updatedAt` it was opened with; if the
+  record has changed since, or was cleared, the save is refused with *"The impact was
+  changed while you were editing. Reload to see the latest figures."* and nothing is
+  written. A first recording that finds a record already there is refused the same way.
+- **Clear** asks first: *"Remove the recorded impact of SOL-34? This cannot be
+  undone."*
+- A save that changes nothing writes nothing: no audit row, no notice, and `updatedAt`
+  stays.
+
+### §48.5 When impact counts
+
+A solution's impact **counts** toward a total when all of the following hold:
+
+1. impact tracking is on;
+2. the solution has an impact;
+3. the solution's status is `implemented`;
+4. neither the solution nor its challenge is in the trash.
+
+Every total in this section adds up counting impacts only, and each surface then
+applies its own visibility rule (§48.6, §48.7, §48.8). A figure that is empty adds
+nothing to its total.
+
+### §48.6 Home
+
+The authenticated dashboard (§13.2) gains a **Value delivered** card, directly below
+the KPI tiles and above the spotlight cards.
+
+- **What it adds up.** The counting impacts (§48.5) of the solutions whose challenge the
+  viewer can see under the **full** §4.3 predicate — the rule of the solution tiles. Two
+  viewers can see different totals (decision 10).
+- **What it shows.** Up to three figures — *Hours saved per year*, *Costs avoided per
+  year*, *Revenue won per year* — the money ones with the currency code. A total of zero
+  is left out. Under them, a muted line: *"Estimates per year, from 12 implemented
+  solutions."* (*"from 1 implemented solution"* for one).
+- **Omitted entirely,** like Featured, when no impact counts for the viewer or impact
+  tracking is off: no heading and no empty state.
+- **No link and no breakdown.** The card names no solution, namespace or person.
+- **Invariant 2.** `/api/dashboard` carries `impact` only when something counts for the
+  viewer, and never a total across viewers, a count of hidden solutions or an
+  unfiltered figure beside a filtered one.
+- The signed-out Home is unchanged.
+
+### §48.7 Profile
+
+A profile (§13.5) gains an **Impact** section while impact tracking is on.
+
+- **Own profile.** The totals of the counting impacts of every solution the owner is on
+  the team of, anonymous ones included, since only the owner sees this view.
+- **Another person's profile.** The totals of the counting impacts of the solutions that
+  the §13.5 org-visible test lists for that person — so never an anonymous solution and
+  never one under a restricted challenge.
+- **Team credit.** A co-authored solution counts in full on each member's profile
+  (decision 13).
+- The section shows the same three figures and the same muted line as the Home card,
+  and is omitted when nothing counts.
+- It does not follow the *Show my level and badges to others* switch (§23.9): impact is
+  not gamification.
+
+### §48.8 Other surfaces
+
+- **Implementation board (§46.4).** A card in *Implemented* whose solution has an impact
+  shows one more muted line under the date, with the figures that are set in short form:
+  *"1,200 h · 30,000 EUR avoided · 5,000 EUR won per year"*. A card without one shows
+  *"No impact recorded"* to a viewer who may record it, and nothing to anyone else. The
+  line is text, not a control: the card opens the solution as before. Cards in the
+  in-progress columns show neither.
+- **Triage export (§14.1).** The CSV gains three columns after *Duplicate of*: **Hours
+  saved per year**, **Costs avoided per year (EUR)** and **Revenue won per year (EUR)**,
+  the headers carrying the current currency code. A challenge's row carries the counting
+  impact of its `implemented` solution, and empty cells otherwise. The note is not
+  exported. While impact tracking is off the three columns are absent.
+- **MCP (§25.6).** `get_solution` carries `impact` (the three figures, the note, the
+  currency and `updatedAt`) and `canRecordImpact`. A new write tool, **`record_impact`**,
+  records or replaces a solution's impact for its person under §48.3 and the stale-copy
+  rule: it takes the solution's number, the three figures, the note and, for an existing
+  record, `baseUpdatedAt` from `get_solution`. No tool clears an impact. While impact
+  tracking is off, `get_solution` carries neither field and `record_impact` returns the
+  API's refusal. Sixteen tools.
+- **Not touched:** the gallery, search, the leaderboard, points and badges (§23), hype
+  (§26), channel webhooks (§12.4), every AI task (§22) and the public form (§24).
+
+### §48.9 Notifications — events 31 and 32
+
+**Event 31 — asked to record impact.**
+
+- **When.** At a solution's entry into `implemented`, after commit, when impact tracking
+  is on, the solution has no impact, and it has never been asked for before
+  (`solutions.impact_asked_at` is null). The write sets `impact_asked_at`, so a solution
+  is asked for **once**, whatever happens to its status afterwards.
+- **Who.** The challenge's assignee and every member of the solution's team — never the
+  person who made the status change, and nobody the §12.1 rules drop (a recipient who
+  cannot see the challenge, a deactivated or erased user).
+- **Text.** Subject *"What did SOL-34 deliver?"*; the body names the challenge's title
+  and both numbers and links to the solution (`/challenges/:number#SOL-<n>`).
+- **Class.** Actionable: immediate, never digested, not mutable.
+- Nothing is written while impact tracking is off, and nothing is backfilled when it is
+  switched on: the prompt on the page (§48.4) covers those solutions.
+
+**Event 32 — impact recorded, changed or cleared.**
+
+- **When.** After commit of a recording, a change or a clear.
+- **Who.** The challenge's assignee and the admins of the challenge's namespace — never
+  the actor, and nobody the §12.1 rules drop. Platform admins as such and the solution's
+  authors are not told.
+- **Text.** *"The impact of SOL-34 was recorded."*, *"…was changed."* or *"…was
+  removed."*, with the link. It carries no figures and **names nobody** (decision 8).
+- **Class.** Follower-type: it honors the e-mail opt-out and the digest choice, has no
+  preference of its own, and is coalesced per solution in the inbox like events 6 and
+  16.
+
+Both rows carry the solution and its challenge as columns (§5), so the read-time gates
+of §12.1 apply.
+
+### §48.10 Platform settings (§14.3)
+
+An **Impact tracking** card on `/admin/settings` with:
+
+- **The switch,** *"Impact tracking"*, **on by default**, with the line *"Let the
+  assignee, the authors and admins record what an implemented solution delivers each
+  year, and show the totals on Home."* Audited as `settings.impact_enabled_changed`
+  (`after: { enabled }`).
+- **The currency,** a select of ISO 4217 codes (those `Intl.supportedValuesOf
+  ("currency")` lists), default **`EUR`**, with the line *"Money figures are shown in
+  this currency. Changing it relabels existing figures; it does not convert them."*
+  Audited as `settings.impact_currency_changed` (`before: { currency }`, `after:
+  { currency }`). The select stays editable while the switch is off.
+
+**Off:** the Impact block, the Home card, the profile section, the board line and the
+export columns are hidden; the payload fields are absent; both routes answer **404**;
+no event 31 or 32 is written. Every record is kept, so turning it back on shows the
+same figures at once.
+
+### §48.11 Visibility, anonymity and lifecycle
+
+- **Invariant 2.** An impact is part of its solution's payload and travels with the
+  solution's visibility. Each total is computed per viewer (§48.6) or under the
+  org-visible test (§48.7). Nothing adds up impacts across solutions the viewer cannot
+  see.
+- **Invariant 3.** No surface names the recorder (decision 8), and both notices are
+  written without one. An anonymous solution's impact is shown like any other, and the
+  solution stays masked beside it. In the audit log the actor is the real user, as for
+  an anonymous author's edit (§9, §15).
+- **Leaving `implemented`.** The record is kept, read-only and uncounted (decision 9).
+  Nothing is written to it, and no notice is sent. It counts again when the solution is
+  `implemented` again, without a second event 31.
+- **Trash (§10.4).** A trashed solution, or one under a trashed challenge, counts
+  nowhere and cannot have its impact recorded or changed. The record returns with the
+  restore.
+- **Delete (§10.3).** The cascade removes the record with its solution. The audit rows
+  that recorded it stay.
+- **Visibility change (§4.3).** Nothing is rewritten; the per-viewer filter does the
+  rest.
+- **Reassignment.** The new assignee may record and edit from that moment, and the
+  former one no longer may unless another rule of §48.3 admits them.
+- **A team change (§39).** A member added to the solution's team may record from then
+  on; a removed one no longer may. Profile totals follow the team as it is at the read.
+- **Deactivation and erasure (§3).** The record holds no person, so there is nothing to
+  scrub. The note is free text and is kept.
+- **Archived namespace (§4.1).** Impact is recorded and counted as usual.
+- **Changing the currency** rewrites no record (§48.10).
+
+### §48.12 Data model, API, audit, tests
+
+- **Migration.**
+  - **`solution_impacts`** — `solution_id` (primary key, references `solutions`,
+    `ON DELETE CASCADE`), `hours_saved_per_year` (integer, null), `cost_avoided_per_year`
+    (bigint, null), `revenue_per_year` (bigint, null), `note` (text, null, ≤ 500),
+    `created_at` and `updated_at` (`timestamptz`, not null). Checks: at least one of the
+    three figures is not null, and each lies in its §48.2 range. The app role gets
+    SELECT, INSERT, UPDATE and DELETE.
+  - **`solutions`** gains **`impact_asked_at`** (`timestamptz`, null).
+  - **`platform_settings`** gains **`impact_enabled`** (default **true**) and
+    **`impact_currency`** (default **`EUR`**).
+  - Two notification types, for events 31 and 32.
+- **`@innobox/shared/impact`** holds the ranges, the note limit, the validation, the
+  may-record and may-clear rules, the counting rule, the formatting of a figure in its
+  long and short forms and every string of this section.
+- **API (§16).**
+  - `PUT /api/solutions/:number/impact` — body `{ hoursSavedPerYear?,
+    costAvoidedPerYear?, revenuePerYear?, note?, baseUpdatedAt? }`; a missing or `null`
+    figure is empty. **200** with the record. **404** for a caller who cannot see the
+    solution, and while impact tracking is off; **403** for one who may not record;
+    **409** while the solution is not `implemented` or is in the trash; **409** for a
+    stale or missing `baseUpdatedAt` on an existing record, and for a `baseUpdatedAt`
+    sent when there is none; **422** for a figure out of range, no figure at all, or a
+    note over the limit. The 404 comes before the 403, and the 403 before the 409s.
+  - `DELETE /api/solutions/:number/impact` — a namespace or platform admin. **204**;
+    the same 404, 403 and status 409 as above; **404** when there is no record.
+  - The solution in the challenge detail payload gains `impact` (`{ hoursSavedPerYear,
+    costAvoidedPerYear, revenuePerYear, note, currency, updatedAt }`, absent when there
+    is none), `canRecordImpact` and `canClearImpact`,
+    and — only for a viewer who may record — `impactCurrency`, the platform currency the
+    form labels its money fields with before any record exists.
+  - `/api/dashboard` gains `impact` (`{ hoursSavedPerYear, costAvoidedPerYear,
+    revenuePerYear, solutionCount, currency }`, §48.6); the profile payload gains the
+    same shape (§48.7); a card of `GET /api/implementation-board` in *Implemented* gains
+    `impact` and `canRecordImpact` (§48.8).
+  - All of these fields are absent while impact tracking is off.
+- **Audit (§15).** `solution.impact_recorded` (`after`: the four fields),
+  `solution.impact_changed` (`before` and `after`: the fields that changed),
+  `solution.impact_cleared` (`before`: the four fields), and the two settings actions of
+  §48.10. A refused request writes nothing. An agent's recording is audited as any MCP write is
+  (§25.13).
+- **Tests.**
+  - *Unit:* the validation — each range edge, 0, a negative, a fraction, no figure, a
+    note alone, the note limit; the may-record rule for each role, each solution status,
+    the trash and the switch; may-clear for admins only; the counting rule; the long and
+    short forms of each figure, with one, two and three set; the Home line for one and
+    for several solutions; the stale-copy check.
+  - *Integration:* each of the five kinds of caller records, and a committee member and
+    a bystander are refused; an edit by a second person replaces the first's figures; a
+    stale `baseUpdatedAt` is 409 and writes nothing; a clear by an author is 403 and by
+    an admin removes the row; a solution that is not `implemented` is 409, and its
+    record survives a move out and counts again on return; Home's totals for an `org`
+    challenge, and for a `namespace` one as a member and as an outsider, who gets
+    neither the figures nor the count; a trashed solution leaves the totals and returns;
+    the delete cascade removes the row; the profile counts a co-authored solution in
+    full on each member, leaves an anonymous one out of another person's view and keeps
+    it in the owner's; the board card's line and its marker; the export's three columns
+    and their absence while off; event 31 to the assignee and the team but not the
+    actor, once only across a second implementation, and not while off; event 32 to the
+    assignee and the namespace's admins but not the actor, with no name in the row, for
+    an anonymous author too; every field absent and both routes 404 while off, with the
+    rows kept; the currency change relabels and rewrites no row; `get_solution` and
+    `record_impact` under the same rules.
+  - *E2e:* an admin implements a solution; its author finds the prompt, records 1,200
+    hours and a note, and the block shows them; user B, who has no role, sees the
+    figures and no **Edit**; Home shows *1,200* under *Hours saved per year*; the admin
+    clears the impact, and the Home card is gone.
+
 ---
 
-## §48 Year in review
+## §49 Year in review
 
 Once a year InnoBox gives each person a **private recap** of their calendar year: what
 they raised, what they solved, the recognition they earned and where they finished among
@@ -14354,7 +14704,7 @@ what lets it count everything they did — their anonymous and restricted-namesp
 included. It is recognition and nothing else: it stores no numbers and decides no
 ranking, status or permission.
 
-### §48.1 Decisions
+### §49.1 Decisions
 
 | # | Decision | Why |
 |---|---|---|
@@ -14364,7 +14714,7 @@ ranking, status or permission.
 | 4 | **The person's own anonymous items count, and can be named, tagged *Anonymous*.** Points and badges still exclude them until a self-reveal (§23). | The one reader already knows what they wrote, so leaving it out would only understate their year. The tag is a warning before a screenshot. Invariant 3 is about everyone else, and nobody else can open the page. |
 | 5 | **An item that did not succeed counts in the totals and is never spotlighted.** A withdrawn one counts nowhere. | It is recognition, not a report card. A withdrawal is the author taking the item back. |
 | 6 | **Computed live on every read; nothing is stored.** A past year can still change. | No snapshot table, nothing extra to erase, and no highlight left pointing at an item that has since gone. Levels are computed on read for the same reason (§23.3). |
-| 7 | **Rank is the person's place in the year's top 10, by the leaderboard's own rule — or nothing.** | A top-10 place is good news; anything lower would discourage. The public rule is forced: see §48.6. |
+| 7 | **Rank is the person's place in the year's top 10, by the leaderboard's own rule — or nothing.** | A top-10 place is good news; anything lower would discourage. The public rule is forced: see §49.6. |
 | 8 | **"What you solved" covers authors and the assignee.** No tallies for committee members or admins. | It matches §23, which rewards the assignee and deliberately gives nothing for moving a status. |
 | 9 | **One scrolling page per year**, with a year picker. | Static, accessible and cheap to test. No slideshow. |
 | 10 | **Announced once per person per year** — in-app, by one e-mail and by a card on Home until 31 January — **and only to people with something to show.** | E-mail reaches people who have not opened InnoBox for months. Nobody is mailed a recap of nothing. |
@@ -14374,7 +14724,7 @@ ranking, status or permission.
 | 14 | **No sharing.** No share card, export, download or public link. | A shared version would need the second set of numbers decision 3 avoids. A person can take a screenshot. |
 | 15 | **No preference, no points, no badge, nothing through MCP.** | It happens once a year, and the e-mail switch already governs its one e-mail. Rewarding a page view would be noise. |
 
-### §48.2 The year, and when it opens
+### §49.2 The year, and when it opens
 
 - **The year** `Y` runs from `Y-01-01T00:00:00Z` up to, but not including,
   `(Y+1)-01-01T00:00:00Z`. Every date test in this section uses these bounds — never the
@@ -14394,7 +14744,7 @@ ranking, status or permission.
   in (§23.2); a person who leaves a co-author team stops counting that item (§39.9); a
   like that is taken back is no longer counted. Nothing is snapshotted on 1 January.
 
-### §48.3 What is counted
+### §49.3 What is counted
 
 Two definitions serve every number.
 
@@ -14438,14 +14788,14 @@ Two definitions serve every number.
   anonymous item counts here while it earns no points (§23.2), and why the totals on this
   page can be higher than the person's public profile shows (§13.5).
 
-### §48.4 The page — `/year-in-review/:year`
+### §49.4 The page — `/year-in-review/:year`
 
 Auth-required like every page. `/year-in-review` opens the person's latest year; while
 they have none, it shows *"Your year in review opens on 1 December."* An unknown year
-(§48.2) shows the generic not-found state.
+(§49.2) shows the generic not-found state.
 
 - **Header.** The title **"Your 2026 in InnoBox"**; the *so far* line while the year is
-  running (§48.2); a **year picker** listing the person's years, shown only when there is
+  running (§49.2); a **year picker** listing the person's years, shown only when there is
   more than one; and the muted line *"Only you can see this page."* When the totals
   include anonymous items the line continues *"It includes 2 items you submitted
   anonymously."* (*"1 item"* for one).
@@ -14454,18 +14804,18 @@ they have none, it shows *"Your year in review opens on 1 December."* An unknown
   1. **What you raised** — *Challenges raised*, *Validated*, *Solved*.
   2. **What you solved** — *Solutions proposed*, *Validated*, *Implemented*, *Solved as
      assignee*.
-  3. **Highlights** — up to four named items (§48.5).
+  3. **Highlights** — up to four named items (§49.5).
   4. **Along the way** — *Likes received*, *Hypes received*, *Comments posted*,
      *Challenges that affect you*, *Invitations that paid off*.
   5. **Recognition** — points, level and badges (below).
-  6. **Where you finished** — the person's top-10 places (§48.6).
+  6. **Where you finished** — the person's top-10 places (§49.6).
 - **Nothing at zero.** A tile whose number is 0 is not rendered. A section with nothing
   to render is left out, heading included. When no section is left the page shows the
   **empty state** in their place: *"Nothing to look back on for 2026 yet."* with a
   **Raise a challenge** link to `/challenges/new` while the year is running, and
   *"Nothing to look back on for 2026."* with no link once it is over. This test — at
-  least one thing to render — is what §48.8 means by *something to show*.
-- **Recognition**, rendered only while gamification is on (§48.9):
+  least one thing to render — is what §49.8 means by *something to show*.
+- **Recognition**, rendered only while gamification is on (§49.9):
   - **Points earned** — the sum of the person's ledger points with `occurred_at` in the
     year: every row, as the level total counts them (§23.2).
   - **Level** — the level the person held when the year ended (from every point with
@@ -14481,7 +14831,7 @@ they have none, it shows *"Your year in review opens on 1 December."* An unknown
 - **Plain.** Numbers are text; a tile's number and label form one accessible name. No
   count-up or reveal animation. Below the tablet width the tiles wrap two to a row.
 
-### §48.5 Highlights
+### §49.5 Highlights
 
 Up to four rows, in this order, each present only when it has a winner.
 
@@ -14507,9 +14857,9 @@ Up to four rows, in this order, each present only when it has a winner.
 - **The Anonymous tag.** A row for an anonymous item carries a muted **Anonymous** tag,
   with the tooltip *"You submitted this anonymously. Only you see it here."*
 - One item may win more than one highlight.
-- *Most hyped* exists only while hype is on (§48.9).
+- *Most hyped* exists only while hype is on (§49.9).
 
-### §48.6 Where you finished
+### §49.6 Where you finished
 
 - **The year's boards.** For each §13.3 metric — solutions implemented, challenges
   submitted, solutions proposed, likes received and, while gamification is on, points —
@@ -14537,26 +14887,26 @@ Up to four rows, in this order, each present only when it has a winner.
   the caller's own places, and no leader badge is given for a year (§23.5). The five
   boards of a year are cached as the leaderboard's are.
 
-### §48.7 Finding it
+### §49.7 Finding it
 
 - **Account menu.** A **Year in review** item directly below **My profile**, shown while
-  the feature is on (§48.9). It opens `/year-in-review`.
+  the feature is on (§49.9). It opens `/year-in-review`.
 - **Home card.** A card at the top of the authenticated Home dashboard, above Featured
   (§13.2): **"Your 2026 in InnoBox is ready"**, the line *"See what you raised, what you
   solved and what you earned this year."* and the button **See your year**. It is shown
   while **all** of these hold: the feature is on; the announcement window of that year is
-  open (§48.8); the person has been told about that year (`year_in_review_announced`);
+  open (§49.8); the person has been told about that year (`year_in_review_announced`);
   and they have not opened its page yet (`year_in_review_seen`). There is no dismiss
   control: opening the page removes the card, and it goes on 1 February in any case.
 - **Opening a year's page** records it as seen — `year_in_review_seen` becomes that year
-  unless it already holds a later one — and marks the person's event-31 row for that
+  unless it already holds a later one — and marks the person's event-33 row for that
   year read.
 - **Nowhere else.** No tile on the profile, no nav item, no Quick start step, and no
   mention on anyone's public profile or hover card.
 
-### §48.8 Notifications — event 31
+### §49.8 Notifications — event 33
 
-**Event 31 — "Year in review ready."** A new row of the §12.1 matrix.
+**Event 33 — "Year in review ready."** A new row of the §12.1 matrix.
 
 - **The window** of year `Y` runs from `Y-12-01T00:00:00Z` up to, but not including,
   `(Y+1)-02-01T00:00:00Z`. Only one year's window is ever open.
@@ -14564,8 +14914,8 @@ Up to four rows, in this order, each present only when it has a winner.
   after **06:00 UTC** (the §12.1 daily slot) on every day of the window while the feature
   is on.
 - **Recipients.** Every active, not-erased person whose `year_in_review_announced` is not
-  `Y` and whose recap for `Y` has **something to show** at that moment (§48.4) — judged
-  by the same shared rule the page uses, under the same switches (§48.9).
+  `Y` and whose recap for `Y` has **something to show** at that moment (§49.4) — judged
+  by the same shared rule the page uses, under the same switches (§49.9).
 - **Once per person per year.** The marker is set to `Y` in the transaction that writes
   the rows, so a retried or overlapping run tells nobody twice.
 - **What follows from that** (decision 12):
@@ -14589,7 +14939,7 @@ Up to four rows, in this order, each present only when it has a winner.
 - **Not written** while the feature is off, for a person with nothing to show, or to a
   deactivated or erased person (§12.1). No channel webhook (§12.4 is unchanged).
 
-### §48.9 The switches
+### §49.9 The switches
 
 - **Year in review.** A **Year in review** card on `/admin/settings` with one switch,
   **"Year in review"**, **on by default**, and the line *"Each December everyone gets a
@@ -14600,18 +14950,18 @@ Up to four rows, in this order, each present only when it has a winner.
   inside a window tells only the people who have not been told.
 - **Gamification off (§23.10).** The *Recognition* section and the points place are left
   out, and neither counts as something to show. Everything else is unchanged; *solved as
-  assignee* and *invitations that paid off* still count (§48.3).
+  assignee* and *invitations that paid off* still count (§49.3).
 - **Hype off (§26.8).** The *Hypes received* tile and the *Most hyped* highlight are left
   out.
 - The feature needs neither of the other two switches.
 
-### §48.10 Visibility, anonymity and lifecycle
+### §49.10 Visibility, anonymity and lifecycle
 
 - **Invariant 2.** No route takes a user id: the page and its API return the caller's own
   recap and nothing else, for every role. The totals count the caller's own items, which
-  they wrote. A highlight names an item only while the caller can see it (§48.5). The
-  rank follows the public rule (§48.6). The e-mail and the inbox line carry no content
-  (§48.8).
+  they wrote. A highlight names an item only while the caller can see it (§49.5). The
+  rank follows the public rule (§49.6). The e-mail and the inbox line carry no content
+  (§49.8).
 - **Invariant 3.** An anonymous item appears here only to its own author, on a page
   nobody else can request; no reveal is involved and none is recorded. The feature writes
   nothing that could tie a person to an anonymous item: no ledger row, no badge, no
@@ -14620,8 +14970,8 @@ Up to four rows, in this order, each present only when it has a winner.
 - **Restricted namespaces.** The totals count restricted work in full, to the person who
   did it. A person who has since left a namespace keeps the counts and loses the named
   highlights of items they can no longer see.
-- **Trash, delete, withdrawal and restore** take effect on the next read (§48.2). The two
-  ledger numbers are the exception: they outlive a deleted item (§48.3).
+- **Trash, delete, withdrawal and restore** take effect on the next read (§49.2). The two
+  ledger numbers are the exception: they outlive a deleted item (§49.3).
 - **Self-reveal (§9).** The item loses its *Anonymous* tag, and its replayed awards join
   the points and badges of the years they were earned in (§23.2). The year's boards count
   it from then on.
@@ -14629,15 +14979,15 @@ Up to four rows, in this order, each present only when it has a winner.
   the moment they joined; a person who has left counts it nowhere, and keeps the points it
   earned them (§39.9).
 - **Marked as a duplicate (§42).** The challenge still counts under *Challenges raised*
-  and wins no highlight (§48.5).
+  and wins no highlight (§49.5).
 - **Deactivation (§3).** A deactivated person cannot sign in and is not told (§12.1). If
   they are reactivated inside the window they are told at the next run.
 - **Erasure (§3)** resets the two markers. Nothing else of this feature is stored; the
   ledger rows and badges go with the §23 erasure, and an erased person has no recap.
-- **Agents (§25).** No tool reads or opens a recap; there are still 15 tools. Event 31
+- **Agents (§25).** No tool reads or opens a recap; there are still 16 tools. Event 33
   appears in `list_my_notifications` like any inbox row, and carries no content.
 
-### §48.11 Data model (migration 0067)
+### §49.11 Data model (migration 0068)
 
 - **`users`** gains **`year_in_review_announced`** and **`year_in_review_seen`** — both
   smallint, nullable: the latest year the person was told about, and the latest year
@@ -14651,7 +15001,7 @@ Up to four rows, in this order, each present only when it has a winner.
   opening moment, the announcement window, a person's list of years, and the
   nothing-at-zero test that decides whether there is something to show.
 
-### §48.12 API, audit, tests, release
+### §49.12 API, audit, tests, release
 
 - **API (§16).**
   - `GET /api/me/year-in-review/:year` — the caller's recap: `year`, `years` (theirs,
@@ -14665,14 +15015,14 @@ Up to four rows, in this order, each present only when it has a winner.
     gamification is off) and `ranks: [{ metric, place }]` (places 1–10 only). Session;
     `Cache-Control: private, no-store`. **404** while the feature is off and for an
     unknown year — one that is malformed, not open yet, or before the caller's first
-    (§48.2).
+    (§49.2).
   - `POST /api/me/year-in-review/:year/seen` — records the year as seen and reads its
-    event-31 row (§48.7). **204**; the same 404s. `Origin`-checked, the `mutation`
+    event-33 row (§49.7). **204**; the same 404s. `Origin`-checked, the `mutation`
     bucket.
   - `GET /api/me` gains **`yearInReview: { year } | null`** — `null` while the feature is
     off, otherwise the caller's latest year, itself `null` while they have none.
   - `GET /api/dashboard` gains **`yearInReview: { year } | null`** — set only while the
-    Home card is due (§48.7).
+    Home card is due (§49.7).
   - `PATCH /api/admin/settings` accepts **`yearInReviewEnabled`**.
   - No route takes a user id, `GET /api/leaderboards` is unchanged, and nothing is added
     to `/mcp`.
@@ -14680,7 +15030,7 @@ Up to four rows, in this order, each present only when it has a winner.
   **`year_in_review.announced`** — actor the system, `after: { year, people }`, a count
   only — one row for each daily run that told at least one person. Both sit under the
   Admin chip (`year_in_review.*` joins its patterns). Opening a page, the seen marker and
-  event 31 itself are not audited.
+  event 33 itself are not audited.
 - **Tests.**
   - *Unit:* the year's bounds at both edges (an event at `23:59:59.999Z` on 31 December
     and one at `00:00:00Z` on 1 January); the opening moment and the announcement
@@ -14689,9 +15039,9 @@ Up to four rows, in this order, each present only when it has a winner.
     section and the empty state, with gamification and hype each on and off; the level
     pair when it changes and when it does not; the highlight rules — the minimum figures,
     the tie-break, the setback exclusion, and the skip to the next visible item; the
-    place line for places 1, 10 and 11; event 31's class and copy, with no number, item
+    place line for places 1, 10 and 11; event 33's class and copy, with no number, item
     or name in either part.
-  - *Integration:* each number of §48.3 against seeded rows, including a challenge raised
+  - *Integration:* each number of §49.3 against seeded rows, including a challenge raised
     in one year and solved in the next, a late joiner counted from the join, and a person
     who left a team counting nothing; a withdrawn and a trashed item counted nowhere, and
     a restored one counted again; a rejected and a duplicate item counted under raised
@@ -14709,7 +15059,7 @@ Up to four rows, in this order, each present only when it has a winner.
     person's data; the daily job tells an eligible person once, skips a person with
     nothing to show and tells them on the run after they gain something, writes nothing
     outside the window or with the feature off, tells nobody twice across two overlapping
-    runs, and skips a deactivated and an erased person; event 31 honours the e-mail
+    runs, and skips a deactivated and an erased person; event 33 honours the e-mail
     switch and is not held for a digest; the seen call sets the marker, reads the inbox
     row and removes the Home card, and never lowers a later marker; `me` and `dashboard`
     carry their blocks; the switch is audited and the job's audit row carries a count

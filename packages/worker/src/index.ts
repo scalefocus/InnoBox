@@ -314,7 +314,7 @@ const leaderElection = startLeaderElection(dbUrl, {
     void runTrashPurge();
     trashPurgeInterval = setInterval(runTrashPurge, TRASH_PURGE_INTERVAL_MS);
 
-    // §48.8 the year in review announcement (event 31): checked every 15 minutes, run once per UTC
+    // §49.8 the year in review announcement (event 33): checked every 15 minutes, run once per UTC
     // day at the first pass at or after 06:00, inside the 1 December – 31 January window. Pure DB.
     const announceYear = createDailyAnnouncer(pool);
     const runYearInReview = async () => {

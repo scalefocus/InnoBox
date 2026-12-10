@@ -126,7 +126,15 @@ export const NOTIFICATION_TYPES = [
   // for — that one person only. Immediate, never digested, not mutable; names no item either. The
   // key is kept from v1.33.0, where the step was called "verify".
   "mcp_client_verified",
-  // §12.1 event 31 / §48.8: your year in review is ready — one per person per year, written by the
+  // §12.1 event 31 / §48.9: a solution was implemented and nobody has recorded what it delivered —
+  // the challenge's assignee and the solution's authors, once per solution. Immediate, never
+  // digested, not mutable.
+  "impact_asked",
+  // §12.1 event 32 / §48.9: a solution's impact was recorded, changed or cleared — the challenge's
+  // assignee and its namespace's admins, never the actor. Names nobody and carries no figures;
+  // coalesced per solution while unread like hyped, e-mailed (digestable).
+  "impact_changed",
+  // §12.1 event 33 / §49.8: your year in review is ready — one per person per year, written by the
   // worker's daily announcement job. Immediate, never digested, not mutable; names no item and no
   // number.
   "year_in_review",

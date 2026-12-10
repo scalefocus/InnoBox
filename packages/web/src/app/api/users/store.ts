@@ -287,7 +287,7 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
               quick_start_seen_at = null,
               whats_new_seen_version = null,   -- §13.9 What's new marker
               whats_new_since_date = null,     -- and its one-time rollout boundary
-              year_in_review_announced = null, -- §48.10 the year in review's two markers
+              year_in_review_announced = null, -- §49.10 the year in review's two markers
               year_in_review_seen = null,
               email_notifications_enabled = false,
               notify_followed_comments = default,

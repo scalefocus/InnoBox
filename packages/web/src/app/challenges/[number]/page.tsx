@@ -45,6 +45,7 @@ import { duplicateCommentsNotice } from "@innobox/shared/duplicates";
 import { AlsoRaisedAs, DuplicateBanner, MarkDuplicateButton, type DuplicateRef } from "@/components/MarkDuplicate";
 import { MentionText, MentionTextarea, MentionedRow, mentionedPeople, useMentions, type MentionView } from "@/components/Mentions";
 import type { SolutionStatus } from "@innobox/shared";
+import { ImpactBlock, type ImpactFields } from "@/components/Impact";
 
 interface MaskedAuthor {
   userId: string | null;
@@ -76,7 +77,7 @@ interface AttachmentItem {
 }
 
 /** §26.11: present only while hype is on. */
-interface SolutionItem extends Partial<HypeFields> {
+interface SolutionItem extends Partial<HypeFields>, ImpactFields {
   id: string;
   number: string;
   /** §43.2: display text — each mention reads `@` and the person's current name. */
@@ -665,6 +666,8 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
           <strong>Cost vs. benefits:</strong> <MentionText text={s.costVsBenefits} mentions={s.mentions} field="costVsBenefits" />
         </p>
       )}
+      {/* §48.4: what the implemented solution delivers each year — after cost vs. benefits. */}
+      <ImpactBlock solution={s} onChanged={onChanged} onError={notify} />
       {s.canOverrideStatus && (
         <select
           className="field"

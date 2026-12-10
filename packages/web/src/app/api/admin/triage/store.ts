@@ -21,6 +21,7 @@ import {
   solutionTeamJsonSql,
   viaAgentOf,
   type ChallengeStatus,
+  type ImpactFigures,
   type MaskedAuthor,
   type RoleSet,
   type TeamMemberRow,
@@ -28,6 +29,8 @@ import {
   type ViaAgent,
 } from "@innobox/shared";
 import { appendAudit } from "../../../../lib/audit";
+import { getImpactSettings } from "../../../../lib/impact-settings";
+import { countingImpactByChallenge } from "../../../../lib/impact-totals";
 import type { NotifyContext } from "../../../../lib/notify";
 import { logNotifyFailure, notifyAssignmentChanged, notifyChallengeStatusChanged, notifyTopicFollowers } from "../../../../lib/notify-events";
 import { attachDuplicateRefs, setChallengeAssigneeLean, setChallengeStatusLean, teamNameMatchSql, type DuplicateRef, type Viewer } from "../../challenges/store";
@@ -71,6 +74,8 @@ export interface TriageRow {
   affectedPeople: number;
   /** §42.5: a duplicate's original — only when the admin can see it (the export's Duplicate of). */
   duplicateOf: DuplicateRef | null;
+  /** §48.8: the counting impact of the challenge's implemented solution — set by the export only. */
+  impact?: ImpactFigures | null;
 }
 
 /** §41.5: the queue's one sort — newest first (the default) or by reach. */
@@ -393,7 +398,11 @@ export { canAssignAtStatus };
 
 /** The full filtered set (not the paginated queue view), capped at TRIAGE_EXPORT_MAX —
  *  exports must capture everything matching the filter, not just one page of it. */
-export async function exportTriageCsv(pool: Pool, admin: Viewer, filters: TriageFilters): Promise<{ rows: TriageRow[] }> {
+export async function exportTriageCsv(
+  pool: Pool,
+  admin: Viewer,
+  filters: TriageFilters,
+): Promise<{ rows: TriageRow[]; /** §48.8: the platform currency while impact tracking is on, else null — no impact columns. */ impactCurrency: string | null }> {
   const query = buildTriageQuery(admin, filters);
   const raw = query
     ? (
@@ -406,6 +415,14 @@ export async function exportTriageCsv(pool: Pool, admin: Viewer, filters: Triage
     : [];
   // §42.5: the Duplicate of column names the original only when the exporter can see it.
   const rows = await withDuplicateRefs(pool, admin, raw, raw.map((r) => toTriageRow(r)));
+  // §48.8: three columns carry the counting impact of each challenge's implemented solution.
+  const impactSettings = await getImpactSettings(pool);
+  if (impactSettings.enabled) {
+    const impacts = await countingImpactByChallenge(pool, raw.map((r) => r.number));
+    raw.forEach((r, i) => {
+      rows[i]!.impact = impacts.get(r.number) ?? null;
+    });
+  }
 
   await appendAudit(pool, {
     actorUserId: admin.userId,
@@ -415,7 +432,7 @@ export async function exportTriageCsv(pool: Pool, admin: Viewer, filters: Triage
     targetType: "challenge",
     after: { filters, rowCount: rows.length },
   });
-  return { rows };
+  return { rows, impactCurrency: impactSettings.enabled ? impactSettings.currency : null };
 }
 
 // ── Attention badge (§14.4) ──────────────────────────────────────────────────────────────

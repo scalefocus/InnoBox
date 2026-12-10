@@ -70,8 +70,8 @@ test("tool errors never carry a spec reference", () => {
   assert.ok(!JSON.stringify(content).includes("§"));
 });
 
-test("the catalogue: exactly 15 tools, 8 read + 7 contribute, prefixed, with read-only hints", () => {
-  assert.equal(TOOLS.length, 15, "15 is the ceiling — a sixteenth tool is a spec change");
+test("the catalogue: exactly 16 tools, 8 read + 8 contribute, prefixed, with read-only hints", () => {
+  assert.equal(TOOLS.length, 16, "16 is the ceiling — a seventeenth tool is a spec change");
   const read = TOOLS.filter((t) => t.readOnly).map((t) => t.name).sort();
   const write = TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort();
   assert.deepEqual(read, [
@@ -84,7 +84,7 @@ test("the catalogue: exactly 15 tools, 8 read + 7 contribute, prefixed, with rea
     "list_my_notifications",
     "search_challenges",
   ]);
-  assert.deepEqual(write, ["edit_challenge", "edit_solution", "post_comment", "propose_solution", "resubmit", "set_follow", "submit_challenge"]);
+  assert.deepEqual(write, ["edit_challenge", "edit_solution", "post_comment", "propose_solution", "record_impact", "resubmit", "set_follow", "submit_challenge"]);
   for (const t of toolListing()) {
     assert.ok(String(t.name).startsWith(TOOL_PREFIX));
     const annotations = t.annotations as { readOnlyHint: boolean };

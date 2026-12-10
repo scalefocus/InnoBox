@@ -1,6 +1,6 @@
-// Data layer for the year in review (INNOBOX_SPEC.md §48): the caller's own recap, their latest
+// Data layer for the year in review (INNOBOX_SPEC.md §49): the caller's own recap, their latest
 // year for the account menu, the Home card's due test and the seen marker. Every function reads the
-// given person's own rows only — no route takes a user id (§48.10). The counting SQL is shared with
+// given person's own rows only — no route takes a user id (§49.10). The counting SQL is shared with
 // the worker's announcement job (@innobox/shared year-in-review-db), so the page and the job can
 // never disagree about *something to show*.
 import type { Pool } from "pg";
@@ -33,7 +33,7 @@ import { getHypeEnabled } from "@/lib/hype-settings";
 import { loadParentVisibility, parentAccessFor, type Viewer } from "../../challenges/store";
 import { getCachedYearLeaderboard } from "../../leaderboards/store";
 
-/** A solution's title on a highlight row: the first 120 characters of its description (§48.5). */
+/** A solution's title on a highlight row: the first 120 characters of its description (§49.5). */
 const SOLUTION_TITLE_MAX = 120;
 
 export interface RecapHighlight {
@@ -70,13 +70,13 @@ async function switches(pool: Pool): Promise<RecapSwitches> {
   return { gamification, hype };
 }
 
-/** The person's years (§48.2), newest first. */
+/** The person's years (§49.2), newest first. */
 export async function personYears(pool: Pool, userId: string, now: Date = new Date()): Promise<number[]> {
   const { rows } = await pool.query<{ created_at: Date }>(`select created_at from users where id = $1`, [userId]);
   return rows[0] ? yearsFor(rows[0].created_at, now) : [];
 }
 
-/** `me.yearInReview` (§48.12): null while the feature is off, else the latest year (itself null
+/** `me.yearInReview` (§49.12): null while the feature is off, else the latest year (itself null
  *  while the person has none). */
 export async function meYearInReview(pool: Pool, userId: string, now: Date = new Date()): Promise<{ year: number | null } | null> {
   if (!(await getYearInReviewEnabled(pool))) return null;
@@ -84,7 +84,7 @@ export async function meYearInReview(pool: Pool, userId: string, now: Date = new
   return { year: years[0] ?? null };
 }
 
-/** `dashboard.yearInReview` (§48.7): set only while the Home card is due — the feature on, the
+/** `dashboard.yearInReview` (§49.7): set only while the Home card is due — the feature on, the
  *  window open, the person told about that year and not yet opened it. */
 export async function dashboardYearInReview(pool: Pool, userId: string, now: Date = new Date()): Promise<{ year: number } | null> {
   const year = announcingYear(now);
@@ -130,7 +130,7 @@ export async function getRecap(pool: Pool, viewer: Viewer, year: number, now: Da
 
 const HIGHLIGHT_ORDER: readonly HighlightKind[] = ["most_liked", "first_implemented", "widest_reach", "most_hyped"];
 
-/** §48.5: up to four rows, each the first eligible candidate the person can still see. */
+/** §49.5: up to four rows, each the first eligible candidate the person can still see. */
 async function recapHighlights(pool: Pool, viewer: Viewer, year: number, sw: RecapSwitches): Promise<RecapHighlight[]> {
   const candidates = await highlightCandidates(pool, viewer.userId, year, sw);
   const seen = new Map<string, boolean>();
@@ -165,7 +165,7 @@ function toHighlight(kind: HighlightKind, c: HighlightRow): RecapHighlight {
   };
 }
 
-/** §48.6: the caller's places 1–10 on the year's boards, points only while gamification is on. */
+/** §49.6: the caller's places 1–10 on the year's boards, points only while gamification is on. */
 async function recapRanks(pool: Pool, userId: string, year: number, sw: RecapSwitches): Promise<Recap["ranks"]> {
   const metrics = LEADERBOARD_METRICS.filter((m) => m !== "points" || sw.gamification);
   const boards = await Promise.all(metrics.map((m) => getCachedYearLeaderboard(pool, m, year)));
@@ -177,7 +177,7 @@ async function recapRanks(pool: Pool, userId: string, year: number, sw: RecapSwi
   return out;
 }
 
-/** POST …/seen: the marker and the inbox row (§48.7). */
+/** POST …/seen: the marker and the inbox row (§49.7). */
 export async function markRecapSeen(pool: Pool, userId: string, year: number): Promise<void> {
   await markYearSeen(pool, userId, year);
 }

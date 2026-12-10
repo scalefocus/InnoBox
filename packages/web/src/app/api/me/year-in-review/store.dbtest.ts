@@ -1,15 +1,15 @@
-// Live-DB integration test (gated) for the year in review (INNOBOX_SPEC.md §48):
-//  - the §48.3 numbers against seeded rows in a past year (2004, so no other suite's rows land in
+// Live-DB integration test (gated) for the year in review (INNOBOX_SPEC.md §49):
+//  - the §49.3 numbers against seeded rows in a past year (2004, so no other suite's rows land in
 //    it): a challenge raised in one year and solved in the next, a late joiner counted from the join
 //    and a leaver counting nothing, withdrawn and trashed items counted nowhere and a restored one
 //    again, rejected and duplicate items counted under raised and winning no highlight, an anonymous
 //    item counted and tagged, a like taken back no longer counted, the ledger numbers;
-//  - highlights (§48.5): the winners, the tie-break, the setback exclusion;
-//  - ranks (§48.6): the year's board follows the leaderboard rule (anonymous work never counts), a
+//  - highlights (§49.5): the winners, the tie-break, the setback exclusion;
+//  - ranks (§49.6): the year's board follows the leaderboard rule (anonymous work never counts), a
 //    place at 10 shown and at 11 withheld;
-//  - the switches (§48.9): `recognition` null with gamification off, `hypes` null and no most-hyped
+//  - the switches (§49.9): `recognition` null with gamification off, `hypes` null and no most-hyped
 //    with hype off; 404 with the feature off, for a year not open yet, before the account, malformed;
-//  - the markers (§48.7): the Home card due only after the announcement, the seen call removing it,
+//  - the markers (§49.7): the Home card due only after the announcement, the seen call removing it,
 //    reading the inbox row and never lowering a later marker; erasure resetting both.
 // Runs as the least-privilege app role. Every platform switch it touches is put back. Self-skips
 // when DATABASE_URL is unset.
@@ -21,7 +21,7 @@ const Y = 2004;
 const at = (iso: string) => new Date(iso);
 
 test(
-  "§48 year in review: numbers, highlights, ranks, switches, markers",
+  "§49 year in review: numbers, highlights, ranks, switches, markers",
   { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" },
   async () => {
     const { Pool } = await import("pg");
@@ -128,7 +128,7 @@ test(
       const now = at("2026-12-09T10:00:00Z");
       const v = await viewer(me);
 
-      // ── The numbers (§48.3) ───────────────────────────────────────────────────────────
+      // ── The numbers (§49.3) ───────────────────────────────────────────────────────────
       const r = (await getRecap(pool, v, Y, now))!;
       assert.ok(r, "2004 is one of my years");
       assert.equal(r.final, true);
@@ -162,7 +162,7 @@ test(
       await pool.query(`update challenges set trashed_at = null, trashed_by = null, trash_reason = null where id = $1`, [trashed.id]);
       assert.equal((await getRecap(pool, v, Y, now))!.raised.challenges, 5);
 
-      // ── Highlights (§48.5) ────────────────────────────────────────────────────────────
+      // ── Highlights (§49.5) ────────────────────────────────────────────────────────────
       const h = (await getRecap(pool, v, Y, now))!.highlights;
       const kinds = Object.fromEntries(h.map((x) => [x.kind, x]));
       assert.equal(kinds.most_liked?.number, `CH-${a.number}`, "the rejected one has more likes but never wins");
@@ -183,7 +183,7 @@ test(
       assert.equal(rh.highlights.find((x) => x.kind === "most_hyped")?.figure, 2);
       await setSetting("hype_enabled", false);
 
-      // ── Ranks (§48.6) ─────────────────────────────────────────────────────────────────
+      // ── Ranks (§49.6) ─────────────────────────────────────────────────────────────────
       // Ten colleagues with 5 org challenges each in 2004: my 5 named ones (A, rejected/duplicate
       // don't count, the anonymous one never counts, the restored one does) leave me at 11 → no line.
       for (let i = 0; i < 10; i++) {
@@ -200,7 +200,7 @@ test(
       assert.ok(rr.ranks.every((x) => x.place >= 1 && x.place <= 10));
       assert.ok(!rr.ranks.some((x) => x.metric === "points"), "gamification off → no points place");
 
-      // ── 404s (§48.12) ─────────────────────────────────────────────────────────────────
+      // ── 404s (§49.12) ─────────────────────────────────────────────────────────────────
       assert.equal(await getRecap(pool, v, 2002, now), null, "before the account");
       assert.equal(await getRecap(pool, v, 2027, now), null, "not open yet");
       const fresh = await mkUser("fresh", "2026-03-01T00:00:00Z");
@@ -216,7 +216,7 @@ test(
       await setSetting(YEAR_IN_REVIEW_ENABLED_KEY, true);
       assert.deepEqual(await meYearInReview(pool, me, now), { year: 2026 });
 
-      // ── Markers (§48.7) ───────────────────────────────────────────────────────────────
+      // ── Markers (§49.7) ───────────────────────────────────────────────────────────────
       assert.equal(await dashboardYearInReview(pool, me, now), null, "not told yet → no card");
       await pool.query(`update users set year_in_review_announced = 2026 where id = $1`, [me]);
       await writeYearInReviewReady(pool, me, 2026);

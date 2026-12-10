@@ -11,6 +11,7 @@ import {
   type BoardColumn,
   type BoardMoveMode,
 } from "@innobox/shared/implementation-board";
+import type { ImpactView } from "@innobox/shared/impact";
 
 export interface BoardPerson {
   userId: string | null;
@@ -42,6 +43,9 @@ export interface BoardCardData {
   assigneeDisplayName: string | null;
   assigneeActive: boolean | null;
   assigneeScrubbed: boolean | null;
+  /** §48.8: an Implemented card's recorded impact, and whether this viewer may record it. */
+  impact?: ImpactView;
+  canRecordImpact?: boolean;
 }
 
 export interface BoardData {

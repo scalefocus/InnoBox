@@ -1,5 +1,5 @@
-// Live-DB integration test (gated) for the year in review announcement (INNOBOX_SPEC.md §48.8,
-// §12.1 event 31): an eligible person is told once — an inbox row and an immediate outbox row with
+// Live-DB integration test (gated) for the year in review announcement (INNOBOX_SPEC.md §49.8,
+// §12.1 event 33): an eligible person is told once — an inbox row and an immediate outbox row with
 // no number but the year, no item and no name — a person with nothing to show is skipped and told
 // on the run after they gain something, a deactivated and an erased person are skipped, nothing is
 // written outside the window or with the feature off, two overlapping runs tell nobody twice, and
@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 const url = process.env.DATABASE_URL;
 const Y = 2031;
 
-test("year in review: event 31 once per person, only with something to show", { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" }, async () => {
+test("year in review: event 33 once per person, only with something to show", { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" }, async () => {
   const { Pool } = await import("pg");
   const { randomUUID } = await import("node:crypto");
   const { runYearInReviewAnnouncement, createDailyAnnouncer } = await import("./announce.js");

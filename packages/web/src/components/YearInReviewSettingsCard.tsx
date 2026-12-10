@@ -1,5 +1,5 @@
 "use client";
-// Platform settings → Year in review (INNOBOX_SPEC.md §48.9, §14.3): one switch, on by default. Off
+// Platform settings → Year in review (INNOBOX_SPEC.md §49.9, §14.3): one switch, on by default. Off
 // removes the account-menu item and the Home card, answers the page and its API with 404 and stops
 // the daily announcement; the per-person markers are kept, so turning it back on inside a window
 // tells only the people not yet told. Audited server-side as `settings.year_in_review_enabled_changed`.

@@ -1,14 +1,14 @@
-// The year in review (INNOBOX_SPEC.md §48) — pure and CLIENT-SAFE (also exposed at
+// The year in review (INNOBOX_SPEC.md §49) — pure and CLIENT-SAFE (also exposed at
 // `@innobox/shared/year-in-review` for the page, the Home card and the account menu). This module
 // owns the calendar: a year's UTC bounds, the moment it opens (1 December), the announcement window
 // (1 December to 31 January), a person's list of years; the nothing-at-zero rule that decides
 // whether a recap has something to show — the ONE rule the page and the worker's announcement job
-// both use (§48.4, §48.8); the highlight and rank rules; and every line of copy. The counting itself
+// both use (§49.4, §49.8); the highlight and rank rules; and every line of copy. The counting itself
 // is SQL (year-in-review-db.ts); the highlights' visibility test and the ranks live in the web tier.
 
 import { levelFor } from "./gamification.js";
 
-// ── The calendar (§48.2, §48.8) ──────────────────────────────────────────────────────────
+// ── The calendar (§49.2, §49.8) ──────────────────────────────────────────────────────────
 
 /** December, as JavaScript counts months: the month a year opens in. */
 const DECEMBER = 11;
@@ -80,7 +80,7 @@ export function announcementRunDay(now: Date): string | null {
   return now.toISOString().slice(0, 10);
 }
 
-// ── What is counted (§48.3) ──────────────────────────────────────────────────────────────
+// ── What is counted (§49.3) ──────────────────────────────────────────────────────────────
 
 export interface RecapRaised {
   challenges: number;
@@ -97,7 +97,7 @@ export interface RecapSolved {
 
 export interface RecapAlong {
   likes: number;
-  /** Null while hype is off (§48.9). */
+  /** Null while hype is off (§49.9). */
   hypes: number | null;
   comments: number;
   affected: number;
@@ -118,23 +118,23 @@ export interface RecapRecognition {
   badges: RecapBadge[];
 }
 
-/** Every number of §48.3 for one person and one year, as the shared SQL counts them. */
+/** Every number of §49.3 for one person and one year, as the shared SQL counts them. */
 export interface RecapCounts {
   raised: RecapRaised;
   solved: RecapSolved;
   along: RecapAlong;
-  /** Null while gamification is off (§48.9). */
+  /** Null while gamification is off (§49.9). */
   recognition: RecapRecognition | null;
-  /** How many anonymous items the totals include (§48.4 header). */
+  /** How many anonymous items the totals include (§49.4 header). */
   anonymousItems: number;
 }
 
 /**
- * §48.4 nothing-at-zero, the test §48.8 calls *something to show*: at least one tile whose number is
+ * §49.4 nothing-at-zero, the test §49.8 calls *something to show*: at least one tile whose number is
  * not 0, or — while gamification is on — points earned or a badge earned in the year. The level is
  * shown only beside points or a badge, never alone. Highlights and ranks need no test of their own:
  * every highlight is an item that already counts under a tile, and every place rests on a count that
- * does (§48.5, §48.6).
+ * does (§49.5, §49.6).
  */
 export function hasSomethingToShow(c: Pick<RecapCounts, "raised" | "solved" | "along" | "recognition">): boolean {
   const tiles = [
@@ -160,12 +160,12 @@ export function recognitionShows(r: RecapRecognition | null): boolean {
   return r !== null && (r.points > 0 || r.badges.length > 0);
 }
 
-/** §48.4: the level a person held when the year began and when it ended, from their points. */
+/** §49.4: the level a person held when the year began and when it ended, from their points. */
 export function levelChange(pointsBeforeYear: number, pointsByYearEnd: number): { levelFrom: number; levelTo: number } {
   return { levelFrom: levelFor(pointsBeforeYear).level, levelTo: levelFor(pointsByYearEnd).level };
 }
 
-// ── Highlights (§48.5) ───────────────────────────────────────────────────────────────────
+// ── Highlights (§49.5) ───────────────────────────────────────────────────────────────────
 
 export const HIGHLIGHT_KINDS = ["most_liked", "first_implemented", "widest_reach", "most_hyped"] as const;
 export type HighlightKind = (typeof HIGHLIGHT_KINDS)[number];
@@ -213,7 +213,7 @@ export function highlightEligible(kind: HighlightKind, c: Pick<HighlightCandidat
   return c.figure >= HIGHLIGHT_MINIMUM[kind] && !SETBACK_STATUSES.includes(c.status);
 }
 
-// ── Where you finished (§48.6) ───────────────────────────────────────────────────────────
+// ── Where you finished (§49.6) ───────────────────────────────────────────────────────────
 
 /** A place is shown only from 1 to this. */
 export const RANK_SHOWN_MAX = 10;
@@ -239,7 +239,7 @@ export function rankLine(metric: string, place: number | null): string | null {
   return `#${place} for ${RANK_METRIC_LABEL[metric] ?? metric}`;
 }
 
-// ── Copy (§48.4, §48.7, §48.8) ───────────────────────────────────────────────────────────
+// ── Copy (§49.4, §49.7, §49.8) ───────────────────────────────────────────────────────────
 
 export const YIR_COPY = {
   menuItem: "Year in review",
@@ -281,12 +281,12 @@ export function rankHeading(final: boolean): string {
   return final ? "Where you finished" : "Where you stand so far";
 }
 
-/** Event 31's in-app line (§48.8): no number, no item, no name. */
+/** Event 33's in-app line (§49.8): no number, no item, no name. */
 export function readyMessage(year: number): string {
   return `Your ${year} in InnoBox is ready. See what you raised, what you solved and what you earned.`;
 }
 
-/** Event 31's e-mail subject. */
+/** Event 33's e-mail subject. */
 export function readySubject(year: number): string {
   return `Your ${year} in InnoBox is ready`;
 }

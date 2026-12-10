@@ -11,10 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.2.0",
+    date: "2026-12-10",
+    summary:
+      "Your year in review: from 1 December, a private recap of your year shows what you raised, what you solved, your highlights, the recognition you earned and where you finished among colleagues. Only you can see it. Open it from Year in review in the account menu; you'll also get one message when yours is ready.",
+  },
+  {
     version: "2.1.0",
     date: "2026-12-09",
     summary:
-      "Your year in review: from 1 December, a private recap of your year shows what you raised, what you solved, your highlights, the recognition you earned and where you finished among colleagues. Only you can see it. Open it from Year in review in the account menu; you'll also get one message when yours is ready.",
+      "New: impact tracking. Once a solution is implemented, its assignee, its authors and admins can record what it delivers each year: hours saved, costs avoided and revenue won, with a short note. Home shows the value delivered so far, and the figures appear on profiles, the implementation board and the triage export. Platform admins choose the currency in Platform settings.",
   },
   {
     version: "2.0.1",

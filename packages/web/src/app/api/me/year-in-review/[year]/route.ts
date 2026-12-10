@@ -1,6 +1,6 @@
-// GET /api/me/year-in-review/:year (INNOBOX_SPEC.md §48.12): the caller's own recap for one year —
-// never anyone else's; no route takes a user id (§48.10). 404 while the feature is off and for an
-// unknown year: malformed, not open yet, or before the caller's account (§48.2). Not cached: the
+// GET /api/me/year-in-review/:year (INNOBOX_SPEC.md §49.12): the caller's own recap for one year —
+// never anyone else's; no route takes a user id (§49.10). 404 while the feature is off and for an
+// unknown year: malformed, not open yet, or before the caller's account (§49.2). Not cached: the
 // page holds the caller's anonymous work.
 import { parseYearParam } from "@innobox/shared/year-in-review";
 import { requireUser } from "@/lib/auth";

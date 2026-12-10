@@ -15,7 +15,7 @@ async function handleGET(): Promise<Response> {
 
   const [dashboard, yearInReview] = await Promise.all([
     getDashboard(pool, { userId: gate.user.id, roles: gate.user.roles }),
-    // §48.7: the Home card's year while it is due, else null.
+    // §49.7: the Home card's year while it is due, else null.
     dashboardYearInReview(pool, gate.user.id),
   ]);
   return Response.json({ ...dashboard, yearInReview });

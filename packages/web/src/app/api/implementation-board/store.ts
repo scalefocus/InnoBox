@@ -21,12 +21,14 @@ import {
   isSolutionMemberSql,
   maskAuthor,
   maskTeam,
+  mayRecordImpact,
   solutionAuthorIdsSql,
   solutionTeamJsonSql,
   type BoardColumn,
   type BoardFilters,
   type BoardMoveMode,
   type ChallengeStatus,
+  type ImpactView,
   type MaskedAuthor,
   type TeamAuthor,
   type TeamMemberRow,
@@ -40,6 +42,8 @@ import {
   type Viewer,
 } from "../challenges/store";
 import { getHypeEnabled } from "../../../lib/hype-settings";
+import { getImpactSettings } from "../../../lib/impact-settings";
+import { impactsBySolution } from "../../../lib/impact-totals";
 
 export interface BoardCard {
   /** `SOL-<n>`. */
@@ -68,6 +72,12 @@ export interface BoardCard {
   assigneeDisplayName: string | null;
   assigneeActive: boolean | null;
   assigneeScrubbed: boolean | null;
+  /** §48.8: an *Implemented* card's recorded impact — absent when there is none, on every other
+   *  column and while impact tracking is off. */
+  impact?: ImpactView;
+  /** §48.8: an *Implemented* card whose impact this viewer may record — present only while impact
+   *  tracking is on; drives the "No impact recorded" marker. */
+  canRecordImpact?: boolean;
 }
 
 export interface BoardColumnData {
@@ -192,11 +202,16 @@ export async function getImplementationBoard(pool: Pool, viewer: Viewer, filters
 
   const hypeOn = await getHypeEnabled(pool);
   const hype = hypeOn ? await solutionHypePoints(pool, rows.map((r) => r.id)) : null;
+  // §48.8: only the cards in Implemented carry impact, and only while impact tracking is on.
+  const impactSettings = await getImpactSettings(pool);
+  const impacts = impactSettings.enabled
+    ? await impactsBySolution(pool, rows.filter((r) => r.status === "implemented").map((r) => r.id), impactSettings.currency)
+    : null;
 
   const columns: BoardColumnData[] = IMPLEMENTATION_BOARD_COLUMNS.map((status) => {
     const inColumn = rows.filter((r) => r.status === status);
     const cards = inColumn
-      .map((r) => toCard(viewer, r, hype))
+      .map((r) => withImpact(viewer, r, toCard(viewer, r, hype), impacts))
       .sort((a, b) => compareBoardCards({ ...a, number: a.number }, { ...b, number: b.number }));
     return { status, total: inColumn[0] ? Number(inColumn[0].total) : 0, cards };
   });
@@ -229,6 +244,24 @@ async function solutionHypePoints(pool: Pool, solutionIds: string[]): Promise<Ma
     [solutionIds],
   );
   return new Map(rows.map((r) => [r.parent_id, r.points]));
+}
+
+/** §48.8: the impact fields of an *Implemented* card. Every card on the board is live (not
+ *  trashed) and visible to this viewer, so the rule needs only who they are. */
+function withImpact(viewer: Viewer, r: BoardRow, card: BoardCard, impacts: Map<string, ImpactView> | null): BoardCard {
+  if (!impacts || r.status !== "implemented") return card;
+  const impact = impacts.get(r.id);
+  if (impact) card.impact = impact;
+  card.canRecordImpact = mayRecordImpact({
+    enabled: true,
+    solutionStatus: r.status,
+    trashed: false,
+    canSeeChallenge: true,
+    isAssignee: r.assignee_id === viewer.userId,
+    isAuthor: (r.author_ids ?? []).includes(viewer.userId),
+    isAdmin: viewer.roles.isNamespaceAdmin(r.namespace_id),
+  });
+  return card;
 }
 
 function toCard(viewer: Viewer, r: BoardRow, hype: Map<string, number> | null): BoardCard {

@@ -91,7 +91,7 @@ async function handleGET(): Promise<Response> {
     // §45.7: the caller's own membership (their profile says so) and whether the board has anyone
     // on it (the submit forms then say it can read a submission). Never who else is on it.
     innovationBoard: { member: user.roles.isInnovationBoardMember, active: boardActive },
-    // §48.7: the account menu's Year in review item — null while the feature is off, else the
+    // §49.7: the account menu's Year in review item — null while the feature is off, else the
     // caller's latest year (null while they have none).
     yearInReview,
   });

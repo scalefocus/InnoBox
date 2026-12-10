@@ -68,7 +68,7 @@ export async function getLeaderboard(
 }
 
 /**
- * §48.6: a calendar year's board — exactly the §13.3 rule with the year as the window [start, end).
+ * §49.6: a calendar year's board — exactly the §13.3 rule with the year as the window [start, end).
  * Never served as a board: the year in review reads only the caller's own place from it.
  */
 export async function getYearLeaderboard(pool: Pool, metric: LeaderboardMetric, year: number, limit: number = LEADERBOARD_SIZE): Promise<LeaderboardEntry[]> {
@@ -188,7 +188,7 @@ export function getCachedLeaderboard(pool: Pool, metric: LeaderboardMetric, wind
   return entries;
 }
 
-/** §48.6: a year's board, cached as the leaderboard's are (key `metric:year:Y`). */
+/** §49.6: a year's board, cached as the leaderboard's are (key `metric:year:Y`). */
 export function getCachedYearLeaderboard(pool: Pool, metric: LeaderboardMetric, year: number): Promise<LeaderboardEntry[]> {
   const key = `${metric}:year:${year}`;
   const hit = boardCache.get(key);

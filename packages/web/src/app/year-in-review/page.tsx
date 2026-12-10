@@ -1,5 +1,5 @@
 "use client";
-// /year-in-review (INNOBOX_SPEC.md §48.4): opens the caller's latest year. While they have none it
+// /year-in-review (INNOBOX_SPEC.md §49.4): opens the caller's latest year. While they have none it
 // says when the year in review opens; while the feature is off it shows the not-found state.
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";

@@ -1,4 +1,4 @@
-// POST /api/me/year-in-review/:year/seen (INNOBOX_SPEC.md §48.7, §48.12): the caller opened that
+// POST /api/me/year-in-review/:year/seen (INNOBOX_SPEC.md §49.7, §49.12): the caller opened that
 // year's page — the seen marker moves up to it (never down), which removes the Home card, and the
 // caller's event-31 row for the year is marked read. 204; the same 404s as the recap. An
 // own-account display marker: not audited.
