@@ -7,6 +7,7 @@
 // Relative imports only (no `@/`) so the gated .dbtest.ts suites run under the plain node runner.
 import {
   BOARD_ADDED_SUBJECT,
+  affectedRemovedNotificationMessage,
   boardAddedEmailText,
   boardAddedMessage,
   boardChallengeSubmittedMessage,
@@ -571,6 +572,33 @@ export async function notifyAffected(
     people: numbers.people,
     link: itemHref(item.number),
   });
+}
+
+/**
+ * §12.1 event 33 (§41.11): an admin removed a person's "affects me too" mark — that person only, in
+ * the app only (an inbox row and no outbox row, so no e-mail and nothing for a digest), with no
+ * preference. The line names the challenge and never the admin; the reason rides on the row's second
+ * line. The usual drops apply: a deactivated or erased marker, or one who can no longer see the
+ * challenge, gets nothing — the mark is gone all the same. Called after the removal committed.
+ * Returns whether the row was written.
+ */
+export async function notifyAffectedRemoved(ctx: NotifyContext, challengeId: string, markerId: string, reason: string): Promise<boolean> {
+  const { rows } = await ctx.pool.query<{ number: string; title: string }>(`select c.number::text, c.title from challenges c where c.id = $1`, [challengeId]);
+  const item = rows[0];
+  if (!item) return false;
+  const number = formatChallengeNumber(item.number);
+  const written = await dispatchInAppEvent(ctx, { parentType: "challenge", parentId: challengeId }, [markerId], "affected_removed", {
+    message: affectedRemovedNotificationMessage(number, item.title),
+    // The bell's muted second line (§12.2) — plain text, quoted.
+    detail: `"${reason}"`,
+    link: itemHref(item.number),
+    parentType: "challenge",
+    parentId: challengeId,
+    number,
+    title: item.title,
+    reason,
+  });
+  return written > 0;
 }
 
 /** What caused an event-18 evaluation (§34.5): the challenge's opening (its first entry into

@@ -522,6 +522,9 @@ export const TOOLS: readonly ToolDef[] = [
           notifications: inbox.notifications.map((n) => ({
             type: n.type,
             message: n.message,
+            // §12.2: the row's second line, when it has one — the reason an admin gave for removing
+            // the caller's "affects me too" mark (§41.8), or the note on an invitation.
+            ...(n.detail ? { detail: n.detail } : {}),
             read: n.read,
             createdAt: n.createdAt,
             url: n.link.startsWith("/") ? `${ctx.baseUrl}${n.link}` : null,

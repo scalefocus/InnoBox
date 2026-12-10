@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  AFFECTED_MODERATED_ACTION,
   AUDIT_CATEGORIES,
   AUDIT_CATEGORY_LABEL,
   AUDIT_CATEGORY_PATTERNS,
@@ -55,6 +56,16 @@ test("every export lands under Admin — the triage export under its current and
   }
   assert.equal(LEGACY_TRIAGE_EXPORT_ACTION, "admin.triage_exported", "historical rows carry exactly this name");
   assert.ok(!inCategory("admin", "challenge.status_changed"), "the Admin chip does not swallow domain events");
+});
+
+test("an admin's removal of a mark lands under Admin by name; a person's own marks stay under All only", () => {
+  assert.equal(AFFECTED_MODERATED_ACTION, "affected.moderated");
+  assert.ok(inCategory("admin", "affected.moderated"));
+  for (const own of ["affected.marked", "affected.changed", "affected.removed"]) {
+    for (const category of Object.keys(AUDIT_CATEGORY_PATTERNS) as (keyof typeof AUDIT_CATEGORY_PATTERNS)[]) {
+      assert.ok(!inCategory(category, own), `${own} must not match ${category}`);
+    }
+  }
 });
 
 test("anonymity reveals have their own chip and land nowhere else", () => {

@@ -78,8 +78,8 @@ export interface TriageRow {
   impact?: ImpactFigures | null;
 }
 
-/** §41.5: the queue's one sort — newest first (the default) or by reach. */
-export const TRIAGE_SORTS = ["newest", "widest_reach"] as const;
+/** §41.5: the queue's sorts — newest first (the default), by reach, or by the people count. */
+export const TRIAGE_SORTS = ["newest", "widest_reach", "most_people"] as const;
 export type TriageSort = (typeof TRIAGE_SORTS)[number];
 
 export interface TriageFilters {
@@ -95,9 +95,12 @@ export interface TriageFilters {
 }
 
 /** The ORDER BY of the queue and its export over the `TRIAGE_SELECT` subquery `alias` (§41.5): reach
- *  descending, ties newest first; or newest first. */
+ *  descending, ties newest first; the people count descending, ties by reach and then newest first —
+ *  one mark of 1,000 cannot outrank many colleagues there; or newest first. */
 export function triageOrderBy(sort: TriageSort | undefined, alias: string): string {
-  return sort === "widest_reach" ? `${alias}.reach desc, ${alias}.created_at desc` : `${alias}.created_at desc`;
+  if (sort === "widest_reach") return `${alias}.reach desc, ${alias}.created_at desc`;
+  if (sort === "most_people") return `${alias}.affected_people desc, ${alias}.reach desc, ${alias}.created_at desc`;
+  return `${alias}.created_at desc`;
 }
 
 /** Namespace ids the viewer may administer, or "all" for platform admins. Empty array means

@@ -56,7 +56,7 @@ export function parseTriageFilters(params: URLSearchParams): Parsed<TriageFilter
     else return fail("topic must be a topic id or 'none'");
   }
 
-  // §41.5: the queue's one sort; absent is newest first. Shared with the export.
+  // §41.5: the queue's sort — by reach or by people; absent is newest first. Shared with the export.
   const sort = params.get("sort");
   if (sort !== null) {
     if (!(TRIAGE_SORTS as readonly string[]).includes(sort)) return fail(`sort must be one of: ${TRIAGE_SORTS.join(", ")}`);

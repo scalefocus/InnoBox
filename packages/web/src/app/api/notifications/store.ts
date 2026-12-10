@@ -59,7 +59,8 @@ export interface NotificationItem {
   id: string;
   type: string;
   message: string;
-  /** A second, muted line under the message — §40.6's quoted note on an invitation; null otherwise. */
+  /** A second, muted line under the message — §40.6's quoted note on an invitation, or the reason an
+   *  admin gave for removing the recipient's "affects me too" mark (§41.11); null otherwise. */
   detail: string | null;
   link: string;
   read: boolean;

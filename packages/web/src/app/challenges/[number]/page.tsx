@@ -31,7 +31,7 @@ import { VisibilityControl } from "@/components/VisibilityControl";
 import { PEOPLE_VISIBILITY_LABEL, type AccessEntryView } from "@innobox/shared/challenge-access";
 import { HypeButton, HypeCount, HypersList, type HypeFields } from "@/components/Hype";
 import { AffectedButton, ReachCount, WhoIsAffected, type AffectedBlock } from "@/components/Affected";
-import { AFFECTED_ESTIMATE_HINT, AFFECTED_HEADCOUNT_MAX, AFFECTED_HEADCOUNT_MIN, AFFECTED_QUESTION } from "@innobox/shared/affected";
+import { AFFECTED_ESTIMATE_HINT, AFFECTED_HEADCOUNT_MAX, AFFECTED_HEADCOUNT_MIN, AFFECTED_QUESTION, isAffectedOpen } from "@innobox/shared/affected";
 import { invalidateApi } from "@/lib/ui";
 import { TopicChips } from "@/components/TopicChips";
 import { TopicPicker, useActiveTopics, type TopicTag } from "@/components/TopicPicker";
@@ -44,7 +44,7 @@ import { OWN_ITEM_REVIEW_HINT } from "@innobox/shared/coauthors";
 import { duplicateCommentsNotice } from "@innobox/shared/duplicates";
 import { AlsoRaisedAs, DuplicateBanner, MarkDuplicateButton, type DuplicateRef } from "@/components/MarkDuplicate";
 import { MentionText, MentionTextarea, MentionedRow, mentionedPeople, useMentions, type MentionView } from "@/components/Mentions";
-import type { SolutionStatus } from "@innobox/shared";
+import type { ChallengeStatus, SolutionStatus } from "@innobox/shared";
 import { ImpactBlock, type ImpactFields } from "@/components/Impact";
 
 interface MaskedAuthor {
@@ -900,7 +900,27 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
         </div>
         {challenge.hypers && <HypersList hypers={challenge.hypers} />}
         {/* §41.5: about how many people it affects, and who said so. */}
-        <WhoIsAffected block={challenge} teamSize={teamOfItem(challenge).length} external={challenge.external !== null} />
+        {/* §41.11: for an admin of the challenge, each marker's chip but their own can be removed —
+            the API decides (`canModerateAffected`); a removal or a stale mark re-reads the page. */}
+        <WhoIsAffected
+          block={challenge}
+          teamSize={teamOfItem(challenge).length}
+          external={challenge.external !== null}
+          moderation={
+            readOnly
+              ? undefined
+              : {
+                  challengeNumber: challenge.number,
+                  marksOpen: isAffectedOpen(challenge.status as ChallengeStatus),
+                  onRemoved: () => {
+                    onChanged();
+                  },
+                  onStale: () => {
+                    onChanged();
+                  },
+                }
+          }
+        />
 
         <p style={{ whiteSpace: "pre-wrap", fontSize: 14.5, lineHeight: 1.65 }}>{challenge.description}</p>
 

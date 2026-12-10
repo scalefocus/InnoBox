@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.36 — draft for review** (2026-12-09; v0.2 added the UI and CI/CD
+> Status: **v0.37 — draft for review** (2026-12-09; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -170,7 +170,15 @@
 > and no recorder named; the totals show per viewer on Home and on profiles, the
 > figures on the implementation board, in the triage export and through MCP, where
 > `record_impact` is the sixteenth tool; events 31 and 32; no points; a platform switch
-> that is on by default (§48; the retired §28 stays unused)).
+> that is on by default (§48; the retired §28 stays unused); v0.37
+> (2026-12-09) revised **"this affects me too"** after a review of the shipped feature,
+> as three gaps: a namespace or platform admin can **remove someone else's mark** with a
+> required reason — at any status outside the trash, the marker told in-app (event 33)
+> and free to mark again while marks are open; the triage queue splits its Reach cell
+> into **Reach** and **People** columns, each a sort; and **an empty authors' estimate
+> counts one per author** instead of 1 for the whole team — while marks stay closed
+> before triage, stay named, and are still told to the authors alone (§41, §14.1,
+> §42.4)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
 > and a requirements interview with the product owner. This is a **brand-new
@@ -1331,7 +1339,7 @@ shown (§13.6).
 | Role | Scope | Powers |
 |---|---|---|
 | **Platform Admin** | global | Everything below in every namespace + platform settings (§14.3), namespace CRUD, role mappings, impact-area and **topic** management (§34.2); **feature/unfeature challenges on Home** (§13.2); **channel webhooks** (§12.4); GDPR erasure with assignment hand-over (§3); identity-sync diagnostics (§14.10); real user monitoring (§14.12); audit integrity verification (§15) |
-| **Namespace Admin** | per-namespace | Triage queue; assign/unassign; **free any→any status set** (audited override); anonymity reveal (audited); comment deletion; **re-tagging topics** (§34.3); bulk actions; CSV export |
+| **Namespace Admin** | per-namespace | Triage queue; assign/unassign; **free any→any status set** (audited override); anonymity reveal (audited); comment deletion; removing someone's "affects me too" mark (§41.11); **re-tagging topics** (§34.3); bulk actions; CSV export |
 | **Committee Member** | per-namespace | Move challenges/solutions of the namespace through the **enforced** state machines (§7.2, §8.2) — never one they are an author of (§39.5); comment with a committee badge. No assignment, no reveal, no bulk/config |
 | **Member** | per-namespace | Namespace membership only: read the namespace's restricted content and submit into it (§4.3). No powers beyond the authenticated-user baseline. Every user is an implicit member of `global` |
 | **Assignee** | per-challenge | Enforced transitions on the assigned challenge and its solutions; request improvements; comment. Granted by assignment, revoked by unassignment |
@@ -1543,7 +1551,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   null**; a check constraint requires exactly one of `author_id` and
   `public_submission_id` to be non-null, so every other challenge keeps a real author.
   **affected_estimate** (nullable smallint, 1–1,000 — the authors' answer to *"How many
-  people does this affect?"*, §41.2; content, edited as any author field).
+  people does this affect?"*, §41.2; content, edited as any author field; while it is
+  null the authors count one each, §41.4).
   **duplicate_of_id** (nullable self-FK, `ON DELETE SET NULL`) + **duplicate_note**
   (nullable text ≤ 500) — the §42 link to the original and the marker's note, each null
   unless the status is `duplicate` (DB-checked); not content, so writing them bumps
@@ -1589,8 +1598,9 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   still to be told, stamped once they have been told or passed over (§43.4, §43.10).
   Never returned by the API; removed with the solution.
 - **`challenge_affected`** — the §41 "this affects me too" marks: challenge, user,
-  headcount (1–1,000), created_at, updated_at and `removed_at` (a taken-back mark keeps
-  its row); unique per person and challenge, public to anyone who can see the challenge,
+  headcount (1–1,000), created_at, updated_at and `removed_at` (a mark taken back, or
+  removed by an admin, §41.11, keeps its row); unique per person and challenge, public
+  to anyone who can see the challenge,
   removed with it (§41.9). The authors' own estimate is
   `challenges.affected_estimate`.
 - **`comment_mentions`** — the §44 mentions in comments: one row per comment and
@@ -2952,14 +2962,15 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 30 | AI tool approved (§47.16) | The person recorded as its *first opened by*, when they are not connected through it — never the admin who approved it. Actionable: immediate, never digested, not mutable |
 | 31 | Asked to record impact (§48.9) | The challenge's assignee and the implemented solution's authors — never the person who made the status change. Once per solution, at its entry into `implemented`, only while impact tracking is on and no impact is recorded. Actionable: immediate, never digested, not mutable |
 | 32 | Impact recorded, changed or cleared (§48.9) | The challenge's assignee and the admins of its namespace — never the actor, the solution's authors or platform admins as such. Names nobody and carries no figures. Follower-type: honors the e-mail opt-out and the digest choice; coalesced per solution in the inbox like events 6 and 16 |
+| 33 | "Affects me too" mark removed by an admin (§41.11) | The marker only — never the admin, the challenge's authors or its followers. **In-app only**: no outbox row, so no e-mail; no preference. Carries the admin's reason and never their name; one row per removal, never coalesced |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
 item's co-author team is a recipient. An e-mail or inbox line that names an item's
 author names its first member plus *"and N others"* (§39.7).
 
-Events 13 and 23 are the exceptions to "an e-mail and an in-app inbox item" above:
-they are in-app only, by design (§23.1, §40.1).
+Events 13, 23 and 31 are the exceptions to "an e-mail and an in-app inbox item" above:
+they are in-app only, by design (§23.1, §40.1, §41.11).
 
 Event 15's subject is *"A challenge has been shared with you"*; the body carries the
 number, the title and the author (masked per §9, or *"External submission"*, §24.6),
@@ -3025,8 +3036,8 @@ a day or a week.
   — for the assignee and followers). Everything
   else stays **immediate** whatever the choice: the admin attention events (1, 2, 9,
   10, 14 and 29 to admins), and the actionable author and assignee events (4, 5, 7, 11,
-  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer). Events 13 and 23 have no e-mail
-  at all.
+  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer). Events 13, 23
+  and 31 have no e-mail at all.
 - **Hold, don't send.** When a covered event's outbox row is written for a recipient
   on `daily` or `weekly`, it gets `digest_due_at` = the recipient's next send slot,
   and the dispatcher skips it until then. The inbox row is written and shown exactly as
@@ -3116,8 +3127,9 @@ author stays masked per §9). **Read actions:** opening the inbox row, mark-all-
 16 (hyped, §26.6) and 24 (affects them too, §41.6) coalesce**; every other event
 remains one row per occurrence.
 Opening a challenge's detail page also reads its event-18 row (§34.5), the viewer's
-event-22 rows about it (§40.6), their event-26 rows about its solutions (§43.6) and
-their event-27 rows about it and its solutions (§44.6).
+event-22 rows about it (§40.6), their event-26 rows about its solutions (§43.6), their
+event-27 rows about it and its solutions (§44.6) and their event-31 rows about it
+(§41.11).
 
 **Event 12 (assignments transferred)** replaces event 7 for the moves an erasure makes
 (§3): one item, not one per challenge. Message: *"N challenges were reassigned to you
@@ -3169,7 +3181,8 @@ opt-out (§13.5 profile) affects e-mail only, and the §12.1 per-event preferenc
 remove a recipient before any row exists. A coalesced comment row (§12.1) renders its
 count and latest commenter; the platform admins' `system.error` alert (§14.7) is an
 ordinary inbox row that is never e-mailed. A row may carry a muted second line under its
-message — an invitation's quoted note (§40.6).
+message — an invitation's quoted note (§40.6), or the reason an admin gave for removing
+a mark (§41.11).
 
 **The pulse — one poll per tab (v1.18).** Every signed-in tab keeps its live counters
 current through **one** request, `GET /api/me/pulse`, instead of one poller per
@@ -3598,7 +3611,8 @@ whole visit, and the next visit flags only genuinely newer items.
 - **This affects me too** (§41.3) beside the like and hype buttons, and the **Who's
   affected** section below the hypers list — *about N people affected*, the authors'
   estimate and the colleagues who said it affects them, each with their headcount
-  (§41.5). Challenges only.
+  (§41.5). An admin of the challenge can remove a colleague's mark there, with a
+  reason (§41.11). Challenges only.
 - The challenge's solutions, listed inline, honoring §4.3's solution-visibility rule
   (a `proposed` solution is hidden except to its author, the challenge's assignee,
   and the namespace's committee/admins), with `rejected`/`not_selected` ones in the
@@ -5112,11 +5126,12 @@ the existing brand link tokens; the separator is a `›` glyph.
 A filterable queue of the namespace's challenges: columns number, title, author
 (masked when anonymous until revealed §9; a co-author team in its compact form,
 §39.7), status, impact area, **topics** (§34.6), assignee, hype (the
-§26 number, while hype is on), **reach** (the §41.4 number with the people count,
-*"120 · 8"*), created.
-**Sort:** newest first by default; the **Reach** column header sorts by reach,
-descending, and pressing it again restores newest first — a server-side `sort`
-parameter, because the queue is paginated (§41.5). It is the queue's only sort.
+§26 number, while hype is on), **reach** (the §41.4 number), **people** (the §41.4
+people count), created.
+**Sort:** newest first by default; the **Reach** and **People** column headers each
+sort by their number, descending, and pressing the active one again restores newest
+first — a server-side `sort` parameter, because the queue is paginated (§41.5). These
+are the queue's only sorts.
 Filters: author name (matches non-anonymous items only, and any member of a co-author
 team, §39), **assignee — Any,
 "Unassigned", "Assigned to me", or a specific person (searchable)**, status, number,
@@ -5164,8 +5179,9 @@ the detail page. **CSV
 export** of the current filtered view — identities of anonymous authors are masked in
 the export, and a co-author team fills the author cell with every member in order,
 separated by `; ` (§39.7); a **Topics** column carries the topic names joined by `; `
-(§34.6); a **Reach** column after it carries the reach (§41.5); a **Duplicate of**
-column after that carries a duplicate's original, when the exporter can see it (§42.5);
+(§34.6); a **Reach** column after it carries the reach and a **People** column after
+that the people count (§41.5); a **Duplicate of**
+column after those carries a duplicate's original, when the exporter can see it (§42.5);
 three columns after it carry the impact of the challenge's implemented solution, while
 impact tracking is on (§48.8);
 the rows follow the queue's current sort; every export is audited (who, filter, row
@@ -5199,7 +5215,8 @@ formatter (EU/US, §14.3).
 
 ### §14.2 Moderation
 
-Comment soft-delete (§10.2), anonymity reveal (§9), admin status override (§7.2/§8.2),
+Comment soft-delete (§10.2), removing someone's "affects me too" mark (§41.11),
+anonymity reveal (§9), admin status override (§7.2/§8.2),
 visibility change (§4.3) — all namespace-admin powers, all audited. **Permanent delete
 of a challenge or solution (§10.3) is the exception: platform admin only, never
 delegated per namespace.**
@@ -6312,8 +6329,10 @@ anomalies. Since v0.10 also:
 - **affects me too** — `affected.marked`, `affected.changed` and `affected.removed`
   (actor the marker, or the person who changed the team for a removal with `trigger:
   "joined_team"`; target the challenge; the headcount before and after; under All only,
-  as `like.*`). The authors' estimate is part of `challenge.created` and
-  `challenge.edited`. The auto-follow and event 24 are not audited (§41.10);
+  as `like.*`). An admin's removal of someone else's mark is **`affected.moderated`**
+  (actor the admin; target the challenge; the marker, the headcount and the admin's
+  reason; under Admin, §41.11). The authors' estimate is part of `challenge.created` and
+  `challenge.edited`. The auto-follow and events 24 and 31 are not audited (§41.10);
 - **duplicates** — a mark is a `challenge.status_changed` row with `trigger:
   "marked_duplicate"`, the original's number, whether a note was given and the counts
   of follows moved, marks copied and challenges re-pointed — **never the note**; each
@@ -6513,7 +6532,9 @@ optional and composable (each an additional `AND`):
   `challenge.unfeatured`) fall under Challenges by prefix; `like.*` rows appear under
   All only. The triage CSV export (§14.1) is audited as **`triage.exported`**, so it
   matches `*.exported`; rows written earlier under `admin.triage_exported` stay as they
-  are (invariant 5) and the Admin chip matches that legacy name explicitly.
+  are (invariant 5) and the Admin chip matches that legacy name explicitly. It matches
+  **`affected.moderated`** (§41.11) by name too; every other `affected.*` row appears
+  under All only.
 - **Search box** (debounced) — a plain `ILIKE` over the human-meaningful fields:
   action, target type, target number, actor name, actor e-mail (joined live). The
   JSON payload is deliberately **not** searched and there is no trigram index — the
@@ -6583,13 +6604,17 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   `left`, `leftToday`) and their open `invited` block
 - affects me too (§41.10): `challenges/:number/affected` (`PUT { headcount }` sets the
   caller's mark, 1–1,000; `DELETE` takes it back; 404 on an invisible challenge, 409 when
-  trashed, the caller's own, `awaiting_triage` or closed, 422 for a bad headcount); the
+  trashed, the caller's own, `awaiting_triage` or closed, 422 for a bad headcount) and
+  `challenges/:number/affected/:userId/remove` (`POST { reason, headcount }` — an admin
+  removes that person's mark at any status, §41.11; 403 for anyone but a namespace or
+  platform admin, 409 when trashed, the caller's own or changed since it was read, 422
+  for a bad reason); the
   challenge create and `PUT` accept `affectedEstimate`; the detail payload carries
   `reach`, `affectedPeople`, `affectedEstimate`, `affectedMine`, `canMarkAffected`,
-  `affectedReason` and `affected[]`; gallery rows carry `reach` and accept
-  `sort=widest_reach`; triage rows carry `reach` and `affectedPeople`, and the triage
-  list and export accept `sort=newest | widest_reach`; `challenges/similar` matches carry
-  `canMarkAffected` and `affectedMine`
+  `affectedReason`, `canModerateAffected` and `affected[]`; gallery rows carry `reach`
+  and accept `sort=widest_reach`; triage rows carry `reach` and `affectedPeople`, and
+  the triage list and export accept `sort=newest | widest_reach | most_people`;
+  `challenges/similar` matches carry `canMarkAffected` and `affectedMine`
 - duplicates (§42.9): `challenges/:number/duplicate` (`POST { original, note? }` — 404
   on an invisible challenge, 403 for an actor who may not mark, 409 when trashed, in the
   wrong status or with an open solution, 422 for an ineligible original or a long
@@ -6851,9 +6876,12 @@ or count of invitations for anyone but the inviter and the invitee, no invitatio
 widens visibility, no points for inviting, no invitations through MCP, no leaderboard
 metric, and no platform switch; for "this affects me too" (§41): no marks on solutions,
 no note on a mark, no headcount bands and no de-duplication of overlapping headcounts,
-no mark before triage or after a close, no admin edit of someone else's mark, no points,
-badge or platform switch, no marking through MCP, no reach on Home, the profile, search
-results, the leaderboard, webhooks or AI prompts, and no reach total across challenges;
+no mark before triage or after a close, no nameless mark, no admin edit of someone
+else's mark and no undo, block or bulk form of an admin's removal, no admin edit of the
+authors' estimate, no notice of marks to reviewers, no sort by people in the gallery,
+no points, badge or platform switch, no marking or removal through MCP, no reach on
+Home, the profile, search results, the leaderboard, webhooks or AI prompts, and no
+reach total across challenges;
 for mentions (§43): no mentions in challenge descriptions or invitation notes (comments
 have their own, §44),
 no group or role mentions (a namespace, the committee, everyone), no mention that widens
@@ -8732,7 +8760,8 @@ Errors are MCP tool errors carrying the same plain message the API returns (§21
   ones whose text it leaves alone and adds none. Comment text is returned the same
   way, and `post_comment` creates none (§44.7).
 - **Marking a challenge as affecting you** (§41.8). `get_challenge` reads the reach and
-  the people count; no tool adds, changes or removes a mark.
+  the people count; no tool adds, changes or removes a mark, an admin's removal of
+  someone else's (§41.11) included.
 - **Marking a duplicate** (§42.8). `get_challenge` reads `duplicateOf`, `duplicateNote`
   and `duplicates`, filtered per caller; `post_comment` on a duplicate returns the
   API's refusal.
@@ -10572,9 +10601,9 @@ member alike:
 - §26.3, §26.6 — no member may hype the item, and event 16 goes to every member.
 - §34.3, §34.5 — any member tags the challenge in the edit window, and event 18
   skips every member.
-- §41.2, §41.3, §41.6 — any member sets the team's one estimate in the edit window, no
-  member may mark the challenge as affecting them (a marker who joins loses the mark),
-  and event 24 goes to every member.
+- §41.2, §41.3, §41.6 — any member sets the team's one estimate in the edit window
+  (left empty, it counts one per member), no member may mark the challenge as affecting
+  them (a marker who joins loses the mark), and event 24 goes to every member.
 - §4.2, §7.2, §8.2, §13.1, §46.6 — the committee bar (§39.5): a committee member moves
   no item they are a member of, on the detail page or on the implementation board, and
   marks none as a duplicate (§42.3).
@@ -11141,17 +11170,20 @@ is decided by it.
 |---|---|---|
 | 1 | **Challenges only.** | Reach describes a problem. A solution does not affect people in the same sense, and the triage Solutions tab is for navigation only (§14.1). |
 | 2 | **A mark carries a headcount: a whole number from 1 to 1,000, the person included, default 1.** Fixed in code. | Precise enough for triage (*"my team, about 12"*); the cap bounds what one person can add. |
-| 3 | **Two numbers: the reach** (the authors' estimate plus every mark's headcount) **and the people count** (the number of marks). Triage sorts by the reach. | People in one team may each count the whole team, so the sum can count someone twice. Showing the people count beside it, and calling the sum "about", keeps the estimate honest without a de-duplication rule nobody could apply. |
+| 3 | **Two numbers: the reach** (the authors' count plus every mark's headcount) **and the people count** (the number of marks). Triage sorts by either. | People in one team may each count the whole team, so the sum can count someone twice. Showing the people count beside it, and calling the sum "about", keeps the estimate honest without a de-duplication rule nobody could apply. One mark of 1,000 outranks fifty colleagues who each report 1; the people count cannot be inflated, so it is the queue's second sort. |
 | 4 | **Marks are public.** Anyone who can see the challenge sees who marked it and each person's headcount. | A mark is a real-name statement, like a like or a hype. A public number discourages inflation, and reviewers can follow up with the people affected. |
-| 5 | **The authors don't mark; they give an optional estimate on the submit form**, editable whenever the challenge is editable. Left empty, the authors count as 1. | The authors are affected by definition. One estimate for the team, set where the problem is described, counts them once, and a number names nobody, so it is safe on an anonymous challenge (invariant 3). |
+| 5 | **The authors don't mark; they give an optional estimate on the submit form**, editable whenever the challenge is editable. Left empty, every author counts as 1 — a team of three as 3. | The authors are affected by definition, each of them. One estimate for the team, set where the problem is described, counts them once, and a number names nobody, so it is safe on an anonymous challenge (invariant 3). |
 | 6 | **Marks open once the challenge is past triage and freeze when it closes.** `in_review`, `needs_improvement`, `meeting_scheduled` and `valid` take them; `solved`, `rejected`, `withdrawn` and `duplicate` keep them, read-only. | An `awaiting_triage` challenge is visible only to its authors, admins and the innovation board (§4.3, §45.3). A closed challenge's reach is history, as its likes are (§8.3). |
 | 7 | **A mark can be changed and taken back while marks are open.** | It is a statement of fact, not a scarce budget, and facts change. |
 | 8 | **A person's first mark auto-follows the challenge.** | Someone it affects wants to hear when it is solved or rejected. They can unfollow; removing the mark leaves the follow alone. |
 | 9 | **The authors hear of each new marker in-app and by e-mail (event 24)**, coalesced per challenge while unread and follower-type for the digest — **once per marker per challenge, ever.** | Knowing the problem is shared is worth a nudge. Once per person means a mark toggled on and off cannot spam the authors. |
 | 10 | **No note on a mark.** | Anyone with more to say writes a comment, which is already threaded, moderated and notified (§10.2). |
 | 11 | **No points, no badge, no platform switch.** | It is a factual statement, not an endorsement; rewarding it would invite inflated headcounts and traded marks. Always on, as topics and invitations are. |
-| 12 | **Surfaces:** the detail page, gallery cards and list rows, a *Widest reach* gallery sort, the triage queue's Reach column with its sort, the triage CSV, and a button on each match of the submit form's similar-challenges banner. | Triage is where reach is weighed. The gallery and its sort let colleagues find the widespread problems. The banner turns a would-be duplicate into reach on the original. |
+| 12 | **Surfaces:** the detail page, gallery cards and list rows, a *Widest reach* gallery sort, the triage queue's Reach and People columns, each a sort, the triage CSV, and a button on each match of the submit form's similar-challenges banner. | Triage is where reach is weighed. The gallery and its sort let colleagues find the widespread problems. The banner turns a would-be duplicate into reach on the original. |
 | 13 | **MCP reads it and never marks.** `get_challenge` carries the reach and the people count; `submit_challenge` and `edit_challenge` take the authors' estimate, as the form does. No marking tool: still 15 tools. | An agent can weigh breadth when it reads a challenge. A mark is a person's own statement, like a like (§25 decision 8). |
+| 14 | **A namespace or platform admin can remove someone else's mark, with a required reason**, at any status outside the trash. The marker is told in-app (event 33) and may mark again while marks are open (§41.11). | Only its maker can change a mark, so a typo or an inflated number would otherwise rank the challenge for good. An admin removes and never edits: nobody states a number in another person's name. |
+| 15 | **Nobody but the authors corrects the authors' estimate.** A reviewer who doubts it sends the challenge back (`needs_improvement`), and the authors change it in their edit window. | It is content, and admins do not edit content (§41.2). Letting the authors change it at any time would let them raise it during review to climb the sort. |
+| 16 | **Reviewers are not notified of marks.** Event 24 goes to the authors only; admins, the committee and the assignee read the numbers in the queue. | The same pattern as hype (§26.6). Reviewers already receive every status and comment event of what they handle. |
 
 ### §41.2 The authors' estimate
 
@@ -11164,12 +11196,19 @@ is decided by it.
   may change it in `awaiting_triage` and `needs_improvement`; the change is part of the
   `challenge.edited` field-level diff and stamps `edited_at`. Admins do not edit it, as
   they do not edit content.
-- **Counting.** The authors count once — as their estimate, or as **1** when it is
-  empty. Co-authors do not add to it: the estimate speaks for the team.
+- **Counting — the authors' count.** A given estimate is the authors' count whatever
+  the size of the team: it speaks for all of them, and co-authors do not add to it. An
+  empty estimate counts **one per author** — 1 for a solo challenge, and for a team
+  (§39) the number of its members as the team lists them, a deactivated or erased
+  member included (§39.11). The count follows the team: it moves when a member is
+  added, is removed or leaves (§39.4), with nothing stored and nobody told.
 - **External submissions (§24.6)** have no author and no estimate; the outside
   submitter counts as 1. The §24.5 Accept dialog does not gain the field.
 - **Anonymous challenges.** The estimate reads *"the author's estimate"* and names
-  nobody (invariant 3).
+  nobody (invariant 3). An anonymous challenge has no team (§39.3), so an empty
+  estimate there counts 1, and the reach says nothing about who wrote it.
+- **Correcting it.** Only the authors change the estimate (decision 15). A reviewer who
+  doubts it moves the challenge to `needs_improvement` and asks.
 
 ### §41.3 Marking
 
@@ -11203,15 +11242,17 @@ whether or not its namespace is archived (as with likes and hypes, §26.9).
   while the request is in flight.
 - **Changing and removing.** **Save** updates the mark; **Remove my mark** takes it
   back. Both are possible only while rule 3 holds. A removed mark no longer counts and
-  leaves the list; marking again later restores it with the new number.
+  leaves the list; marking again later restores it with the new number. Nobody else
+  changes a mark; an admin can remove one (§41.11).
 - **The first mark** — the first time this person marks this challenge — also
   **auto-follows** it (§12.3) unless they already follow it, and writes **event 24**
   (§41.6). A change, a removal and a re-mark do neither. Removing a mark does not
   unfollow.
 - **Joining the team.** A marker added to the challenge's co-author team (§39.4) loses
   their mark in the same transaction, because from then on the team's estimate speaks
-  for them. A leave is final (§39.4) and makes them an ordinary viewer again, who may
-  mark the challenge once more — with no second event 24.
+  for them — or, while it is empty, they count as one of the authors (§41.2). A leave
+  is final (§39.4) and makes them an ordinary viewer again, who may mark the challenge
+  once more — with no second event 24.
 - **Concurrency.** The status check and the write run in one transaction with the
   challenge row held `FOR SHARE`, so a mark never lands on a challenge that has just
   closed. The unique key on `(challenge, user)` makes two concurrent first marks one
@@ -11219,16 +11260,19 @@ whether or not its namespace is archived (as with likes and hypes, §26.9).
 
 ### §41.4 The numbers
 
-- **Reach** = the authors' estimate (1 when empty) + the headcounts of every current
-  mark. **People** = the number of current marks. Both are computed in the query that
+- **Reach** = the authors' count (§41.2 — the estimate, or one per author while it is
+  empty; 1 for an external challenge) + the headcounts of every current mark.
+  **People** = the number of current marks. Both are computed in the query that
   counts likes; neither is a stored column. Both keep counting a mark whose maker has
   since lost sight of the challenge, been deactivated or been erased: what they reported
   is still true of the challenge.
 - **The reach is at least 1**, so it is always shown — never hidden at zero.
 - **Copy.** The reach reads **"About N people affected"**, or **"1 person affected"**
   when it is 1, with a thousands separator (*1,240*). One explanation serves every
-  tooltip and info icon: *"The author's estimate plus what each colleague reported.
-  People in the same team may be counted more than once."*
+  tooltip and info icon of the reach: *"The author's estimate plus what each colleague
+  reported. People in the same team may be counted more than once."* The people count
+  has its own, where it stands alone (§41.5): *"Colleagues who said it affects them.
+  Each person counts once."*
 
 ### §41.5 Surfaces
 
@@ -11237,14 +11281,16 @@ whether or not its namespace is archived (as with likes and hypes, §26.9).
   - **About 120 people affected**, with an info icon carrying the §41.4 explanation;
   - a muted breakdown line: *"The author's estimate of 30, plus 8 colleagues who say it
     affects them too."* A team reads *"The authors' estimate of 30"*; an empty estimate
-    reads *"The author, plus …"*; an external challenge reads *"The outside submitter,
-    plus …"*. The *plus* clause is left out while nobody has marked the challenge, so an
-    `awaiting_triage` challenge shows the authors' part alone;
+    reads *"The author, plus …"*, or *"The 3 authors, plus …"* for a team; an external
+    challenge reads *"The outside submitter, plus …"*. The *plus* clause is left out
+    while nobody has marked the challenge, so an `awaiting_triage` challenge shows the
+    authors' part alone;
   - the **markers**, as chips — avatar bubble (with the §13.8 hover card), name and
     *"· 12"* — largest headcount first, then newest. The first **12** are shown, and
     *"+N more"* expands the rest. Markers are real names by design, so the list masks
     nothing. A deactivated marker has the greyed bubble; an erased one the scrubbed
-    bubble (§3).
+    bubble (§3). For an admin of the challenge, each chip but their own carries the
+    §41.11 remove control.
 - **Gallery cards and list rows (§13.1).** Each card shows the reach after the hype
   number (after the like count while hype is off), as a people glyph and the number,
   with the tooltip *"About N people affected"*. The list view gains a **Reach** column
@@ -11253,19 +11299,23 @@ whether or not its namespace is archived (as with likes and hypes, §26.9).
 - **Gallery sort — "Widest reach".** A new option on the challenges page's sort control
   (newest · most liked · most solutions · most hyped while hype is on · **widest
   reach**), `sort=widest_reach`: reach descending, then newest. On every tab. It is a
-  sort, not a filter.
+  sort, not a filter. The gallery has no sort by people, and its cards and rows show
+  the reach alone.
 - **Triage queue (§14.1), Challenges tab.**
-  - A **Reach** column after **hype** (after **assignee** while hype is off) and before
-    **created**: the reach, with the people count muted after it (*"120 · 8"*) and the
-    §41.4 explanation as its tooltip. Mobile rows add it to the meta line.
-  - **Sorting.** The **Reach** column header is a button that sorts the queue by reach,
-    descending, ties newest first; pressing it again returns to the default order,
-    newest first. While active it shows a ↓ and carries `aria-sort="descending"`. The
-    queue is paginated on the server, so the sort is a request parameter (`sort=newest |
-    widest_reach`); changing it returns to page 1 and keeps every filter. It is the
-    queue's only sort.
-  - **CSV export** follows the current sort and gains a **Reach** column (the reach)
-    after **Topics**.
+  - Two columns after **hype** (after **assignee** while hype is off) and before
+    **created**: **Reach** — the reach, with the §41.4 explanation as its tooltip —
+    and **People** — the people count, with its own §41.4 tooltip. Mobile rows keep the
+    two together on the meta line (*"120 · 8"*).
+  - **Sorting.** Each of the two headers is a button. **Reach** sorts the queue by
+    reach, descending, ties newest first. **People** sorts it by the people count,
+    descending, ties by reach, descending, then newest first. Pressing the active
+    header again returns to the default order, newest first; pressing the other one
+    switches to it. The active header shows a ↓ and carries `aria-sort="descending"`,
+    the other `aria-sort="none"`. The queue is paginated on the server, so the sort is
+    a request parameter (`sort=newest | widest_reach | most_people`); changing it
+    returns to page 1 and keeps every filter. These are the queue's only sorts.
+  - **CSV export** follows the current sort and gains two columns after **Topics**:
+    **Reach** (the reach), then **People** (the people count).
   - The Solutions tab, bulk actions and the §14.4 attention badge are unchanged.
 - **The similar-challenges banner (§6.1).** While at least one listed match may be marked,
   the banner gains a second line: *"If one of them is your problem, you can say it affects
@@ -11330,9 +11380,11 @@ affects them.
 - **Marked as a duplicate (§42.4).** The duplicate's marks stay on it, frozen. While the
   original takes marks, each of them whose maker can see the original, is not one of
   its authors and has no row on it is copied there with the same headcount, and the
-  duplicate's first author adds one mark carrying its estimate (never on an anonymous
-  or external duplicate). Copies write no event 24, no auto-follow and no `affected.*`
-  audit row, and an override out of `duplicate` takes none of them back.
+  duplicate's first author adds one mark carrying its authors' count (§41.2 — never on
+  an anonymous or external duplicate). Copies write no event 24, no auto-follow and no
+  `affected.*` audit row, and an override out of `duplicate` takes none of them back.
+- **Removal by an admin (§41.11)** works at every status and never in the trash. A
+  copy and the mark it was copied from are two rows: removing one leaves the other.
 - **Erasure (§3)** keeps the person's marks on the de-identified row, as it keeps their
   likes; the chip shows the scrubbed bubble. **Deactivation** keeps them and shows the
   greyed bubble.
@@ -11343,8 +11395,10 @@ affects them.
   carries no likers.
 - `submit_challenge` and `edit_challenge` take an optional **`affectedEstimate`** (1–1,000
   or null), as the form does, within the same edit window.
-- No tool marks a challenge, so there are still 15 tools. `search_challenges` is
-  unchanged.
+- No tool marks a challenge, and none removes anyone's mark (§41.11), so there are
+  still 15 tools. `search_challenges` is unchanged.
+- An event 33 row appears in `list_my_notifications` like any inbox row, with its
+  reason.
 
 ### §41.9 Data model (migration 0059)
 
@@ -11353,8 +11407,9 @@ affects them.
 - **`challenge_affected`** — id (bigint identity), challenge_id (FK `challenges`, `ON
   DELETE CASCADE`), user_id (FK `users`), headcount (smallint, not null, check `between
   1 and 1000`), created_at (timestamptz, default `now()` — the first mark), updated_at
-  (timestamptz), removed_at (nullable timestamptz — set by **Remove my mark** or a team
-  join, cleared by a re-mark). **Unique `(challenge_id, user_id)`**: one row per person
+  (timestamptz), removed_at (nullable timestamptz — set by **Remove my mark**, a team
+  join or an admin's removal (§41.11), cleared by a re-mark). **Unique
+  `(challenge_id, user_id)`**: one row per person
   per challenge, ever, which is what keeps the first-mark effects to once. A partial
   index on `(challenge_id) WHERE removed_at IS NULL` serves the counts. Grants: SELECT,
   INSERT, and UPDATE on `headcount`, `updated_at` and `removed_at` only; DELETE solely
@@ -11364,9 +11419,17 @@ affects them.
   with a partial unique index on `(user_id, payload->>'parentType',
   payload->>'parentId') WHERE read_at IS NULL AND type = 'affected'` for the coalescing.
   The §5 trigger sets `challenge_id` from the target as for every row.
+- **`notifications.type`** also gains **`affected_removed`** — event 33 (§41.11), with
+  the challenge as its target and `number`, `title` and `reason` in the payload. One
+  row per removal, so it has no coalescing index.
 - **`@innobox/shared/affected`** holds `AFFECTED_HEADCOUNT_MAX = 1000`, the headcount
-  validator and the reach arithmetic.
+  validator, `AFFECTED_REASON_MAX = 200` with the reason validator, and the reach
+  arithmetic, which takes the estimate and the number of authors.
 - No column on `solutions`, no settings key.
+- **Nothing after 0059.** An admin's removal is an UPDATE of `removed_at` under the
+  grant above; its reason lives in the audit row and the notice, not on the mark;
+  `notifications.type` is free text; and the number of authors is read from
+  `challenge_authors` (§39).
 
 ### §41.10 API, audit, tests
 
@@ -11382,19 +11445,31 @@ affects them.
   - `DELETE /api/challenges/:number/affected` — takes the caller's mark back. The same
     404 and 409 checks; with no current mark it succeeds and writes nothing. Success
     **200** with the refreshed block.
-  - **The block**, on the challenge detail payload and in both responses: `reach`,
+  - `POST /api/challenges/:number/affected/:userId/remove { reason, headcount }` — an
+    admin removes that person's mark (§41.11); `:userId` is the `id` of an `affected[]`
+    entry. Session, `mutation` bucket, `Origin`-checked. Order of checks (§2.4): **404**
+    when the number or the id is malformed or the caller cannot see the challenge;
+    **403** for a caller who is neither a namespace admin of its namespace nor a
+    platform admin; the shared **409** on a trashed one; **422** *"Give a reason of up
+    to 200 characters."* for a reason that is missing, empty once trimmed, longer than
+    200 characters or holds a line break; **409** *"You can't remove your own mark
+    here."* for the caller's own; **409** *"This mark has changed. Check it again."*
+    when that person has no current mark or its headcount is not the one sent. Success
+    **200** with the refreshed block.
+  - **The block**, on the challenge detail payload and in all three responses: `reach`,
     `affectedPeople`, `affectedEstimate` (number | null), `affectedMine` (the caller's
     headcount | null), `canMarkAffected`, `affectedReason` (`own | not_yet | closed |
-    null`) and `affected: [{ id, displayName, headcount, deactivated, scrubbed }]`,
-    largest headcount first, then newest.
+    null`), `canModerateAffected` (§41.11) and `affected: [{ id, displayName,
+    headcount, deactivated, scrubbed }]`, largest headcount first, then newest.
   - `POST /api/challenges` and `PUT /api/challenges/:number` accept
     **`affectedEstimate`** — a whole number 1–1,000, or null; **422** with the message
     above otherwise.
   - Gallery and list rows carry `reach`; `GET /api/challenges` accepts
     `sort=widest_reach`.
   - Triage rows carry `reach` and `affectedPeople`; the triage list and its CSV export
-    accept `sort=newest | widest_reach` (**400** for anything else), and the export
-    carries the **Reach** column.
+    accept `sort=newest | widest_reach | most_people` (**400** for anything else), and
+    the export carries the **Reach** and **People** columns. `GET /api/challenges`
+    takes no `most_people`.
   - `POST /api/challenges/similar` matches carry `canMarkAffected` and `affectedMine`.
 - **Audit (§15).** **`affected.marked`** (`after: { headcount }`, also on a re-mark),
   **`affected.changed`** (`before`, `after`) and **`affected.removed`** (`before: {
@@ -11402,15 +11477,28 @@ affects them.
   `after` is `{ trigger: "joined_team" }`). The actor is the marker — for a join, the
   person who changed the team — and the target the challenge. Under All only, as `like.*` and `hype.given` are. The estimate is part of
   `challenge.created` and of the `challenge.edited` diff. Event 24 and the auto-follow
-  are not audited.
+  are not audited. An admin's removal (§41.11) is **`affected.moderated`**: the actor
+  is the admin, the target the challenge, `before: { userId, headcount }` and `after: {
+  reason }` — the one row here that carries text, as `challenge.trashed` carries its
+  reason (§10.4). It is matched by the Admin chip (§15). Event 33 is not audited.
 - **Tests.**
   - *Unit:* the headcount validator (1 and 1,000 accepted; 0, 1,001, 1.5, `"12"`, null
     and a missing value refused) and the estimate's (null accepted as well); the reach
-    and people arithmetic (an empty estimate counts 1, removed marks are left out);
+    and people arithmetic (an empty estimate counts one per author — 1 solo, 3 for a
+    team of three, 1 for an external challenge — a given estimate replaces that count
+    whatever the team's size, and removed marks are left out);
     `canMarkAffected` and `affectedReason` over every challenge status, for an author, a
-    team member, an external challenge and the trash; the breakdown line for each case;
-    the gallery and triage comparators (reach, then newest); event 24's copy, single and
-    coalesced, and its follower-type class.
+    team member, an external challenge and the trash; the breakdown line for each case,
+    *"The 3 authors"* included;
+    the gallery comparator (reach, then newest) and the triage ones (reach, then newest;
+    people, then reach, then newest), and the triage `sort` validator (the three values
+    accepted, anything else refused); event 24's copy, single and
+    coalesced, and its follower-type class; the reason validator (1 and 200 characters
+    accepted; empty, blank, 201 characters and a line break refused);
+    `canModerateAffected` for a platform admin, a namespace admin of this namespace and
+    of another, a committee member, the assignee, a board member, an ordinary viewer
+    and an admin who is an author, and never in the trash; event 33's copy and its
+    in-app-only class.
   - *Integration:* a first mark writes the row, one audit row, one follow and one event
     24 to every team member; a change and a removal are audited and notify nobody; a
     re-mark after a removal restores the row with no second event or follow; an author,
@@ -11428,12 +11516,104 @@ affects them.
     export follows it with the Reach column; the similar endpoint carries the per-match
     fields; the §10.3 cascade removes the rows; erasure keeps them; `get_challenge`
     carries the two numbers.
+  - *Integration, the authors' count:* a team challenge with an empty estimate has a
+    reach of its team's size on the detail, in the gallery, in the triage queue and
+    through `get_challenge`; adding a member raises it by one and a leave lowers it; a
+    given estimate is unmoved by either; a marker who joins a team with an empty
+    estimate loses the mark and counts as a member; marking such a challenge as a
+    duplicate copies an authors' mark of the team's size (§42.4).
+  - *Integration, the People sort:* a challenge with one mark of 1,000 ranks above one
+    with three marks of 1 under `widest_reach` and below it under `most_people`; the
+    people sort pages correctly, breaks ties by reach and then by newest, and the
+    export follows it with the **People** column after **Reach**; an unknown `sort` is
+    400; a challenge the admin cannot see never ranks.
+  - *Integration, removal by an admin:* a namespace admin removes a colleague's mark:
+    the row's `removed_at` is set, both numbers drop, one `affected.moderated` row
+    carries the marker, the headcount and the reason, and the marker gets one event 33
+    inbox row with the reason and **no** outbox row; the authors get nothing and the
+    marker's follow stays; the marker marks again and the row comes back with no event
+    24 and no second follow; on a `solved` challenge the removal works and the re-mark
+    is refused; a platform admin outside the namespace may remove, and a namespace
+    admin of another namespace, a committee member, the assignee, a board member and an
+    ordinary viewer get 403 with nothing written; an invisible challenge is 404; a
+    trashed one 409; the caller's own mark 409; a missing, blank, over-long or
+    multi-line reason 422; a mark changed or taken back since the admin read it 409 with
+    nothing removed; two admins removing at once write one audit row and one notice; a
+    deactivated marker, an erased one and one who can no longer see the challenge get no
+    notice, and the mark still goes; a copied mark on an original stays when its twin on
+    the duplicate is removed; opening the challenge reads the marker's event 33 row; the
+    §10.3 cascade removes it.
   - *E2e:* user B opens a challenge in `in_review` and marks it with 12: the button
     reads *Affects me · 12*, B's chip appears, the reach rises by 12 and B follows the
     challenge; the author's bell shows *"B says CH-… affects them too"*; in the triage
-    queue the namespace admin sorts by **Reach** and the challenge moves up. On the
+    queue the namespace admin sorts by **Reach** and the challenge moves up, then by
+    **People** and a challenge with more markers leads. On the
     submit form, a user whose draft matches an existing challenge marks it from the
-    similar-challenges banner and sees the toast.
+    similar-challenges banner and sees the toast. The namespace admin opens the first
+    challenge and removes B's mark with a reason: B's chip goes and the reach drops; B's
+    bell shows the notice with the reason, and B marks the challenge again.
+
+### §41.11 Removal by an admin
+
+Only the person who made a mark can change it (§41.3), so a typo or an inflated
+headcount would otherwise rank a challenge for good. An admin can therefore **remove**
+someone else's mark. An admin never edits one: nobody states a number in another
+person's name.
+
+- **Who.** A namespace admin of the challenge's namespace and every platform admin,
+  resolved as every role is (invariant 1). Nobody else: not a committee member, the
+  assignee or an innovation board member (§45.4). An admin who is one of the
+  challenge's authors keeps the power, as with every admin action, and the audit row
+  names them. The detail payload's `canModerateAffected` carries the result per viewer,
+  and the API checks it again.
+- **Which marks.** Any current mark that is not the admin's own, on a challenge in
+  **any status** — a closed one included, because a wrong number in the record is
+  still wrong — and never on one in the trash (§10.4). A copied mark (§42.4) and the
+  mark of a deactivated or erased person are removed like any other. The admin's own
+  mark follows §41.3 like anyone's, so this is no way around the freeze on a closed
+  challenge.
+- **The control.** In **Who's affected** (§41.5), each chip the admin may remove
+  carries a small **✕** button named *"Remove Alice's mark"*, in the part that
+  *"+N more"* expands as well. It opens a dialog with the heading *"Remove this
+  mark?"*, the line *"Alice said this affects 1,000 people. They will be told, with
+  your reason, and can mark the challenge again."*, a required **Reason** field, and
+  **Remove mark** and **Cancel**. On a challenge that takes no marks (§41.3 rule 3) the
+  line ends *"… They will be told, with your reason. This challenge is closed, so they
+  can't mark it again."* The submit button locks while the request is in flight, and
+  Escape or **Cancel** closes the dialog without removing anything.
+- **The reason.** One line of plain text, 1 to 200 characters once trimmed. Anything
+  else is refused inline: *"Give a reason of up to 200 characters."* The marker reads
+  it and the audit row keeps it; it is rendered as plain text wherever it appears,
+  with no Markdown, links or mentions.
+- **What a removal does.** In one transaction it sets the mark's `removed_at`, exactly
+  as the marker's own removal does: the mark leaves the list, the reach and the people
+  count, and nothing stands in its place. After commit, **event 33** tells the marker.
+  Nothing else changes: the marker's follow stays, the authors are told nothing, and an
+  unread event 24 row keeps its count.
+- **A mark that changed meanwhile.** The request carries the headcount the admin saw.
+  If the mark has been changed or taken back since, nothing is removed, the dialog says
+  *"This mark has changed. Check it again."* and the list is read again.
+- **Marking again.** The row still exists, so while the challenge takes marks the
+  person may mark it again — an ordinary §41.3 re-mark, with no second event 24 and no
+  second auto-follow. On a closed challenge they cannot, so there the removal is
+  final. An admin may remove the new mark too. Nothing bars a person from marking,
+  nothing restores a removed mark, and marks are removed one at a time: there is no
+  block, no undo and no bulk removal.
+- **Event 33 — "Your mark was removed."** A new row of the §12.1 matrix.
+  - *Recipient:* the marker only. It is not written when they are deactivated or
+    erased, or can no longer see the challenge (the §12.1 drops); the mark is removed
+    all the same.
+  - *In-app only:* an inbox row and **no outbox row**, like events 13 and 23 — no
+    e-mail, no digest, no channel webhook — and no preference.
+  - *Copy:* *"A moderator removed your "affects me too" mark on CH-412 Reduce invoice
+    matching time"*, linked to the challenge, with the reason quoted on a muted second
+    line (§12.2). It never names the admin, as a removed comment never does (§10.2).
+    One row per removal, never coalesced.
+  - *Read:* opening the row, mark-all-read, or opening the challenge's detail page.
+    The §12.1 read-time gate hides a row whose challenge the marker can no longer see.
+- **Visibility and anonymity.** The control, `canModerateAffected` and the route exist
+  only for a challenge the admin can see (invariant 2). The notice names the challenge
+  by number and title to a person who can see it, and never its author (invariant 3).
 
 ## §42 Mark as duplicate
 
@@ -11458,7 +11638,7 @@ read-only, and anyone who lands on it is sent on.
 | 7 | **The original is past triage and neither withdrawn nor a duplicate.** `in_review` through `valid`, `solved` and `rejected` qualify. | A hidden original sends people nowhere. A solved or rejected original is a legitimate answer: the problem was already decided. |
 | 8 | **No chains.** A duplicate is never an original, and marking a challenge that has duplicates re-points them to its own original in the same step. | One hop for every reader, and one place for every follower. |
 | 9 | **Followers move.** Each follower who can see the original follows it instead; nobody new is added. | The duplicate's audience wanted to hear about this problem, and the original is where it now lives. |
-| 10 | **"This affects me too" marks are copied to the original, and the duplicate's first author adds one mark carrying the team's estimate** — never on an anonymous or external duplicate. Likes and hypes stay on the duplicate. | Reach is a fact about the problem, and a duplicate is evidence that it is wider (§41). Likes and hypes endorse an item: one per person per item, with points already paid. |
+| 10 | **"This affects me too" marks are copied to the original, and the duplicate's first author adds one mark carrying the authors' count** (the team's estimate, or its size while that is empty, §41.2) — never on an anonymous or external duplicate. Likes and hypes stay on the duplicate. | Reach is a fact about the problem, and a duplicate is evidence that it is wider (§41). Likes and hypes endorse an item: one per person per item, with points already paid. |
 | 11 | **Comments close on the duplicate and on its solutions.** Existing comments stay readable; nothing is copied. | One conversation. Copied comments would lose their context and their edit and notification rules. |
 | 12 | **An optional note (≤ 500 characters) explains the mark.** It shows on the duplicate and in its authors' notification and never names the marker. | The author deserves a reason; the marker's name adds nothing the audit log does not hold. |
 | 13 | **Event 25 tells the duplicate's authors (actionable) and its assignee and followers (follower-type). The original's side is told nothing.** | The authors must hear it, and followers hear it as they hear any status change. Pinging the original's followers on every triage dedupe would be noise. |
@@ -11586,9 +11766,9 @@ the duplicate locked `FOR UPDATE` in id order, after §42.3 is checked again:
    original with the same headcount. The marks on the duplicate stay as they are.
 5. **The authors' mark.** Under the same conditions, and only on a duplicate that is
    neither anonymous nor external: one mark on the original by the duplicate's **first
-   author** (the §39.7 order), with the duplicate's `affected_estimate` as its
-   headcount, or **1** when the estimate is empty. It speaks for the team, as the
-   estimate does.
+   author** (the §39.7 order), with the duplicate's authors' count as its headcount
+   (§41.2): its `affected_estimate`, or the number of its team's members when the
+   estimate is empty. It speaks for the team, as the estimate does.
 6. **Event 25** (§42.6) and the outside submitter's mail (§42.6) are written after
    commit, from the follower set as it was **before** step 3.
 7. **Audit** (§42.9).
