@@ -1856,7 +1856,16 @@ select.field:disabled { cursor: not-allowed; opacity: 0.6; }
 }
 .affected-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .affected-count { color: var(--muted); }
-.reach-people { color: var(--faint); }
+/* §41.11: an admin's remove control on a marker's chip — the tag field's ✕, pulled into the pill. */
+.affected-chip-remove { margin-right: -5px; color: var(--muted); border-radius: 999px; }
+.affected-chip-remove:hover, .affected-chip-remove:focus-visible { color: var(--danger); }
+/* §41.5 triage queue: Reach and People are two cells of the row; a stacked row (narrow screens)
+   keeps them on one line, "120 · 8". */
+.triage-reach { display: contents; }
+@media (max-width: 720px) {
+  .triage-rows .row > .triage-reach { display: inline-flex; align-items: baseline; gap: 6px; }
+  .triage-people::before { content: "· "; color: var(--faint); }
+}
 .ch-c-reach { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .similar-affected { display: inline-flex; margin-left: 6px; vertical-align: middle; }
 .triage-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }

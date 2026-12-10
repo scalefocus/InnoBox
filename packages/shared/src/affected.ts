@@ -11,13 +11,19 @@ export const AFFECTED_HEADCOUNT_MIN = 1;
 export const AFFECTED_HEADCOUNT_MAX = 1000;
 /** §41.5: the Who's affected section shows this many markers before "+N more". */
 export const AFFECTED_SHOWN = 12;
+/** §41.11: the longest reason an admin may give for removing someone's mark. */
+export const AFFECTED_REASON_MAX = 200;
 
-// ── Copy (§41.3–§41.6) — user-facing, so no spec references ──────────────────────────────
+// ── Copy (§41.3–§41.6, §41.11) — user-facing, so no spec references ──────────────────────
 
 /** The API's refusals (§41.10). Own, not yet triaged and closed share one message. */
 export const AFFECTED_MESSAGES = {
   refused: "You can't mark this challenge as affecting you.",
   invalidHeadcount: "Enter a whole number from 1 to 1,000.",
+  /** §41.11 — an admin's removal of someone else's mark. */
+  invalidReason: "Give a reason of up to 200 characters.",
+  ownMark: "You can't remove your own mark here.",
+  markChanged: "This mark has changed. Check it again.",
 } as const;
 
 /** The popover's heading and the submit form's label (§41.2, §41.3). */
@@ -31,6 +37,8 @@ export const AFFECTED_ESTIMATE_HINT = "Optional — your best guess. Colleagues 
 export const AFFECTED_CLOSED_TOOLTIP = "This challenge is closed, so its reach is final.";
 /** The one explanation every reach tooltip and info icon shares (§41.4). */
 export const REACH_EXPLANATION = "The author's estimate plus what each colleague reported. People in the same team may be counted more than once.";
+/** The people count's own explanation, where it stands alone — the triage queue's People column (§41.4). */
+export const PEOPLE_EXPLANATION = "Colleagues who said it affects them. Each person counts once.";
 /** The similar-challenges banner's second line (§41.5). */
 export const AFFECTED_BANNER_LINE = "If one of them is your problem, you can say it affects you too instead of submitting.";
 
@@ -49,7 +57,13 @@ export function reachLabel(reach: number): string {
   return reach === 1 ? "1 person affected" : `About ${formatCount(reach)} people affected`;
 }
 
-/** §41.5: the breakdown line under the reach. */
+/** §41.4: the people count in words — "8 colleagues say it affects them". */
+export function peopleLabel(people: number): string {
+  return people === 1 ? "1 colleague says it affects them" : `${formatCount(people)} colleagues say it affects them`;
+}
+
+/** §41.5: the breakdown line under the reach. An empty estimate counts one per author (§41.2), so a
+ *  team's line says how many they are. */
 export function affectedBreakdown(input: { estimate: number | null; teamSize: number; external: boolean; people: number }): string {
   const team = input.teamSize > 1;
   const head =
@@ -58,7 +72,7 @@ export function affectedBreakdown(input: { estimate: number | null; teamSize: nu
       : input.external
         ? "The outside submitter"
         : team
-          ? "The authors"
+          ? `The ${formatCount(input.teamSize)} authors`
           : "The author";
   if (input.people <= 0) return `${head}.`;
   const who = input.people === 1 ? "1 colleague who says" : `${formatCount(input.people)} colleagues who say`;
@@ -88,14 +102,55 @@ export function affectedEmailSubject(latestBy: string, challengeNumber: string):
 /** The e-mail's second line: the marker's headcount and the challenge's numbers now. */
 export function affectedEmailDetail(input: { headcount: number; challengeNumber: string; title: string; reach: number; people: number }): string {
   const counted = input.headcount === 1 ? "only themselves" : `${formatCount(input.headcount)} people, themselves included`;
-  const people = input.people === 1 ? "1 colleague says" : `${formatCount(input.people)} colleagues say`;
-  return `They count ${counted}. ${input.challengeNumber} "${input.title}": ${reachLabel(input.reach).toLowerCase()} — ${people} it affects them.`;
+  return `They count ${counted}. ${input.challengeNumber} "${input.title}": ${reachLabel(input.reach).toLowerCase()} — ${peopleLabel(input.people)}.`;
 }
 
 /** The digest's line for a challenge's coalesced event-24 row (§41.6). */
 export function affectedDigestLine(count: number, reach: number | null): string {
   const who = count === 1 ? "1 more person says" : `${formatCount(count)} more people say`;
   return reach !== null && reach > 0 ? `${who} it affects them — about ${formatCount(reach)} in all` : `${who} it affects them`;
+}
+
+// ── An admin's removal of someone else's mark (§41.11) ───────────────────────────────────
+
+/** The dialog's heading. */
+export const AFFECTED_REMOVE_HEADING = "Remove this mark?";
+
+/** The remove control's accessible name on a marker's chip. */
+export function affectedRemoveLabel(name: string): string {
+  return `Remove ${name}'s mark`;
+}
+
+/** The dialog's line: what the mark says, and what happens next. `open` is whether the challenge
+ *  still takes marks (§41.3 rule 3) — on a closed one the removal is final. */
+export function affectedRemoveLine(name: string, headcount: number, open: boolean): string {
+  const said = headcount === 1 ? `${name} said this affects 1 person.` : `${name} said this affects ${formatCount(headcount)} people.`;
+  return open
+    ? `${said} They will be told, with your reason, and can mark the challenge again.`
+    : `${said} They will be told, with your reason. This challenge is closed, so they can't mark it again.`;
+}
+
+/** Event 33's inbox line. It never names the admin, as a removed comment never does; the reason
+ *  rides on the row's second line (the payload's `note`). */
+export function affectedRemovedNotificationMessage(challengeNumber: string, title: string): string {
+  return `A moderator removed your "affects me too" mark on ${challengeNumber} ${title}`;
+}
+
+/** The reason an admin gives: one line of plain text, 1–200 characters once trimmed. */
+export function parseAffectedReason(value: unknown): ParsedNumber<string> {
+  if (typeof value !== "string") return { ok: false, error: AFFECTED_MESSAGES.invalidReason };
+  const reason = value.trim();
+  if (reason.length < 1 || reason.length > AFFECTED_REASON_MAX || /[\r\n\u2028\u2029]/.test(reason)) {
+    return { ok: false, error: AFFECTED_MESSAGES.invalidReason };
+  }
+  return { ok: true, value: reason };
+}
+
+/** Who may remove someone else's mark: an admin of the challenge — a namespace admin of its
+ *  namespace or a platform admin — at any status, never in the trash. Being one of its authors
+ *  changes nothing. The caller has already shown the admin can see the challenge. */
+export function canModerateAffected(input: { isAdmin: boolean; trashed: boolean }): boolean {
+  return input.isAdmin && !input.trashed;
 }
 
 // ── Parsing (§41.10) ─────────────────────────────────────────────────────────────────────
@@ -140,15 +195,28 @@ export function decideAffected(input: { status: ChallengeStatus; isAuthor: boole
 
 // ── The numbers (§41.4) ──────────────────────────────────────────────────────────────────
 
-/** Reach = the authors' estimate (1 when empty) + every current mark's headcount. */
-export function affectedReach(estimate: number | null, headcounts: readonly number[]): number {
-  return (estimate ?? 1) + headcounts.reduce((sum, h) => sum + h, 0);
+/** §41.2 the authors' count: the estimate when they gave one, whatever the size of the team;
+ *  otherwise one per author. `authors` is the number of members on the challenge's team — 1 for a
+ *  solo or anonymous challenge, 0 for one accepted from the public form, whose outside submitter
+ *  counts as 1. */
+export function affectedAuthorsCount(estimate: number | null, authors: number): number {
+  return estimate ?? Math.max(1, Math.trunc(authors));
+}
+
+/** Reach = the authors' count + every current mark's headcount. */
+export function affectedReach(estimate: number | null, authors: number, headcounts: readonly number[]): number {
+  return affectedAuthorsCount(estimate, authors) + headcounts.reduce((sum, h) => sum + h, 0);
+}
+
+/** The authors' count of `challenges <alias>` in SQL — the twin of `affectedAuthorsCount`. */
+export function challengeAuthorsCountSql(alias: string): string {
+  return `coalesce(${alias}.affected_estimate, greatest((select count(*) from challenge_authors cau where cau.challenge_id = ${alias}.id), 1))`;
 }
 
 /** The reach of `challenges <alias>` in SQL — the twin of `affectedReach`, used by every list,
  *  sort and detail read so none of them can disagree. */
 export function challengeReachSql(alias: string): string {
-  return `(coalesce(${alias}.affected_estimate, 1) + coalesce((select sum(ca.headcount) from challenge_affected ca
+  return `(${challengeAuthorsCountSql(alias)} + coalesce((select sum(ca.headcount) from challenge_affected ca
             where ca.challenge_id = ${alias}.id and ca.removed_at is null), 0))::int`;
 }
 

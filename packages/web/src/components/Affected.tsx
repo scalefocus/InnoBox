@@ -1,9 +1,11 @@
 "use client";
-// "This affects me too" (INNOBOX_SPEC.md §41.3–§41.5): the button and its headcount popover, the
-// "Who's affected" section on the challenge detail page, and the read-only reach count on cards,
-// list rows and the triage queue. Everything shown comes from the API — the button's state from
-// `canMarkAffected` / `affectedReason`, the numbers from `reach` / `affectedPeople` — so the client
-// computes no rule. Markers are public by design; the authors arrive already masked.
+// "This affects me too" (INNOBOX_SPEC.md §41.3–§41.5, §41.11): the button and its headcount popover,
+// the "Who's affected" section on the challenge detail page — with an admin's remove control on each
+// marker — and the read-only reach and people counts on cards, list rows and the triage queue.
+// Everything shown comes from the API — the button's state from `canMarkAffected` /
+// `affectedReason`, the numbers from `reach` / `affectedPeople`, the remove control from
+// `canModerateAffected` — so the client computes no rule. Markers are public by design; the authors
+// arrive already masked.
 //
 // The popover is a <div>, never a <form>: it also opens inside the submit form's similar-challenges
 // banner (§41.5), where a nested form would be invalid and would submit the challenge.
@@ -15,16 +17,26 @@ import {
   AFFECTED_MESSAGES,
   AFFECTED_POPOVER_HINT,
   AFFECTED_QUESTION,
+  AFFECTED_REASON_MAX,
+  AFFECTED_REMOVE_HEADING,
   AFFECTED_SHOWN,
+  PEOPLE_EXPLANATION,
   REACH_EXPLANATION,
   affectedBreakdown,
   affectedButtonLabel,
+  affectedRemoveLabel,
+  affectedRemoveLine,
   formatCount,
+  parseAffectedReason,
+  peopleLabel,
   reachLabel,
   type AffectedReason,
 } from "@innobox/shared/affected";
 import { AvatarBubble } from "@/components/AvatarBubble";
+import { PrimaryButtonLabel, useFormLock } from "@/components/FormLock";
 import { readJson } from "@/lib/api-client";
+import { primaryButtonState } from "@/lib/form-lock";
+import { cachedGet } from "@/lib/ui";
 
 export const REACH_GLYPH = "👥";
 
@@ -44,16 +56,26 @@ export interface AffectedBlock {
   affectedMine: number | null;
   canMarkAffected: boolean;
   affectedReason: AffectedReason;
+  /** §41.11: the viewer may remove other people's marks. */
+  canModerateAffected: boolean;
   affected: AffectedPerson[];
 }
 
 /** The read-only reach — cards, list rows, triage, a trashed challenge's header (§41.5). */
-export function ReachCount({ value, className = "chip", people }: { value: number; className?: string; people?: number }) {
+export function ReachCount({ value, className = "chip" }: { value: number; className?: string }) {
   const label = reachLabel(value);
   return (
     <span className={className} title={`${label}. ${REACH_EXPLANATION}`} aria-label={label} data-testid="reach-count">
       {REACH_GLYPH} {formatCount(value)}
-      {people !== undefined && <span className="reach-people"> · {formatCount(people)}</span>}
+    </span>
+  );
+}
+
+/** The people count where it stands alone — the triage queue's People column (§41.5). */
+export function PeopleCount({ value, className = "chip" }: { value: number; className?: string }) {
+  return (
+    <span className={className} title={PEOPLE_EXPLANATION} aria-label={peopleLabel(value)} data-testid="people-count">
+      {formatCount(value)}
     </span>
   );
 }
@@ -257,20 +279,166 @@ function AffectedPopover({
   );
 }
 
+/** What an admin's remove control needs from the page (§41.11). */
+export interface AffectedModeration {
+  challengeNumber: string;
+  /** The challenge still takes marks (§41.3 rule 3), so a removed mark can be made again. */
+  marksOpen: boolean;
+  /** A mark was removed: the refreshed block from the API. */
+  onRemoved: (block: AffectedBlock) => void;
+  /** The mark changed since the list was read, so the list must be read again. */
+  onStale: () => void;
+}
+
+/**
+ * The §41.11 dialog: what the mark says, a required one-line reason, Remove mark and Cancel. A native
+ * modal <dialog> — showModal gives the focus trap, Escape and the inert page behind it. `current` is
+ * the mark as the list now shows it: null once it is gone, which leaves nothing to remove.
+ */
+function RemoveMarkDialog({
+  person,
+  current,
+  moderation,
+  onClose,
+}: {
+  person: AffectedPerson;
+  current: AffectedPerson | null;
+  moderation: AffectedModeration;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [reason, setReason] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const lock = useFormLock();
+  const mark = current ?? person;
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseAffectedReason(reason);
+    if (!parsed.ok) return setProblem(parsed.error);
+    if (current === null || !lock.lock()) return;
+    setProblem(null);
+    try {
+      const res = await fetch(`/api/challenges/${moderation.challengeNumber.replace(/\D/g, "")}/affected/${current.id}/remove`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        // The headcount the admin read: the API removes nothing when the mark has changed since.
+        body: JSON.stringify({ reason: parsed.value, headcount: current.headcount }),
+      });
+      const json = await readJson(res);
+      if (res.status === 409 && json.code === "affected_changed") {
+        lock.release();
+        setProblem(json.error ?? AFFECTED_MESSAGES.markChanged);
+        moderation.onStale();
+        return;
+      }
+      if (!res.ok) throw new Error(json.error ?? "Could not remove the mark");
+      lock.succeed();
+      ref.current?.close();
+      moderation.onRemoved(json as unknown as AffectedBlock);
+    } catch (err) {
+      lock.release();
+      setProblem(err instanceof Error ? err.message : "Could not remove the mark");
+    }
+  };
+
+  const button = primaryButtonState({ locked: lock.locked, idleLabel: "Remove mark" });
+  return (
+    <dialog
+      ref={ref}
+      className="author-reveal-dialog propose-dialog"
+      aria-labelledby="affected-remove-title"
+      data-testid="affected-remove-dialog"
+      onClose={onClose}
+      onClick={(e) => {
+        // A click on the backdrop lands on the dialog element itself.
+        if (e.target === ref.current && !lock.locked) ref.current?.close();
+      }}
+    >
+      <form className="propose-body" onSubmit={send} noValidate>
+        <h2 id="affected-remove-title" className="propose-title">
+          {AFFECTED_REMOVE_HEADING}
+        </h2>
+        <p className="muted propose-sub" data-testid="affected-remove-line">
+          {affectedRemoveLine(mark.displayName, mark.headcount, moderation.marksOpen)}
+        </p>
+        <label className="propose-label" htmlFor="affected-remove-reason">
+          Reason
+        </label>
+        <input
+          id="affected-remove-reason"
+          className="field"
+          type="text"
+          autoFocus
+          autoComplete="off"
+          maxLength={AFFECTED_REASON_MAX}
+          value={reason}
+          aria-invalid={problem !== null}
+          inert={lock.locked}
+          data-testid="affected-remove-reason"
+          onChange={(e) => {
+            setReason(e.target.value);
+            setProblem(null);
+          }}
+        />
+        {problem && (
+          <p className="tag-error" role="alert" data-testid="affected-remove-problem">
+            {problem}
+          </p>
+        )}
+        <div className="propose-actions">
+          <button type="button" className="btn btn-sm btn-ghost" disabled={lock.locked} onClick={() => ref.current?.close()}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-sm btn-danger" disabled={button.disabled || current === null} data-testid="affected-remove-submit">
+            <PrimaryButtonLabel state={button} />
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 /**
  * "Who's affected" (§41.5): the reach, the breakdown line and the markers — largest headcount first,
- * the first 12 and "+N more". Rendered for every challenge the viewer can see.
+ * the first 12 and "+N more". Rendered for every challenge the viewer can see. For an admin of the
+ * challenge (`canModerateAffected`), each chip but their own carries the §41.11 remove control.
  */
 export function WhoIsAffected({
   block,
   teamSize,
   external,
+  moderation,
 }: {
-  block: Pick<AffectedBlock, "reach" | "affectedPeople" | "affectedEstimate" | "affected">;
+  block: Pick<AffectedBlock, "reach" | "affectedPeople" | "affectedEstimate" | "affected"> & Partial<Pick<AffectedBlock, "canModerateAffected">>;
   teamSize: number;
   external: boolean;
+  /** Left out wherever nothing can be removed (a trashed challenge's read-only view). */
+  moderation?: AffectedModeration;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [removing, setRemoving] = useState<AffectedPerson | null>(null);
+  // The admin's own chip carries no control (their mark follows §41.3), so the list needs to know
+  // who is looking; until it does, no chip offers one.
+  const canModerate = block.canModerateAffected === true && moderation !== undefined;
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canModerate) return;
+    let live = true;
+    cachedGet<{ user: { id: string } }>("/api/me")
+      .then((me) => {
+        if (live) setViewerId(me.user.id);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [canModerate]);
   const shown = expanded ? block.affected : block.affected.slice(0, AFFECTED_SHOWN);
   const more = block.affected.length - shown.length;
   return (
@@ -291,6 +459,18 @@ export function WhoIsAffected({
               <AvatarBubble size="sm" userId={p.id} displayName={p.displayName} deactivated={p.deactivated} scrubbed={p.scrubbed} />
               <span className="affected-name">{p.displayName}</span>
               <span className="mono affected-count">· {formatCount(p.headcount)}</span>
+              {canModerate && viewerId !== null && p.id !== viewerId && (
+                <button
+                  type="button"
+                  className="tag-remove affected-chip-remove"
+                  aria-label={affectedRemoveLabel(p.displayName)}
+                  title={affectedRemoveLabel(p.displayName)}
+                  onClick={() => setRemoving(p)}
+                  data-testid="affected-chip-remove"
+                >
+                  ✕
+                </button>
+              )}
             </li>
           ))}
           {more > 0 && (
@@ -301,6 +481,14 @@ export function WhoIsAffected({
             </li>
           )}
         </ul>
+      )}
+      {removing && moderation && (
+        <RemoveMarkDialog
+          person={removing}
+          current={block.affected.find((p) => p.id === removing.id) ?? null}
+          moderation={moderation}
+          onClose={() => setRemoving(null)}
+        />
       )}
     </section>
   );

@@ -28,9 +28,9 @@ async function handleGET(req: Request): Promise<Response> {
   // absent while impact tracking is off.
   const impactHeaders = impactCurrency ? impactExportHeaders(impactCurrency) : [];
   const figure = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
-  // §41.5: a Reach column after Topics; the rows follow the queue's current sort.
-  // §42.5: a Duplicate of column after Reach — the original, when the exporter can see it.
-  const header = toCsvRow(["Number", "Title", "Author", "Status", "Impact area", "Topics", "Reach", "Duplicate of", ...impactHeaders, "Namespace", "Assignee", "Created"]);
+  // §41.5: Reach and People columns after Topics; the rows follow the queue's current sort.
+  // §42.5: a Duplicate of column after them — the original, when the exporter can see it.
+  const header = toCsvRow(["Number", "Title", "Author", "Status", "Impact area", "Topics", "Reach", "People", "Duplicate of", ...impactHeaders, "Namespace", "Assignee", "Created"]);
   const body = [
     header,
     ...rows.map((r) =>
@@ -44,6 +44,7 @@ async function handleGET(req: Request): Promise<Response> {
         // §34.6: the topic names, alphabetical, joined by "; " (the neutralization still applies).
         r.topics.map((t) => t.name).join("; "),
         String(r.reach),
+        String(r.affectedPeople),
         r.duplicateOf?.number ?? "",
         ...(impactCurrency ? [figure(r.impact?.hoursSavedPerYear), figure(r.impact?.costAvoidedPerYear), figure(r.impact?.revenuePerYear)] : []),
         r.namespaceSlug,

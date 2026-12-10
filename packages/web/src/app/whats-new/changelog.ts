@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.2.0",
+    date: "2026-12-10",
+    summary:
+      "Improved: \"This affects me too\". An empty estimate now counts every author on the team, not just one. The triage queue has a separate People column and can sort by how many colleagues said a challenge affects them. Admins can remove a mark with a reason, and the person is told in the app and can mark it again.",
+  },
+  {
     version: "2.1.0",
     date: "2026-12-09",
     summary:
