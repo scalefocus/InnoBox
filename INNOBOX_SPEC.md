@@ -16086,8 +16086,10 @@ webhook.
     namespace one while restricted content is off.
   - *E2e:* a platform admin creates an organization-wide campaign that starts now; a
     user sees its banner on Home, opens the submit form from it with the campaign
-    chosen, and submits; the challenge's card carries the campaign chip; the admin ends
-    the campaign, and its page shows the results with the challenge counted.
+    chosen, and submits; once the admin has triaged it (the gallery's **Open** tab never
+    lists `awaiting_triage`, §13.1), the challenge's gallery card carries the campaign
+    chip; the admin ends the campaign, and its page shows the results with the challenge
+    counted.
 
 ---
 

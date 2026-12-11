@@ -1,12 +1,13 @@
 // Campaigns e2e (INNOBOX_SPEC.md §50.13 *E2e*): a platform admin creates an organization-wide
 // campaign that starts now on `/campaigns`; a member sees its banner on Home, opens the submit form
-// from it with the campaign chosen, and submits; the challenge's card carries the campaign chip; the
-// admin ends the campaign, and its page shows the results with the challenge counted. An
-// organization-wide campaign shows on everyone's Home and counts toward the running cap, so the spec
-// runs in the platform-state project and takes its campaign out again whatever happens.
+// from it with the campaign chosen, and submits; once the admin has triaged it, the challenge's
+// gallery card carries the campaign chip; the admin ends the campaign, and its page shows the
+// results with the challenge counted. An organization-wide campaign shows on everyone's Home and
+// counts toward the running cap, so the spec runs in the platform-state project and takes its
+// campaign out again whatever happens.
 import { test, expect } from "@playwright/test";
 import { signIn } from "./helpers/auth";
-import { numberDigits } from "./helpers/api";
+import { numberDigits, setChallengeStatusViaApi } from "./helpers/api";
 import { openNewChallengeForm, submitNewChallenge } from "./helpers/forms";
 import { uniqueStamp } from "./helpers/stamp";
 
@@ -66,7 +67,10 @@ test("campaigns: create, banner on Home, submit into it, chip on the card, end a
     // The detail page's Campaign row carries the chip.
     await expect(member.getByTestId("campaign-chip")).toHaveText(title);
 
-    // ── The admin's gallery card carries the campaign chip, which opens the campaign. ──
+    // ── The admin triages it — the gallery's Open tab never lists an `awaiting_triage` challenge
+    //    (§13.1) — and its card then carries the campaign chip, which opens the campaign. Triage
+    //    leaves the results' counts alone: they count the campaign's challenges in any status. ──
+    await setChallengeStatusViaApi(adminCtx.request, challengeDigits, "in_review");
     await admin.goto("/challenges");
     const card = admin.locator(".skill-card").filter({ hasText: challengeTitle });
     await expect(card).toBeVisible();
