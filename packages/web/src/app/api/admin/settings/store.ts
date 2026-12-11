@@ -8,7 +8,20 @@ import { GAMIFICATION_ENABLED_AT_KEY, GAMIFICATION_ENABLED_KEY, getGamificationS
 import { appendAudit } from "../../../../lib/audit";
 import { inTransaction } from "../../../../lib/db";
 import { HYPE_ENABLED_KEY } from "../../../../lib/hype-settings";
-import { FEATURE_IDEAS_ENABLED_KEY, IMPACT_CURRENCY_KEY, IMPACT_ENABLED_KEY } from "@innobox/shared";
+import {
+  FEATURE_IDEAS_ENABLED_KEY,
+  IMPACT_CURRENCY_KEY,
+  IMPACT_ENABLED_KEY,
+  STATUS_TARGETS_KEY,
+  STUCK_REPORT_ENABLED_KEY,
+  STUCK_REPORT_LAST_SLOT_KEY,
+  UPSERT_SETTING_SQL,
+  changedStatusTargets,
+  getStatusTargets,
+  getStuckReportEnabled,
+  latestStuckReportSlot,
+  type StatusTargets,
+} from "@innobox/shared";
 import { getImpactSettings } from "../../../../lib/impact-settings";
 import {
   PUBLIC_PRIVACY_NOTICE_KEY,
@@ -180,6 +193,61 @@ export async function setFeatureIdeasEnabled(pool: Pool, enabled: boolean, actor
       targetId: FEATURE_IDEAS_ENABLED_KEY,
       after: { enabled },
     });
+  });
+}
+
+// ── Stuck-item alerts (§49.4) ────────────────────────────────────────────────────────────
+
+export { getStatusTargets, getStuckReportEnabled } from "@innobox/shared";
+
+/** Saves the whole set. Audited as `settings.status_targets_changed` with only the targets that
+ *  changed; a save that changes nothing writes no audit row. */
+export async function setStatusTargets(pool: Pool, targets: StatusTargets, actorUserId: string): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    await client.query(`select pg_advisory_xact_lock(hashtext('innobox.status_targets'))`);
+    const before = await getStatusTargets(client);
+    await client.query(UPSERT_SETTING_SQL, [STATUS_TARGETS_KEY, JSON.stringify(targets), actorUserId]);
+    const diff = changedStatusTargets(before, targets);
+    if (Object.keys(diff.after).length === 0) return;
+    await appendAudit(client, {
+      actorUserId,
+      action: "settings.status_targets_changed",
+      targetType: "platform_settings",
+      targetId: STATUS_TARGETS_KEY,
+      before: diff.before,
+      after: diff.after,
+    });
+  });
+}
+
+export type SetStuckReportResult = { status: "ok" } | { status: "no_email_transport" };
+
+/** The weekly e-mail's switch. Switching it ON needs an e-mail transport, and stamps the watermark
+ *  with the latest slot that has passed, so the first e-mail goes on the following Monday (§49.6).
+ *  A flip is audited as `settings.stuck_report_enabled_changed`; a no-op writes nothing. */
+export async function setStuckReportEnabled(
+  pool: Pool,
+  enabled: boolean,
+  actorUserId: string,
+  opts: { transportAvailable: boolean; now?: Date },
+): Promise<SetStuckReportResult> {
+  return inTransaction(pool, async (client): Promise<SetStuckReportResult> => {
+    await client.query(`select pg_advisory_xact_lock(hashtext('innobox.stuck_report'))`);
+    const before = await getStuckReportEnabled(client);
+    if (before === enabled) return { status: "ok" };
+    if (enabled && !opts.transportAvailable) return { status: "no_email_transport" };
+    await client.query(UPSERT_SETTING_SQL, [STUCK_REPORT_ENABLED_KEY, JSON.stringify(enabled), actorUserId]);
+    if (enabled) {
+      await client.query(UPSERT_SETTING_SQL, [STUCK_REPORT_LAST_SLOT_KEY, JSON.stringify(latestStuckReportSlot(opts.now ?? new Date()).toISOString()), actorUserId]);
+    }
+    await appendAudit(client, {
+      actorUserId,
+      action: "settings.stuck_report_enabled_changed",
+      targetType: "platform_settings",
+      targetId: STUCK_REPORT_ENABLED_KEY,
+      after: { enabled },
+    });
+    return { status: "ok" };
   });
 }
 

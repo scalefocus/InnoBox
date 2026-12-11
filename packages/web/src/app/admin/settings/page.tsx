@@ -15,6 +15,8 @@ import { HypeSettingsCard } from "@/components/HypeSettingsCard";
 import { ImpactSettingsCard } from "@/components/ImpactSettingsCard";
 import { InnovationBoardCard } from "@/components/InnovationBoardCard";
 import { TopicsSettingsCard } from "@/components/TopicsSettingsCard";
+import { StatusTargetsCard } from "@/components/StatusTargetsCard";
+import type { StatusTargets } from "@innobox/shared/status-targets";
 import { PublicSubmissionsSettingsCard, type PublicSubmissionsSettings } from "@/components/PublicSubmissionsSettingsCard";
 import { AiProviderCard } from "./AiProviderCard";
 import { McpCard } from "./McpCard";
@@ -84,6 +86,10 @@ interface SettingsData {
   /** §48.10: the impact tracking switch and the platform currency. */
   impactEnabled: boolean;
   impactCurrency: string;
+  /** §49.4: the Status targets card. */
+  statusTargets: StatusTargets;
+  stuckReportEnabled: boolean;
+  stuckReportNextAt: string | null;
   publicSubmissions: PublicSubmissionsSettings;
   /** The standing bootstrap grant is still configured although a role mapping now grants platform admin. */
   bootstrapAdminGroupActive: boolean;
@@ -162,6 +168,15 @@ function SettingsConsole() {
       <InnovationBoardCard onNotice={notify} />
       <AttachmentLimitsCard limits={data.attachmentLimits} onChanged={refresh} onError={notify} />
       <DateFormatCard current={data.dateFormat} onChanged={refresh} onError={notify} />
+      {/* §49.4: below Date display format. */}
+      <StatusTargetsCard
+        key={`targets-${String(data.stuckReportEnabled)}`}
+        targets={data.statusTargets}
+        enabled={data.stuckReportEnabled}
+        nextAt={data.stuckReportNextAt}
+        onChanged={refresh}
+        onError={notify}
+      />
       <FeaturedLimitCard key={data.featuredLimit} limit={data.featuredLimit} onChanged={refresh} onError={notify} />
       <GamificationSettingsCard key={String(data.gamificationEnabled)} enabled={data.gamificationEnabled} onChanged={refresh} onError={notify} />
       <HypeSettingsCard key={`hype-${String(data.hypeEnabled)}`} enabled={data.hypeEnabled} onChanged={refresh} onError={notify} />

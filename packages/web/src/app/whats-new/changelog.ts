@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.3.0",
+    date: "2026-12-11",
+    summary:
+      "New: reviewers now see how long each challenge and solution has waited in its status — on its page, in the triage queue and on the implementation board — with a red mark once it passes the target for that status. Admins get an Over target tab in Triage. Platform admins set the targets in Platform settings and can switch on a weekly Monday e-mail listing what is stuck; you can turn it off on your profile.",
+  },
+  {
     version: "2.2.0",
     date: "2026-12-10",
     summary:

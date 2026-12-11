@@ -176,3 +176,10 @@ export * from "./implementation-board.js";
 // §48 impact tracking: the ranges, the validation, who may record and clear, when a record counts,
 // the formatting and the copy (client-safe, also at `@innobox/shared/impact`).
 export * from "./impact.js";
+
+// §49 stuck-item alerts: the open statuses, the default targets, the waiting-time arithmetic, the
+// reviewer rule, the wordings and the weekly e-mail (client-safe, also at
+// `@innobox/shared/status-targets`), and the server-only settings, SQL twins, over-target list and
+// job candidates web and worker share.
+export * from "./status-targets.js";
+export * from "./status-targets-db.js";

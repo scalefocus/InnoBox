@@ -15,6 +15,7 @@ import {
   renderEmailText,
   renderWrappedEmailHtml,
   sendGraphMail,
+  STUCK_REPORT_OUTBOX_TYPE,
   textToHtmlFragment,
   type EmailRenderOptions,
   type GraphMailEnv,
@@ -211,9 +212,10 @@ export async function runNotificationSweep(pool: Pool, opts: EmailTransportOptio
             (u.active and u.scrubbed_at is null) as active
        from notification_outbox o
        left join users u on u.id = o.user_id
-      where o.digest_due_at is null and ${OUTBOX_DUE_SQL}
+      where o.digest_due_at is null and o.type <> $3 and ${OUTBOX_DUE_SQL}
       order by o.created_at limit $1`,
-    [opts.batchSize ?? 50, MAX_EMAIL_ATTEMPTS],
+    // §49.6: a stuck-items report row is built at send time by ./stuck-report.ts, never here.
+    [opts.batchSize ?? 50, MAX_EMAIL_ATTEMPTS, STUCK_REPORT_OUTBOX_TYPE],
   );
   if (rows.length === 0) return summary;
 

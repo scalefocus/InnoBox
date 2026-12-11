@@ -16,7 +16,9 @@ import {
   compareBoardCards,
   formatChallengeNumber,
   formatSolutionNumber,
+  getStatusTargets,
   isChallengeMemberSql,
+  isItemReviewer,
   isReviewEnforcer,
   isSolutionMemberSql,
   maskAuthor,
@@ -30,6 +32,7 @@ import {
   type ChallengeStatus,
   type ImpactView,
   type MaskedAuthor,
+  type StatusTargets,
   type TeamAuthor,
   type TeamMemberRow,
   type TopicRef,
@@ -78,6 +81,10 @@ export interface BoardCard {
   /** §48.8: an *Implemented* card whose impact this viewer may record — present only while impact
    *  tracking is on; drives the "No impact recorded" marker. */
   canRecordImpact?: boolean;
+  /** §49.10: the target of the card's column — for a reviewer of the card (§49.3), only in a column
+   *  whose status has a target, and never in *Implemented*. The browser works out the days itself
+   *  (§46.4) and compares them with this, so the text and the chip cannot disagree. */
+  targetDays?: number;
 }
 
 export interface BoardColumnData {
@@ -207,11 +214,12 @@ export async function getImplementationBoard(pool: Pool, viewer: Viewer, filters
   const impacts = impactSettings.enabled
     ? await impactsBySolution(pool, rows.filter((r) => r.status === "implemented").map((r) => r.id), impactSettings.currency)
     : null;
+  const targets = await getStatusTargets(pool);
 
   const columns: BoardColumnData[] = IMPLEMENTATION_BOARD_COLUMNS.map((status) => {
     const inColumn = rows.filter((r) => r.status === status);
     const cards = inColumn
-      .map((r) => withImpact(viewer, r, toCard(viewer, r, hype), impacts))
+      .map((r) => withImpact(viewer, r, toCard(viewer, r, hype, targets), impacts))
       .sort((a, b) => compareBoardCards({ ...a, number: a.number }, { ...b, number: b.number }));
     return { status, total: inColumn[0] ? Number(inColumn[0].total) : 0, cards };
   });
@@ -264,7 +272,7 @@ function withImpact(viewer: Viewer, r: BoardRow, card: BoardCard, impacts: Map<s
   return card;
 }
 
-function toCard(viewer: Viewer, r: BoardRow, hype: Map<string, number> | null): BoardCard {
+function toCard(viewer: Viewer, r: BoardRow, hype: Map<string, number> | null, targets: StatusTargets): BoardCard {
   const authors = maskTeam(
     maskAuthor({
       isAnonymous: r.is_anonymous,
@@ -305,5 +313,8 @@ function toCard(viewer: Viewer, r: BoardRow, hype: Map<string, number> | null): 
   };
   if (hype) card.hype = hype.get(r.id) ?? 0;
   if (mode) card.moveMode = mode;
+  // §49.5: the card is on the board, so its viewer can see it; the reviewer rule decides the rest.
+  const target = r.status === "implemented" ? null : targets.solution[r.status];
+  if (target !== null && isItemReviewer({ canSee: true, isAdmin: viewer.roles.isNamespaceAdmin(r.namespace_id), ...roles })) card.targetDays = target;
   return card;
 }

@@ -169,6 +169,10 @@
     "./impact": {
       "types": "./dist/impact.d.ts",
       "default": "./dist/impact.js"
+    },
+    "./status-targets": {
+      "types": "./dist/status-targets.d.ts",
+      "default": "./dist/status-targets.js"
     }
   },
   "scripts": {

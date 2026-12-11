@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.37 — draft for review** (2026-12-09; v0.2 added the UI and CI/CD
+> Status: **v0.38 — draft for review** (2026-12-11; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -178,7 +178,17 @@
 > into **Reach** and **People** columns, each a sort; and **an empty authors' estimate
 > counts one per author** instead of 1 for the whole team — while marks stay closed
 > before triage, stay named, and are still told to the authors alone (§41, §14.1,
-> §42.4)).
+> §42.4); v0.38
+> (2026-12-11) specified **stuck-item alerts** — every open status
+> of a challenge and of a solution gets a platform-wide target in days, set by platform
+> admins and shipped with defaults; the people who review an item — admins, the
+> committee and the assignee, never its authors — see how long it has waited in its
+> status, highlighted once past the target, in the triage queue, on the detail page and
+> on the implementation board; the queue gains an *Over target* tab and the console a
+> count; and a weekly e-mail (event 34), off until a platform admin switches it on and
+> mutable on the profile, tells each reviewer on Monday which of their items are over
+> target — with no inbox line, no reminder to authors and nothing stored per item (§49;
+> the retired §31 stays unused)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
 > and a requirements interview with the product owner. This is a **brand-new
@@ -239,7 +249,8 @@ TypeScript monorepo (pnpm workspaces — `@innobox/shared`, `@innobox/web`,
 - **`packages/worker`** — standalone Node service: SCIM 2.0 endpoints, Entra
   reconciliation, ClamAV scan pipeline, notification dispatch (outbox), channel-webhook
   delivery (§12.4). **Singleton, leader-locked** via Postgres advisory lock. Its
-  leader-only sweeps include the notification and webhook-delivery sweeps (every 30 s),
+  leader-only sweeps include the notification and webhook-delivery sweeps (every 30 s —
+  the notification sweep also runs the §12.1 digest job and the §49.6 weekly report job),
   the first directory sync for new users (every 30 s, §3),
   the system-log alert (every 5 min, §14.7), and the **hourly housekeeping sweep**
   (presence rollup and daily snapshot §14.5, system-log trim §14.7, webhook-delivery trim §12.4, stale
@@ -1494,7 +1505,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   **notify_followed_status** / **notify_followed_solutions** (boolean, not null,
   default true — the §12.1 per-event preferences), **notify_invitations** (boolean,
   not null, default true — the §40.6 invitation preference), **notify_mentions** (boolean,
-  not null, default true — the *Mentions* preference of §43.6 and §44.6), **email_delivery** (`immediate |
+  not null, default true — the *Mentions* preference of §43.6 and §44.6), **notify_stuck_items**
+  (boolean, not null, default true — the §49.6 weekly e-mail preference), **email_delivery** (`immediate |
   daily | weekly`, not null, default `immediate` — the §12.1 digest choice),
   **gamification_public** /
   **notify_achievements** / **achievements_seen_at** (the §23 opt-out, achievement
@@ -1533,7 +1545,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   chars), impact_area_id, client_name (**required iff impact area = Client**, hidden
   otherwise), is_anonymous, author_id, assignee_id (nullable), status (§7.1),
   status_changed_at (defaults to created_at at genesis, bumped on every transition —
-  drives the §14.4 attention badge), created_at, updated_at, edited_at, resolved_at,
+  drives the §14.4 attention badge and the §49 waiting time), created_at, updated_at,
+  edited_at, resolved_at,
   **first_valid_at** (nullable timestamptz; set on
   the challenge's first transition into `valid`, never cleared — it pins the §12.4
   `challenge.validated` webhook to once per challenge; the migration backfills it from
@@ -1571,7 +1584,7 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   cost_vs_benefits (≤ 5 000, optional), is_anonymous, author_id, status (§8.1),
   status_changed_at (as challenges, §14.4; on the implementation board it is also a
   card's time in stage, its place in its column and the start of an implemented card's
-  90 days, §46.2), created_at, updated_at, edited_at,
+  90 days, §46.2; it is also the §49 waiting time), created_at, updated_at, edited_at,
   trashed_at + trashed_by + trash_reason (as challenges, §10.4).
   The two text columns hold **stored text**: a §43 mention is a token carrying the
   person's id, never their name; every response carries the display text instead, and
@@ -1725,7 +1738,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   `system_banner` singleton (§14.6), the `system_log_notify_at` watermark (§14.7), the
   `featured_limit` (§13.2, §14.3), the **`scim_last_request_at`** stamp (ISO UTC;
   written by the worker on accepted SCIM requests, at most once a minute — §14.10),
-  and the §14.12 `rum_enabled` / `rum_sample_rate` pair.
+  the §14.12 `rum_enabled` / `rum_sample_rate` pair, and the §49 `status_targets`,
+  `stuck_report_enabled` and `stuck_report_last_slot` keys (§49.9).
 - **`audit_log`** — append-only (§15): id, actor_user_id, action, target_type,
   target_id, before, after, created_at, plus the hash-chain columns **chain_seq**
   (bigint, unique where set), **prev_hash** and **row_hash** (hex SHA-256). All three
@@ -2963,6 +2977,7 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 31 | Asked to record impact (§48.9) | The challenge's assignee and the implemented solution's authors — never the person who made the status change. Once per solution, at its entry into `implemented`, only while impact tracking is on and no impact is recorded. Actionable: immediate, never digested, not mutable |
 | 32 | Impact recorded, changed or cleared (§48.9) | The challenge's assignee and the admins of its namespace — never the actor, the solution's authors or platform admins as such. Names nobody and carries no figures. Follower-type: honors the e-mail opt-out and the digest choice; coalesced per solution in the inbox like events 6 and 16 |
 | 33 | "Affects me too" mark removed by an admin (§41.11) | The marker only — never the admin, the challenge's authors or its followers. **In-app only**: no outbox row, so no e-mail; no preference. Carries the admin's reason and never their name; one row per removal, never coalesced |
+| 34 | Weekly stuck-items report (§49.6) | Each reviewer — namespace and platform admins, committee members and assignees — with at least one over-target item they review, while the platform switch is on and their *Weekly stuck-items e-mail* preference is on. **E-mail only**: an outbox row and no inbox item. Sent at the weekly slot whatever the digest choice, never held |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
@@ -2970,7 +2985,8 @@ item's co-author team is a recipient. An e-mail or inbox line that names an item
 author names its first member plus *"and N others"* (§39.7).
 
 Events 13, 23 and 31 are the exceptions to "an e-mail and an in-app inbox item" above:
-they are in-app only, by design (§23.1, §40.1, §41.11).
+they are in-app only, by design (§23.1, §40.1, §41.11). Event 34 is the opposite
+exception — an e-mail with no inbox item — also by design (§49.1).
 
 Event 15's subject is *"A challenge has been shared with you"*; the body carries the
 number, the title and the author (masked per §9, or *"External submission"*, §24.6),
@@ -3037,7 +3053,8 @@ a day or a week.
   else stays **immediate** whatever the choice: the admin attention events (1, 2, 9,
   10, 14 and 29 to admins), and the actionable author and assignee events (4, 5, 7, 11,
   12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer). Events 13, 23
-  and 31 have no e-mail at all.
+  and 31 have no e-mail at all. Event 34 is never held either: it is a weekly e-mail of
+  its own, sent at the weekly slot below whatever the recipient's choice (§49.6).
 - **Hold, don't send.** When a covered event's outbox row is written for a recipient
   on `daily` or `weekly`, it gets `digest_due_at` = the recipient's next send slot,
   and the dispatcher skips it until then. The inbox row is written and shown exactly as
@@ -3101,6 +3118,10 @@ A fourth toggle, *Invitations to propose a solution* (`notify_invitations`, defa
 (`notify_mentions`, default **on**, §43.6, §44.6), gates **events 26 and 27**. These
 three are the only actionable events a person can mute, because anyone who can see a
 challenge may send one.
+
+A sixth, *Weekly stuck-items e-mail* (`notify_stuck_items`, default **on**, §49.6),
+gates **event 34**: with it off, no report row is written for that person. It mutes a
+weekly summary, not a duty — the admin attention events below still arrive.
 
 These are **row-level, applied at insert time**: an opted-out recipient is removed
 from the recipient set before either the inbox row or the outbox row is written — no
@@ -3667,6 +3688,10 @@ whole visit, and the next visit flags only genuinely newer items.
     for the control, not a second permission. Rejecting it, sending it back to `valid`
     and moving it out of `implemented` stay here, and these controls ask no
     confirmation, as before.
+- **Waiting time** (§49.5): under the status of the challenge, and of each solution in
+  an open status, a reviewer of that item (§49.3) reads how long it has waited there —
+  *"12 days in this status"* — followed, when it is past its target, by the chip *"5 days
+  over target"*. Nobody else sees either, the item's authors included.
 - **Mark as duplicate** (§42.3): beside the status control, rendered from
   `canMarkDuplicate`, opening the dialog that picks the original, takes an optional
   note and previews the effect. On a duplicate, a banner under the header points to the
@@ -3914,8 +3939,9 @@ under it naming the next send (*"Next digest: 13/10/2026 09:00"* — the 06:00 U
 in the viewer's local time, through `useDateFmt()`), disabled while the e-mail switch is off
 — followed by the three §12.1 per-event toggles — *Comments on items
 I follow*, *Status changes on items I follow*, *New solutions on challenges I
-follow* — the §40.6 *Invitations to propose a solution* toggle and the *Mentions*
-toggle (§43.6, §44.6: mentions in solutions and in comments), all rendered as the
+follow* — the §40.6 *Invitations to propose a solution* toggle, the *Mentions*
+toggle (§43.6, §44.6: mentions in solutions and in comments) and, for a person the
+weekly report can reach, the *Weekly stuck-items e-mail* toggle (§49.6), all rendered as the
 same pill switch with the same on-left travel, optimistic flip and inline-error
 revert), then the §34.6 **Topics** section (a pill switch of the
 same kind per active topic: follow or unfollow it), followed by the §13.10 **Feedback** section (*Ask me for
@@ -5121,21 +5147,27 @@ page's access gate** (`gate === "ok"`) — never on the loading or restricted
 (forbidden) states, where the page title alone remains. The crumb link is styled on
 the existing brand link tokens; the separator is a `›` glyph.
 
+The console's **Triage queue** card also carries the viewer's count of over-target
+items, linked to the queue's *Over target* tab (§49.5).
+
 ### §14.1 Namespace triage queue (namespace admins; platform admins everywhere)
 
 A filterable queue of the namespace's challenges: columns number, title, author
 (masked when anonymous until revealed §9; a co-author team in its compact form,
 §39.7), status, impact area, **topics** (§34.6), assignee, hype (the
 §26 number, while hype is on), **reach** (the §41.4 number), **people** (the §41.4
-people count), created.
+people count), created, and **waiting** — the days the challenge has spent in its
+status, with the over-target chip once it is past its target (§49.5).
 **Sort:** newest first by default; the **Reach** and **People** column headers each
 sort by their number, descending, and pressing the active one again restores newest
-first — a server-side `sort` parameter, because the queue is paginated (§41.5). These
-are the queue's only sorts.
+first — a server-side `sort` parameter, because the queue is paginated (§41.5). The
+**Waiting** column header sorts the same way, longest wait first (§49.5). These are the
+queue's only sorts.
 Filters: author name (matches non-anonymous items only, and any member of a co-author
 team, §39), **assignee — Any,
 "Unassigned", "Assigned to me", or a specific person (searchable)**, status, number,
-**topic — Any, "No topic", or a topic** (retired ones included and marked, §34.6).
+**topic — Any, "No topic", or a topic** (retired ones included and marked, §34.6),
+**waiting — Any or "Over target"** (§49.5).
 
 **Row interaction — the whole row opens the item.** Clicking anywhere on a row
 navigates to the item exactly as its title link does (a challenge's detail page here;
@@ -5183,7 +5215,8 @@ separated by `; ` (§39.7); a **Topics** column carries the topic names joined b
 that the people count (§41.5); a **Duplicate of**
 column after those carries a duplicate's original, when the exporter can see it (§42.5);
 three columns after it carry the impact of the challenge's implemented solution, while
-impact tracking is on (§48.8);
+impact tracking is on (§48.8); **Waiting days** and **Days over target** columns follow
+them (§49.5);
 the rows follow the queue's current sort; every export is audited (who, filter, row
 count).
 
@@ -5210,8 +5243,14 @@ is navigational, not a transition surface). Solution rows have no checkbox or as
 field, so the entire row is a navigation target.
 Identical RBAC and visibility filtering to the Challenges tab (namespace admins within
 their namespace(s), platform admins everywhere; invariants 2–3). Bulk actions and CSV
-export remain challenge-only in v1. Dates on both tabs render through the shared
+export remain challenge-only in v1. Dates on every tab render through the shared
 formatter (EU/US, §14.3).
+
+**A third tab, Over target** (§49.5), lists every challenge and solution in the viewer's
+namespaces that has waited past the target of its status, most days over first, with
+filters for type and assignee and no bulk action or export. The Solutions tab carries
+the same **waiting** column as the Challenges tab, without the sort or the filter. The
+page's `tab` address parameter opens a tab directly (§49.5).
 
 ### §14.2 Moderation
 
@@ -5271,6 +5310,11 @@ delegated per namespace.**
   active, each row with its challenge and follower counts. No seed. Audited as
   `topic.*`.
 - Date display format: EU (dd/mm/yyyy, 24-hour) or US (mm/dd/yyyy, AM/PM).
+- **Status targets** — the §49.4 card: how many days an item may wait in each open
+  status of a challenge and of a solution (1–365, or none), shipped with defaults; the
+  *Weekly stuck-items e-mail* switch (**off** by default, and switched on only with an
+  e-mail transport available); and **Send me a preview**. Audited as
+  `settings.status_targets_changed` and `settings.stuck_report_enabled_changed`.
 - Namespace management: create / rename / archive; role mappings (Entra group →
   namespace role / platform admin).
 - **Innovation board** — the §45.2 card: the people who read new challenges and
@@ -6311,6 +6355,10 @@ anomalies. Since v0.10 also:
 - **real user monitoring** — `settings.telemetry_changed` (`after: { enabled,
   sampleRate }`, §14.12). Beacons and the page's reads are not audited: the data holds
   no user ids, so a read discloses nothing about anyone;
+- **stuck-item alerts** — `settings.status_targets_changed` (`before` and `after` carry
+  the targets that changed and nothing else) and `settings.stuck_report_enabled_changed`
+  (`after: { enabled }`, §49.10). The weekly job, a preview, event 34 and the profile
+  preference are not audited;
 - **topics** — `topic.created`, `topic.updated`, `topic.retired`, `topic.reactivated`
   and `topic.deleted` (§34.2), and `challenge.topics_changed` for an admin's re-tagging
   (`added`, `removed`, `via: "detail" | "bulk"`, or `trigger: "topic_deleted"`; §34.3).
@@ -6643,6 +6691,19 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   trashed 409 and the 403 and before the 422 of an illegal move; without them the call
   answers as before, and with or without them it judges the rows it reads under a lock,
   §46.8)
+- stuck-item alerts (§49.10): `admin/triage/over-target` (`GET` — namespace and platform
+  admins; every over-target challenge and solution in the caller's namespaces, most days
+  over first, with `type` and `assignee` filters, paginated, and `count=1` for the total
+  alone); triage rows carry `waiting: { days, targetDays, daysOver }`, and the triage
+  list and export accept `sort=longest_wait` and `overTarget=1`; the challenge detail
+  payload carries `waiting` on the challenge and on each solution, and an
+  implementation-board card `targetDays` — each for a reviewer of that item only, and
+  absent for anyone else; `admin/settings` carries `statusTargets`, `stuckReportEnabled`
+  and the read-only `stuckReportNextAt` (422 for a target outside 1–365, 409
+  `no_email_transport` when switching the e-mail on without a transport);
+  `admin/stuck-report/preview` (`POST`, platform admin — queues the caller's own report;
+  409 without a transport or with the caller's e-mail off); `profile` carries
+  `stuckItems` and, on `GET`, `stuckItemsAvailable`
 - `comments` (list/create/edit/delete on either parent type; create takes an optional
   `replyTo`, and list rows carry `threadRootId`/`replyToId`, §10.2; create and edit
   accept `mentions: [{ userId, name }]` — 422 for an ineligible person, 409 at the
@@ -6683,7 +6744,8 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   JSON, **204**, never a row with a user id), `profile` (own and other users'
   profiles, §13.5, each with its §23 gamification block; `PATCH` carries the e-mail switch, the §12.1
   `emailDelivery` choice, the three §12.1 per-event
-  toggles, the §40.6 `notifyInvitations` toggle, the §43.6 `mentions` toggle, the §13.10
+  toggles, the §40.6 `notifyInvitations` toggle, the §43.6 `mentions` toggle, the §49.6
+  `stuckItems` toggle, the §13.10
   `surveysEnabled` switch and
   the §23 `gamificationPublic` and `notifyAchievements` switches)
 - `users/:id/photo` (authenticated avatar image gateway, §3.1),
@@ -6894,10 +6956,19 @@ for the implementation board (§46): no board per namespace, no card for a chall
 for a solution at or before `valid`, no manual order and no drop position inside a
 column, no reject, no move back to `valid` and no move out of *Implemented* on the
 board, no undo, no bulk move, no swimlanes, work-in-progress limits, due dates or
-estimates, no colour, target or alert on the time in stage, no liking, hyping,
+estimates, no target or alert of the board's own on the time in stage (the over-target
+chip a reviewer sees there is §49's), no liking, hyping,
 following or commenting from a card, no saved filters, no export, no dragging on
 touch, no tile on Home, nothing through MCP, and no new notification, points, badge,
 webhook event or platform switch;
+for stuck-item alerts (§49): no targets per namespace, impact area or item, no working-day
+or holiday calendar, no *nearing* level before the target, no pause, snooze or exemption
+for an item, no restart of the clock by a comment or an assignment, no waiting time or
+target shown to authors or other viewers, no reminder to an author, no list page for
+committee members or assignees, no inbox line, nav bubble or pulse field, no daily
+report and no per-person weekday or hour, no escalation after repeated weeks, no
+history, trend or KPI of over-target counts, no export of the Over target tab, no
+points, badge or webhook event, and nothing through MCP;
 no i18n;
 no Kubernetes/Helm, HA, or SAML; no mobile app; no audit-log trim or retention window (considered and rejected: deleting audit rows violates
 invariant 5 and would sever the hash chain's anchor, §15); no external anchoring of the
@@ -13110,7 +13181,7 @@ In this section *the board* is the implementation board. It is not the innovatio
 | 12 | **A move made from an out-of-date card is refused.** The board sends the two statuses that put the card where it was, and the route judges them under a lock. | An admin's override is legal from any status. Without the check, a stale drag could pull a card back out of *Implemented*, or solve a challenge an admin had just rejected. |
 | 13 | **An open board re-reads itself every 30 seconds** while its tab is visible. | Several reviewers work at once. It is the cadence of the pulse (§12.2) and of *Coming soon* (§38.3). |
 | 14 | **A card shows what is needed to follow the work** — the challenge's title, both numbers, the namespace, the solution's author, time in stage, the challenge's assignee, the solution's likes and hype, the challenge's impact area and topics — **and holds one control that changes the item, *Move to…*.** Otherwise it behaves as a gallery card does: it opens the solution, a topic chip filters the board, and a person's bubble carries the directory card. | Liking, hyping, following and commenting stay on the detail page, where the item can be read first. Opening, filtering by a chip and the directory card change nothing and are what a card already does elsewhere (§14.1, §13.8). |
-| 15 | **Time in stage is plain text:** no colour, target or alert. A card in *Implemented* shows the date it was implemented instead. | Thresholds and alerts are a feature of their own, with their own decisions. *Implemented* has no next stage to wait for, and the date is what orders the column and counts its 90 days. |
+| 15 | **Time in stage is plain text, with no target or alert of the board's own.** A reviewer of the card sees the §49 over-target chip beside it; nobody else does. A card in *Implemented* shows the date it was implemented instead. | Thresholds and alerts are a feature of their own, with their own decisions (§49). *Implemented* has no next stage to wait for, and the date is what orders the column and counts its 90 days. |
 | 16 | **Filters for namespace, impact area, topic, *Involving me* and *Following*, all carried in the URL.** | A filtered board can be shared. The two toggles name nobody, so each reader of a shared link gets their own cards. |
 | 17 | **Every count is per viewer and follows the filters.** | Invariant 2. Home's tiles follow their own rule and may show a different number (§13.2). |
 | 18 | **Home gets one link and no tile** (§13.2), and Quick start one sentence and the same link (§13.7). | The spotlights already show the latest of each kind; the board is where the rest is. |
@@ -13261,9 +13332,11 @@ Top to bottom:
   and not again between reads, so the wording takes the current instant as an argument.
   Its `title` is that moment's date and time through `useDateFmt()`. A card in
   *Implemented* reads *"Implemented on <date>"* instead, through the same formatter. It
-  is plain muted text with no colour, icon or threshold (decision 15). For a solution
-  that has not moved since status times were first recorded, the clock starts at its
-  creation.
+  is plain muted text. For a reviewer of the card (§49.3), a card past the target of its
+  column is followed by the over-target chip — *"5 days over target"* — worked out from
+  the same whole number of periods, so the text and the chip never disagree (§49.5);
+  every other viewer's card is as before (decision 15). For a solution that has not
+  moved since status times were first recorded, the clock starts at its creation.
 - **Topic chips** set the board's Topic filter (§46.5) and do not open the card, as a
   gallery chip filters the gallery. The impact-area chip is plain text.
 - **Hover cards.** Real-user bubbles carry the directory card (§13.8) and anonymous
@@ -13637,7 +13710,9 @@ as before. Still 15 tools. No AI task (§22) reads the board.
     `moves`), and of its challenge `challengeNumber`, `challengeTitle`,
     `challengeStatus`, `namespaceSlug`, `impactAreaName`, `topics` (`[{ id, name,
     active }]`, the gallery row's shape, §34.9) and `assigneeId` /
-    `assigneeDisplayName` / `assigneeActive` / `assigneeScrubbed`.
+    `assigneeDisplayName` / `assigneeActive` / `assigneeScrubbed`. For a reviewer of the
+    card, and only in a column whose status has a target, it also carries `targetDays`
+    (§49.10); the field is absent for everyone else.
   - `PATCH /api/solutions/:number` accepts the optional `baseStatus` and
     `baseChallengeStatus` (§46.8). Without them its answers are unchanged; with or
     without them it reads under the §46.8 lock.
@@ -14824,3 +14899,492 @@ same figures at once.
     hours and a note, and the block shows them; user B, who has no role, sees the
     figures and no **Edit**; Home shows *1,200* under *Hours saved per year*; the admin
     clears the impact, and the Home card is gone.
+
+## §49 Stuck-item alerts
+
+An item can sit in one status for weeks without anyone being told. The triage queue
+orders by date, the detail page shows a status but not how long it has been held, and the
+implementation board says how long a card has waited without saying whether that is too
+long. **Stuck-item alerts** give every open status a **target** in days. The people who
+review an item see how long it has waited in its status; a wait past the target is
+highlighted; admins get one list of everything that is past its target; and a platform
+admin can switch on a weekly e-mail that tells each reviewer which of their items are.
+
+In this section:
+
+- an item's **waiting time** is the whole number of 24-hour periods since its last status
+  change;
+- a **target** is the number of days an item may wait in one status;
+- an item is **over target** when its waiting time is greater than the target of its
+  status, and its **days over** are the difference;
+- a **reviewer** of an item is one of the people who answer for moving it (§49.3).
+
+### §49.1 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **Every open status of a challenge and of a solution can have a target; a status with none is never over target.** | Which waits matter is the deployment's call, not the code's. *Needs improvement* waits on the author and a `valid` challenge on solvers, so both ship empty, yet an admin who wants to chase them can. |
+| 2 | **Targets are platform-wide and set by platform admins.** Not per namespace, impact area or item. | Every other setting is platform-wide, and namespace admins have no settings page. One table is also one thing to explain to reviewers. |
+| 3 | **One level: over target or not.** No earlier *nearing* state. | Targets are counted in days and weeks, so a warning a day or two ahead adds a second colour and little else. |
+| 4 | **Calendar days:** whole 24-hour periods from the UTC instant of the last status change. | It is how the implementation board already counts (§46.4), no time zone enters it (invariant 10), and there is no holiday calendar to keep. |
+| 5 | **Only a status change restarts the clock.** | It is the value already stored. A comment or a new assignee is not progress, and a clock that any touch resets hides exactly the items this is for. |
+| 6 | **Reviewers only:** namespace and platform admins, committee members and the assignee. Authors and every other viewer see nothing new. | A target is a working agreement among the people who move items, not a promise made to authors. |
+| 7 | **A committee member is not a reviewer of an item they are an author of.** | They cannot move it (§39.5), and without the bar an author who sits on the committee would read what no other author does. |
+| 8 | **Four surfaces:** the triage queue, the detail page, the implementation board and the Administration console. | Wherever a reviewer already looks at a status. |
+| 9 | **The triage queue gains an *Over target* tab** listing challenges and solutions together, most days over first. | The Solutions tab lists only `proposed` ones, so a solution stuck later had no list at all. One list is also the one place the e-mail can point to. |
+| 10 | **Committee members and assignees get no list page.** | They have no review queue today; the e-mail links each of their items directly. |
+| 11 | **A `valid` challenge is over target only while none of its solutions is open.** | A challenge whose solution is being reviewed or built is not stuck, and that solution has a clock of its own. |
+| 12 | **A solution has a waiting time only while its challenge is `valid` or `solved`.** | The rule of the implementation board (§46 decision 4): work under a rejected or withdrawn challenge is not work in progress. |
+| 13 | **Targets ship with defaults, and the highlights are on from the upgrade.** | They are seen by reviewers only and send nothing, so there is nothing to protect anyone from. |
+| 14 | **A weekly e-mail (event 34), behind a platform switch that is off by default.** | Switched on unasked, the first Monday would mail every reviewer the whole existing backlog. |
+| 15 | **It goes to every reviewer:** namespace admins, platform admins, committee members and assignees. | Each can move what they are told about. Platform admins are also the net under a namespace with no admin of its own. |
+| 16 | **Monday 06:00 UTC, as an e-mail of its own** — never part of a digest, never held by one. | The weekly digest's slot, so nothing new to schedule, but a different subject for a different job: a person on *Immediately* must get it too. |
+| 17 | **E-mail only.** No inbox line, nav bubble or pulse field. | The Over target tab and the console count are the in-app surfaces. A weekly line in the bell would only repeat them. |
+| 18 | **Every week while an item stays over target.** Nothing is remembered per item. | The e-mail is Monday's picture of what is stuck. A list that drops an item after one mention stops being that picture. |
+| 19 | **A profile switch mutes it, on by default.** | It is a summary, not a duty: the admin attention events still arrive unmuted (§12.1). |
+| 20 | **The list is built when the e-mail is sent, and never stored.** | Invariant 2: a reviewer who lost a role or an item that left its status a minute ago must not be in it. |
+| 21 | **No author is named** in the e-mail or on the Over target tab. | The reader needs the item, its status and its wait. With no author shown there is nothing to mask (invariant 3). |
+| 22 | **A platform admin can send themselves a preview.** | Nobody should switch on a platform-wide e-mail without having seen one. |
+| 23 | **The author is never reminded.** | An over-target *Needs improvement* item shows in its reviewers' list; nudging or closing it is their decision. |
+| 24 | **Nothing else is new:** no points, badge, webhook event, MCP tool, KPI or history of counts. | The feature reports on waits; it rewards and records nothing. |
+
+### §49.2 Waiting time and targets
+
+**Which items have a waiting time.**
+
+- A **challenge** in `awaiting_triage`, `in_review`, `needs_improvement`,
+  `meeting_scheduled` or `valid` that is not in the trash (§10.4).
+- A **solution** in `proposed`, `in_review`, `needs_improvement`, `valid`,
+  `accepted_internally`, `waiting_for_resources`, `in_implementation` or
+  `external_acceptance`, when neither it nor its challenge is in the trash and its
+  challenge is `valid` or `solved` (decision 12).
+
+These thirteen are the **open statuses**. An item in any other status, and a solution
+under a challenge in any status but `valid` or `solved`, has no waiting time and no
+target, and is never over target.
+
+**The arithmetic.** `days = floor((now − status_changed_at) / 24 hours)`, on UTC
+instants, so no time zone enters it (invariant 10); a negative difference is 0. An item
+is over target when its status has a target and `days > target`, and then `daysOver =
+days − target`. With a target of 7, an item reads *7 days* through its eighth day and is
+over target, by 1 day, from the moment it has waited eight full days — so *over target*
+never reads *0 days over*.
+
+The server works this out with its own clock at each read, for the triage queue, the
+detail page, the console count, the Over target tab and the e-mail. The implementation
+board keeps working a card's days out in the browser (§46.4) and derives the over-target
+state from that same number, so a card's text and its chip cannot disagree.
+
+**A `valid` challenge** (decision 11) is over target only while no solution of it,
+trashed ones aside, is in one of the eight open solution statuses. Its waiting time is
+shown either way; only the over-target state depends on its solutions. The wait runs
+from the day the challenge became `valid`, not from the day its last solution closed: a
+challenge open for a year whose only solution was rejected yesterday is over target
+today.
+
+**What moves the clock.** Only a status change sets `status_changed_at` (§5, §46.2). An
+edit, a comment, an assignment, a team change, featuring and a restore from the trash do
+not, so days in the trash count. An admin's move back to an earlier status starts a new
+wait there, as any status change does.
+
+**Targets.** A whole number of days from **1 to 365** per open status, or none. The
+shipped defaults, `DEFAULT_STATUS_TARGETS` in `@innobox/shared/status-targets`:
+
+| Challenge status | Target |
+|---|---|
+| Awaiting triage | 7 days |
+| In review | 14 days |
+| Meeting with author | 14 days |
+| Needs improvement | none |
+| Valid — open for solutions | none |
+
+| Solution status | Target |
+|---|---|
+| Proposed | 7 days |
+| In review | 14 days |
+| Needs improvement | none |
+| Valid | 14 days |
+| Accepted internally | 14 days |
+| Waiting for resources | 30 days |
+| In implementation | 90 days |
+| External acceptance | 30 days |
+
+- **Defaults live in code, not in a seed.** A deployment that has never saved the card
+  (§49.4) runs on them. A save stores the whole set, and from then on the stored set is
+  the only source.
+- **A change takes effect at the next read, everywhere,** for items already waiting too.
+  Nothing is stored per item, so nothing is recomputed, and nobody is notified.
+
+### §49.3 Reviewers
+
+A person is a **reviewer of a challenge** when they can see it (§4.3) and are:
+
+- a platform admin, or a namespace admin of its namespace;
+- a committee member of its namespace who is **not an author of it** (§39.5); or
+- its assignee.
+
+A person is a **reviewer of a solution** on the same terms, read on the solution's
+challenge — its namespace and its assignee — with the committee bar read on the solution
+itself: a committee member is not a reviewer of a solution they are an author of, while
+being on the challenge's team does not bar them from its solutions (§8.2).
+
+- **Roles, not arrows.** A committee member is a reviewer of a `valid` challenge although
+  only an admin can set it `solved`, and an admin is a reviewer of everything in their
+  namespaces.
+- **The bar removes only the committee basis,** as in §7.2: an author who is also the
+  challenge's assignee, or an admin, stays a reviewer.
+- **Seeing comes first.** A committee member cannot see an `awaiting_triage` challenge
+  (§4.3) and so reviews none; an assignee who has lost sight of the challenge (§7.3) is
+  not a reviewer of it or of its solutions.
+- **Innovation board membership (§45) makes nobody a reviewer.**
+- **Everyone else sees nothing new** — the item's authors, its followers and any other
+  viewer. For them every field of §49.10 is absent rather than empty, so nothing on a
+  page or in a response says that a target exists, what it is, or who reviews the item.
+
+### §49.4 The Status targets card
+
+A card **Status targets** on Platform settings (§14.3), platform admins only, below
+*Date display format*. Its subtitle reads *"How many days an item may wait in a status
+before it counts as over target. Leave a status empty and nothing in it is ever over
+target."*
+
+- **The targets.** Two groups, **Challenges** and **Solutions**, with one row per open
+  status in lifecycle order: the status's pill (§2.2) and a number field followed by
+  *days*. A field takes a whole number from 1 to 365 or stays empty. Under the
+  challenge's *Valid* row a muted line reads *"Counts only while no solution is under
+  way."*
+- **Save targets** saves all thirteen at once and is enabled only while something has
+  changed and every field is valid; an invalid field carries *"Enter a whole number from
+  1 to 365, or leave it empty."* The API refuses the same values (**422**).
+- **Restore defaults** fills the fields with the shipped defaults (§49.2) and saves
+  nothing until **Save targets** is pressed.
+- **The weekly e-mail.** Below the targets, a pill switch **Weekly stuck-items e-mail**
+  (§2.2 preference switch), **off** by default, with the text *"Every Monday at 06:00
+  UTC, each reviewer gets one e-mail listing the items they review that are over target.
+  A reviewer with none gets nothing."* While it is on, a muted line names the next send —
+  *"Next e-mail: 14/12/2026 08:00"* — the slot in the viewer's local time through
+  `useDateFmt()`.
+  - It can be switched **on** only while an e-mail transport is available (§12.1);
+    otherwise the flip is refused (**409** `no_email_transport`) and the switch slides
+    back with *"Connect a mailbox or configure SMTP before switching this on."*
+  - Switching it on sends nothing at once: the first e-mail goes at the next slot
+    (§49.6).
+- **Send me a preview** sends the acting admin their own report as it would be built
+  right now, whether or not the switch is on (§49.6). The card then reads *"Preview sent
+  to your mailbox."*, or *"Nothing you review is over target, so there is nothing to
+  preview."* when the list is empty.
+
+### §49.5 Where the waiting time shows
+
+**Wording** — one set of strings in `@innobox/shared/status-targets`:
+
+- the **long form**: *"Less than a day in this status"*, *"1 day in this status"*, *"12
+  days in this status"*;
+- the **short form**, for a table cell: *"< 1 day"*, *"1 day"*, *"12 days"*;
+- the **over-target chip**: *"1 day over target"*, *"5 days over target"* — in a table
+  cell *"1 over"*, *"5 over"*.
+
+The chip is `--danger` text on `--danger-soft` (§2.2) with a leading clock glyph that is
+`aria-hidden`; the words carry the meaning, never the colour alone. Its `title` names the
+target: *"Target for In review: 14 days"*. The red reads apart from the amber *In review*
+and *Needs improvement* pills it sits beside, and a rejected item, whose pill is red, has
+no waiting time at all. The waiting text's own `title` is the date and time of the status
+change through `useDateFmt()`.
+
+**Triage queue (§14.1).**
+
+- **Challenges tab.** A **Waiting** column after *created*: the short form, followed by
+  the chip when the challenge is over target, and a muted *—* for a challenge with no
+  waiting time. The cell's accessible name is the long form with the chip's long text.
+  - **Sort.** The **Waiting** header sorts by waiting time, longest first
+    (`sort=longest_wait`: `status_changed_at` ascending, then the lower number;
+    challenges with no waiting time last, newest first). Pressing it again restores
+    newest first, as the Reach header does.
+  - **Filter.** **Waiting — Any or "Over target"** (`overTarget=1`) keeps the challenges
+    that are over target, so the bulk actions can be applied to them.
+  - **CSV.** Two columns after *Duplicate of* and the impact columns (§48.8): **Waiting
+    days** and **Days over target** — the second empty when the challenge is not over
+    target, both empty when it has no waiting time.
+- **Solutions tab.** The same **Waiting** column. Every row there is `proposed`, so the
+  tab has no sort or filter for it.
+- **Over target tab** — new, third. Every challenge and every solution that is over
+  target in the viewer's namespaces (a platform admin: all namespaces), as one list.
+  - **Columns:** **item** (`CH-12`, or `SOL-34 · CH-12` for a solution, mono), **title**
+    (the challenge's — a solution has none — as the real link), **status** (the pill),
+    **namespace** (`/<slug>`), **assignee** (the challenge's, read-only, or a muted
+    *Unassigned*), **waiting** (the short form) and **over by** (the chip, *"16 days"*,
+    with its `title`). No author column (decision 21), no checkbox and no inline
+    assignee field.
+  - **Order:** most days over first; then the earlier `status_changed_at`; then
+    challenges before solutions; then the lower number.
+  - **Filters:** **Type — All, Challenges or Solutions**, and **Assignee — Any,
+    "Unassigned" or "Assigned to me"**, with **Clear filters** while either is set.
+  - **Rows** open the item in place, as every queue row does: a challenge's page, or
+    `/challenges/:number#SOL-<n>` for a solution.
+  - **Paginated** like the other tabs. The tab's label carries the unfiltered count
+    while it is not zero: *"Over target · 12"*.
+  - **Empty states:** *"Nothing is over target. An item appears here once it has waited
+    longer than the target for its status."*; with a filter set, *"Nothing over target
+    matches these filters."*
+  - **No bulk action and no export** on this tab; the Challenges tab's *Over target*
+    filter serves both.
+- **The address.** The triage page reads a `tab` address parameter the way the gallery
+  does (§13.1): `solutions` and `over-target` open those tabs, and an absent or any other
+  value opens Challenges. Choosing a tab replaces the history entry.
+- **Unchanged:** opening any tab still stamps `triage_seen_at`, and the §14.4 attention
+  bubble counts what it counted before. Being over target moves no bubble.
+
+**Detail page (§13.1).** Under the status of the challenge, and under the status of each
+solution in an open status, a reviewer of that item reads the long form in muted text,
+followed by the chip when it is over target. A solution in the *Closed solutions*
+section, and any item with no waiting time, shows neither. On a `valid` challenge with a
+solution under way the text shows without the chip, whatever the wait (§49.2).
+
+**Implementation board (§46.4).** For a reviewer of a card, a card past the target of
+its column carries the chip after its time in stage: *"12 days in this stage"* then *"5
+days over target"*. The board's own wording (*in this stage*) and its `title` stay as
+they are, a card in *Implemented* never has a chip, and the order of a column is
+unchanged — it was already longest wait first. For every other viewer the card is exactly
+as before.
+
+**Administration console (§14).** The console's **Triage queue** card carries a line
+*"12 over target"*, in the chip's colours, linked to `/admin/triage?tab=over-target`. It
+is the Over target tab's unfiltered count for the viewer, read when the console loads,
+and it is absent at zero. It does not ride the pulse (§12.2).
+
+### §49.6 The weekly e-mail — event 34
+
+Off until a platform admin switches it on (§49.4).
+
+**The slot** is the weekly digest's: every **Monday at 06:00 UTC** (§12.1), fixed for the
+platform.
+
+**The job** runs in the worker's notification loop, leader only, after the digest job
+(§2). On each pass, while the switch is on and `stuck_report_last_slot` (§49.9) is
+earlier than the latest slot that has passed, it does two things in one transaction:
+
+1. writes one outbox row of type `stuck_items_report`, with the slot in its payload and
+   nothing about any item, for every **candidate**: an active, not-erased user whose
+   e-mail switch (§13.5) and *Weekly stuck-items e-mail* preference are both on, and who
+   is a platform admin, a namespace admin or a committee member of any namespace, or the
+   assignee of at least one challenge in an open status;
+2. advances `stuck_report_last_slot` to that slot.
+
+- **At most once per slot.** The row and the watermark commit together, so a restart
+  cannot send a second e-mail for the same Monday.
+- **A late worker still sends.** A worker that was down at 06:00 sends when it is back,
+  as long as the next slot has not passed. Weeks missed entirely are not made up: one
+  report, for the latest slot.
+- **Switching on sends nothing at once.** The flip stamps the watermark with the latest
+  slot that has passed, so the first e-mail goes on the following Monday.
+- **No transport, no rows.** With no e-mail transport at the slot (§12.1) the job writes
+  nothing and still advances the watermark, so a report is never sent days late.
+- **No inbox row** (decision 17) and **no hold**: the row carries no `digest_due_at`,
+  whatever the recipient's `email_delivery`.
+
+**The list is built at send time** (decision 20). When the dispatcher reaches a report
+row it works out the recipient's list at that moment: every over-target item (§49.2) of
+which the recipient is a reviewer (§49.3), each item once however many roles tie them to
+it. An empty list closes the row without an e-mail; it is not a failure and is not
+retried. A retry after a failed send builds the list again. A recipient who has been
+deactivated or erased, or has switched their e-mail off, since the row was written is
+dropped as for any e-mail (§12.1).
+
+**The e-mail.**
+
+- **Subject:** *"12 items you review are over target"*, or *"1 item you review is over
+  target"*.
+- **Opening line:** *"These items have waited longer than the target for their status,
+  the longest overdue first."*
+- **One entry per item,** in the Over target tab's order (§49.5), at most **25**:
+  - a linked heading — *"CH-12 · /finance — <title>"* for a challenge, to its page; *"SOL-34
+    on CH-12 · /finance — <the challenge's title>"* for a solution, to
+    `/challenges/12#SOL-34` (the §12.1 deep links);
+  - a second line — the status's display name, *"23 days, 16 over target"*, and the
+    challenge's assignee: *"Assigned to Ana Petrova"*, *"Assigned to you"* or
+    *"Unassigned"*. An erased assignee reads *Deleted User* (§13.6).
+- **Past 25:** *"and K more"*.
+- **For a namespace or platform admin,** a closing link **Open the Over target list** to
+  `/admin/triage?tab=over-target`. A committee member or an assignee who is no admin gets
+  no such link (decision 10).
+- **Last line:** *"You get this e-mail on Mondays while something you review is over
+  target. You can switch it off on your profile."*, then the standard *Manage email
+  notifications* footer (§12.1).
+- **Never in it:** an author, masked or not (decision 21); a description, a solution's
+  text or a comment; a count of items the recipient does not review. Titles are escaped
+  and only links to the app are clickable (§12.1 content safety). It goes through the
+  normal transport, wrapper and retry policy.
+
+**The preference.** *Weekly stuck-items e-mail* on the profile (§13.5) —
+`users.notify_stuck_items`, **on** by default, the same pill switch as its neighbours,
+with the muted line *"A Monday summary of the items you review that have waited past
+their target."*
+
+- It is **shown** only while the platform switch is on and the person is a candidate by
+  role — an admin or committee member of any namespace, or the assignee of a challenge in
+  an open status — and it follows the e-mail switch, greyed while that is off, as the
+  delivery choice is.
+- The stored value is kept while it is hidden, so a person who muted it and later
+  regains a role is still muted. Toggling is silent and forward-only, like the other
+  preferences (§12.1).
+
+**The preview** (§49.4). `POST /api/admin/stuck-report/preview` queues one report row
+for the calling platform admin, marked as a preview, which the dispatcher sends on its
+next pass exactly as above, with the subject prefixed *"Preview: "*.
+
+- It ignores the platform switch and the caller's own *Weekly stuck-items e-mail*
+  preference, moves no watermark and reaches nobody else.
+- When the caller's list is empty nothing is queued, and the answer says so.
+- It is refused with **409** when no e-mail transport is available
+  (`no_email_transport`) or the caller's own e-mail switch is off (`email_off` —
+  *"Your e-mail notifications are switched off on your profile."*).
+
+### §49.7 Visibility, anonymity and lifecycle
+
+- **Invariant 2.** Every surface is per viewer. The triage tabs, the Over target tab and
+  the console count are scoped to the admin's namespaces by the queue's own predicate;
+  the detail page and the board add fields only to items the viewer could already open;
+  the e-mail lists only what its recipient can see at the moment it is sent. No response
+  and no e-mail carries a count of items the reader cannot see.
+- **Restricted content.** An over-target item of a `namespace` or `people` challenge
+  reaches only its reviewers, all of whom can open it. Its title appears in their
+  e-mail, as it does in every other notification they get about it.
+- **Invariant 3.** Nothing here names an author. The committee bar (§49.3) means a
+  committee member sees no waiting time on an item of their own, anonymous or not; that
+  difference shows only on their own screen, as a missing **Move to…** does (§46.10).
+- **Targets are not secret, but are shown to reviewers only** (decision 6): no response
+  to anyone else carries one.
+- **Trash (§10.4).** A trashed item, or a solution under a trashed challenge, has no
+  waiting time and is in no list, for platform admins too. On restore the wait continues
+  from the status change it kept.
+- **Delete (§10.3).** The item is gone from every list at the next read. There is
+  nothing else to remove: no row is stored per item or per report.
+- **Duplicates (§42).** A `duplicate` challenge is closed and has no waiting time. A
+  mark that closes the only thing a reviewer was waiting on simply takes it off their
+  list.
+- **Archived namespace (§4.1).** Its items keep their waiting time and are listed:
+  archiving blocks new submissions, not progress.
+- **Challenges from the public form (§24.6)** have a waiting time like any other; the
+  outside submitter is told nothing about it.
+- **Deactivation and erasure (§3).** A deactivated or erased person is never a
+  candidate. `notify_stuck_items` is a preference on the user row and goes the way of the
+  others on erasure.
+- **Upgrade.** Nothing is backfilled. Every open item already has a `status_changed_at`,
+  so the first read after the upgrade shows the existing backlog against the defaults.
+- **Gamification, hype, webhooks (§23, §26, §12.4):** untouched.
+
+### §49.8 Agents (MCP)
+
+No tool reads a waiting time, a target or the Over target list, and no tool result
+carries one, whoever the person behind the agent is. Still 15 tools. No AI task (§22)
+reads any of it.
+
+### §49.9 Data model (migration 0068)
+
+- **`users.notify_stuck_items`** — boolean, not null, default **true**; existing users
+  are backfilled on by the default.
+- **`platform_settings`** gains three keys, none seeded:
+  - **`status_targets`** — `{ challenge: { <status>: days | null }, solution: { <status>:
+    days | null } }` with exactly the thirteen open statuses. Absent until the card is
+    first saved; an absent key means the shipped defaults (§49.2).
+  - **`stuck_report_enabled`** — boolean; absent means **false**.
+  - **`stuck_report_last_slot`** — the UTC instant of the last slot the job handled
+    (§49.6); written by the worker and by the switch.
+- **Indexes.** Two partial indexes serve the over-target reads: `challenges (status,
+  status_changed_at)` and `solutions (status, status_changed_at)`, each `WHERE
+  trashed_at IS NULL` and restricted to the open statuses.
+- **`notification_outbox`** gains a row type, `stuck_items_report`, with payload
+  `{ slot }` or `{ preview: true }`. No column, and no row in `notifications`.
+- **`@innobox/shared/status-targets`** holds the open statuses of both kinds, the
+  defaults, the range, the arithmetic, the reviewer rule, the three wordings and every
+  string of §49.4–§49.6. The slot arithmetic is the digest's (§12.1), shared.
+- **No grant** beyond the column: the app role already reads and writes `users`,
+  `platform_settings` and the outbox.
+
+### §49.10 API, audit, tests
+
+- **API (§16).**
+  - **`waiting`** — `{ days, targetDays, daysOver }`, where `targetDays` is `null` for a
+    status with no target and `daysOver` is 0 unless the item is over target. Present on
+    an item that has a waiting time, for a reviewer of it; **absent** otherwise. It is
+    carried by the rows of `GET /api/admin/triage` and `GET /api/admin/triage/solutions`,
+    and by the challenge detail payload on the challenge and on each solution.
+  - `GET /api/admin/triage` and `GET /api/admin/triage/export` accept
+    `sort=longest_wait` and `overTarget=1`; any other `overTarget` value is **400**.
+  - `GET /api/admin/triage/over-target` — namespace and platform admins (**403**
+    otherwise). Query: `type=challenge | solution`, `assignee=unassigned | me`, `page`;
+    an unknown value is **400**. Response: `{ total, unfilteredTotal, items }`, each item
+    carrying `type`, `number`, `challengeNumber`, `title`, `status`, `namespaceSlug`,
+    `statusChangedAt`, `waiting`, and `assigneeId` / `assigneeDisplayName` /
+    `assigneeActive` / `assigneeScrubbed`. With `count=1` it answers `{ unfilteredTotal }`
+    alone, for the tab label and the console card.
+  - `GET /api/implementation-board` — a card carries **`targetDays`** for a reviewer of
+    it, and only in a column whose status has a target; absent otherwise and always in
+    *Implemented* (§46.13).
+  - `GET /api/admin/settings` carries `statusTargets` (the effective set, defaults
+    included), `stuckReportEnabled` and the read-only `stuckReportNextAt` (the next
+    slot, `null` while off). `PATCH` accepts `statusTargets` — the whole set; **422** for
+    a missing or unknown status, or a value that is not a whole number from 1 to 365 or
+    `null` — and `stuckReportEnabled` (**409** `no_email_transport` when switching on
+    without a transport). Platform admins only, as for every key there.
+  - `POST /api/admin/stuck-report/preview` — platform admin. **202** `{ queued: true,
+    count }`; **200** `{ queued: false }` when the caller's list is empty; **409** with
+    `code: "no_email_transport"` or `"email_off"` (§49.6).
+  - `GET` and `PATCH /api/profile` carry **`stuckItems`**; `GET` also carries
+    **`stuckItemsAvailable`**, which decides whether the switch is shown (§49.6).
+    `PATCH` accepts the preference from anyone.
+  - Nothing on `/api/me`, the pulse, the gallery, search, the dashboard or `/mcp`.
+- **Audit (§15).** `settings.status_targets_changed` — `before` and `after` carry only
+  the targets that changed, keyed `challenge.in_review`, `solution.valid` and so on — and
+  `settings.stuck_report_enabled_changed` (`after: { enabled }`). The weekly job, a
+  preview, event 34 and the profile preference are not audited; reads are not audited.
+- **System log (§14.7).** The job logs one structured line per slot — candidates and
+  rows written, no names — and a failure of the job is a worker error like any other.
+- **Tests.**
+  - *Unit:* the arithmetic at the edges — with a target of 7, not over at 7 days 23
+    hours, over by 1 at 8 days, a negative difference as 0; no target, never over; every
+    open status of both kinds has a key and no other status does; the `valid`-challenge
+    rule with no solution, an open one, a closed one and a trashed one; a solution under
+    each challenge status. The reviewer rule for each role and each kind of item: an
+    admin, a committee member, a committee member who is an author, one who is also the
+    assignee, an assignee who cannot see the challenge, an innovation board member, an
+    author, a stranger. Target validation: 0, 366, 1.5, a string, `null`, a missing and
+    an unknown status. The defaults when the key is absent. Every wording, singular and
+    plural, long, short and chip. The latest passed slot and the next slot, including
+    exactly 06:00:00 on a Monday; the watermark rule when the switch is flipped on and
+    after two missed weeks. The e-mail: order, the cap of 25 and *"and K more"*, the
+    closing link for an admin and its absence otherwise, *"Assigned to you"*, the
+    singular subject, the preview prefix, and no author anywhere. When the profile
+    switch is shown.
+  - *Integration:* triage rows carry `waiting`; `sort=longest_wait` and `overTarget=1`,
+    and the export's two columns; the Over target list for a namespace admin holds only
+    their namespaces and for a platform admin all of them, and a committee member is
+    refused; a trashed item, a solution under a rejected challenge and a `valid`
+    challenge with an open solution are not in it, and the same challenge is once its
+    solution is rejected; saving a target changes the list at the next read; the detail
+    payload carries `waiting` for an admin, a committee member and the assignee, and not
+    for the author, another viewer or a committee member who is an author, on an
+    anonymous item too; a board card carries `targetDays` for a reviewer only. Settings:
+    the `PATCH` validation, both audit rows, **403** for a namespace admin, and the
+    refusal to switch on without a transport. The job: rows once per slot and none on a
+    second pass; none while off; none for a muted, e-mail-off, deactivated or erased
+    person; no `notifications` row; not held for a `daily` or `weekly` recipient; the
+    watermark stamped when switched on. The dispatcher: an item that left its status
+    after the row was written is not in the e-mail; an empty list sends nothing and
+    fails nothing; a recipient who lost their role gets nothing. The preview: sent to
+    the caller alone, with the switch off and the preference off; `queued: false` on an
+    empty list; **409** with the caller's e-mail off.
+  - *E2e:* a platform admin opens **Status targets**, sets *Awaiting triage* to 1 day
+    and saves; in the triage queue a seeded challenge that has waited longer shows the
+    chip, and the **Over target** tab lists it; its author opens the challenge and sees
+    no waiting line; the admin moves it to *In review* and it leaves the tab.
+
+### §49.11 Release
+
+- `APP_VERSION` takes a **minor** bump: a new feature and a migration.
+- The changelog entry tells reviewers where the waiting time now shows, and platform
+  admins that the targets are under Platform settings, *Status targets*, and that the
+  weekly e-mail stays off until they switch it on there.
+- *Coming soon* still lists **Stuck-item alerts** (§38.9). It is a database entry, so no
+  migration removes it: a platform admin deletes it as shipped on `/admin/feature-ideas`
+  (§38.5), which tells the people who voted for it (event 20).

@@ -28,6 +28,7 @@ import {
   type NotificationPreferences,
 } from "@innobox/shared/notification-preferences";
 import { EMAIL_DELIVERY_LABEL, EMAIL_DELIVERY_MODES, nextDigestSlot, type EmailDelivery } from "@innobox/shared/email-digest";
+import { STATUS_TARGETS_COPY } from "@innobox/shared/status-targets";
 import { FeatureIdeasSection } from "./FeatureIdeasSection";
 
 interface OwnProfile {
@@ -56,6 +57,9 @@ interface OwnProfile {
   /** §23.6 — null while gamification is off. */
   gamification: (LevelData & { leading: LeaderBadge[]; earned: EarnedBadgeData[]; locked: LockedBadgeData[] }) | null;
   gamificationPreferences: GamificationPreferences | null;
+  /** §49.6: the weekly stuck-items e-mail preference; the switch shows only while available. */
+  stuckItems?: boolean;
+  stuckItemsAvailable?: boolean;
 }
 
 /** §34.6: an active topic as GET /api/topics lists it. */
@@ -82,7 +86,7 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<OwnProfile | null>(null);
   const [emailPrefError, setEmailPrefError] = useState<string | null>(null);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
-  const [prefErrors, setPrefErrors] = useState<Partial<Record<NotificationPreference | keyof GamificationPreferences, string>>>({});
+  const [prefErrors, setPrefErrors] = useState<Partial<Record<NotificationPreference | keyof GamificationPreferences | "stuckItems", string>>>({});
   const [surveyPrefError, setSurveyPrefError] = useState<string | null>(null);
   // §13.10: whether a survey offer is open (from the `me` resource), kept in step with the shell.
   const [surveyOpen, setSurveyOpen] = useState(false);
@@ -235,6 +239,27 @@ export default function ProfilePage() {
         current?.gamificationPreferences ? { ...current, gamificationPreferences: { ...current.gamificationPreferences, [key]: previous } } : current,
       );
       setPrefErrors((cur) => ({ ...cur, [key]: err instanceof Error ? err.message : "Could not update preference" }));
+    }
+  };
+
+  // §49.6: the weekly stuck-items e-mail — the same optimistic flip and slide-back as above.
+  const toggleStuckItems = async () => {
+    if (!profile) return;
+    const previous = profile.stuckItems ?? true;
+    const next = !previous;
+    setPrefErrors((cur) => ({ ...cur, stuckItems: undefined }));
+    setProfile({ ...profile, stuckItems: next });
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stuckItems: next }),
+      });
+      const json = await readJson(res);
+      if (!res.ok) throw new Error(json.error ?? "Could not update preference");
+    } catch (err) {
+      setProfile((current) => (current ? { ...current, stuckItems: previous } : current));
+      setPrefErrors((cur) => ({ ...cur, stuckItems: err instanceof Error ? err.message : "Could not update preference" }));
     }
   };
 
@@ -404,6 +429,36 @@ export default function ProfilePage() {
               </div>
             );
           })}
+        {profile.stuckItemsAvailable && (
+          <div className="row" style={{ border: 0, borderTop: "1px solid var(--line)", padding: "14px 0 0", marginTop: 14 }} data-testid="profile-stuck-items">
+            <div className="grow">
+              <div className="ttl">{STATUS_TARGETS_COPY.preferenceTitle}</div>
+              <div className="sub">{STATUS_TARGETS_COPY.preferenceSub}</div>
+              {prefErrors.stuckItems && (
+                <div className="sub" style={{ color: "var(--danger)" }} role="status">
+                  {prefErrors.stuckItems}
+                </div>
+              )}
+            </div>
+            <div className="toggle-field">
+              <span className={`toggle-state${profile.stuckItems !== false ? " is-on" : ""}`} aria-hidden="true">
+                {profile.stuckItems !== false ? "On" : "Off"}
+              </span>
+              <button
+                type="button"
+                className="toggle toggle-pref"
+                role="switch"
+                aria-checked={profile.stuckItems !== false}
+                aria-label={STATUS_TARGETS_COPY.preferenceTitle}
+                onClick={toggleStuckItems}
+              >
+                <span className="toggle-knob" aria-hidden="true">
+                  {profile.stuckItems !== false ? "◷" : "🔕"}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* §34.6: one switch per active topic — following one tells you when a challenge in it opens. */}

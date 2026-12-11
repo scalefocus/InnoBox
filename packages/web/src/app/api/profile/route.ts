@@ -9,10 +9,12 @@ import { GAMIFICATION_PREFERENCE_KEYS, parseGamificationPreferences, parsePrefer
 import {
   getGamificationPreferences,
   getOwnProfile,
+  getStuckItemsPreference,
   setEmailDelivery,
   setEmailNotificationsEnabled,
   setGamificationPreferences,
   setNotificationPreferences,
+  setStuckItemsPreference,
 } from "./store";
 import { getSurveyEnabled, setSurveysEnabled } from "../me/survey/store";
 import { setFeatureIdeasNamed } from "../feature-ideas/store";
@@ -27,10 +29,12 @@ async function handleGET(): Promise<Response> {
   const gate = await requireUser();
   if (!gate.ok) return gate.response;
 
-  const [profile, surveysOn, gamificationOn] = await Promise.all([
+  const [profile, surveysOn, gamificationOn, stuckItems] = await Promise.all([
     getOwnProfile(pool, { userId: gate.user.id, roles: gate.user.roles }),
     getSurveyEnabled(pool),
     isGamificationOn(pool),
+    // §49.6: the weekly stuck-items e-mail preference, and whether the switch is shown.
+    getStuckItemsPreference(pool, { userId: gate.user.id, roles: gate.user.roles }),
   ]);
   if (!profile) return Response.json({ error: "profile not found" }, { status: 404 });
   // §23.6: the Achievements section and its two switches — both null while the feature is off.
@@ -38,7 +42,7 @@ async function handleGET(): Promise<Response> {
     ? await Promise.all([ownGamification(pool, gate.user.id), getGamificationPreferences(pool, gate.user.id)])
     : [null, null];
   // `surveysPlatformEnabled` lets the Feedback section hide what the platform switch has turned off.
-  return Response.json({ profile: { ...profile, gamification, gamificationPreferences }, surveysPlatformEnabled: surveysOn });
+  return Response.json({ profile: { ...profile, gamification, gamificationPreferences, ...stuckItems }, surveysPlatformEnabled: surveysOn });
 }
 
 async function handlePATCH(req: Request): Promise<Response> {
@@ -52,7 +56,11 @@ async function handlePATCH(req: Request): Promise<Response> {
 
   // §13.10: the survey opt-out, and §23.7/§23.9 the two gamification switches, travel alone or
   // beside the notification preferences.
-  const { surveysEnabled, featureIdeasNamed, ...rest } = read.value;
+  const { surveysEnabled, featureIdeasNamed, stuckItems, ...rest } = read.value;
+  // §49.6: the weekly stuck-items e-mail preference, likewise — accepted from anyone.
+  if (stuckItems !== undefined && typeof stuckItems !== "boolean") {
+    return Response.json({ error: "stuckItems must be a boolean" }, { status: 400 });
+  }
   if (surveysEnabled !== undefined && typeof surveysEnabled !== "boolean") {
     return Response.json({ error: "surveysEnabled must be a boolean" }, { status: 400 });
   }
@@ -64,17 +72,18 @@ async function handlePATCH(req: Request): Promise<Response> {
   if (!gamified.ok) return Response.json({ error: gamified.error }, { status: 400 });
   const notificationKeys = ["emailNotificationsEnabled", "emailDelivery", ...NOTIFICATION_PREFERENCES];
   const hasNotificationKeys = notificationKeys.some((k) => rest[k] !== undefined);
-  const hasOther = surveysEnabled !== undefined || featureIdeasNamed !== undefined || Object.keys(gamified.value).length > 0;
+  const hasOther = surveysEnabled !== undefined || featureIdeasNamed !== undefined || stuckItems !== undefined || Object.keys(gamified.value).length > 0;
 
   // §13.5 + §12.1: the e-mail switch, the delivery choice and/or any of the three per-event toggles.
   const parsed: ReturnType<typeof parsePreferencePatch> = !hasNotificationKeys && hasOther ? { ok: true, value: {} } : parsePreferencePatch(rest);
   if (!parsed.ok) {
-    const error = parsed.error.startsWith("one of ") ? `${parsed.error}, surveysEnabled, featureIdeasNamed, ${GAMIFICATION_PREFERENCE_KEYS.join(", ")}` : parsed.error;
+    const error = parsed.error.startsWith("one of ") ? `${parsed.error}, surveysEnabled, featureIdeasNamed, stuckItems, ${GAMIFICATION_PREFERENCE_KEYS.join(", ")}` : parsed.error;
     return Response.json({ error }, { status: 400 });
   }
 
   if (surveysEnabled !== undefined) await setSurveysEnabled(pool, gate.user.id, surveysEnabled);
   if (featureIdeasNamed !== undefined) await setFeatureIdeasNamed(pool, gate.user.id, featureIdeasNamed as boolean);
+  if (stuckItems !== undefined) await setStuckItemsPreference(pool, gate.user.id, stuckItems as boolean);
   if (parsed.value.emailNotificationsEnabled !== undefined) {
     await setEmailNotificationsEnabled(pool, gate.user.id, parsed.value.emailNotificationsEnabled);
   }
@@ -88,6 +97,7 @@ async function handlePATCH(req: Request): Promise<Response> {
     ...parsed.value,
     ...(surveysEnabled === undefined ? {} : { surveysEnabled }),
     ...(featureIdeasNamed === undefined ? {} : { featureIdeasNamed }),
+    ...(stuckItems === undefined ? {} : { stuckItems }),
     ...gamified.value,
   });
 }

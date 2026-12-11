@@ -103,7 +103,7 @@ function log(level: "info" | "warn" | "error", msg: string, extra?: Record<strin
 /** A recipient's RoleSet, resolved the only way roles ever are (invariant 1): SCIM-synced group
  *  membership + role_mappings, plus the bootstrap group while it is configured — the worker twin
  *  of the web tier's resolveRolesForUser. */
-async function resolveRoles(pool: Pool, userId: string, bootstrapAdminGroup: string | undefined): Promise<RoleSet> {
+export async function resolveRoles(pool: Pool, userId: string, bootstrapAdminGroup: string | undefined): Promise<RoleSet> {
   const { rows: grants } = await pool.query<{ role: Role; namespace_id: string | null }>(
     `select rm.role, rm.namespace_id
        from group_members gm
