@@ -1,5 +1,5 @@
 "use client";
-// The namespace pulse (INNOBOX_SPEC.md §50.5): one namespace's weekly brief — what has waited longest
+// The namespace pulse (INNOBOX_SPEC.md §51.5): one namespace's weekly brief — what has waited longest
 // for a reviewer, emerging themes and likely duplicates — with a namespace picker (carried in the
 // URL) and a week picker. Readers are the namespace's admins and committee and platform admins; the
 // API is the gate (404 to anyone else) and filters every entry for the reader. Themes and pairs are

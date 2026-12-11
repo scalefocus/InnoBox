@@ -3,7 +3,7 @@
 // status (override), while a committee member or the assignee traverses the enforced graph — the
 // store derives the mode from the caller's role. An illegal enforced transition is a 422. A real
 // transition fires notification event 3/4/5 (§12.1) to author/assignee/followers.
-import { DUPLICATE_MESSAGES, isChallengeStatus, parseAffectedEstimate, parseBaseEditedAt, parseTopicIds, TEAM_MESSAGES, TOPIC_SET_ERROR, validateDeleteReason } from "@innobox/shared";
+import { CAMPAIGN_MESSAGES, DUPLICATE_MESSAGES, isChallengeStatus, parseAffectedEstimate, parseBaseEditedAt, parseTopicIds, TEAM_MESSAGES, TOPIC_SET_ERROR, validateDeleteReason } from "@innobox/shared";
 import { requireUser, resolveRolesForUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { markCommentNotificationsReadForChallenge } from "@/lib/notify";
@@ -14,7 +14,7 @@ import { invitationDetailFields } from "../invitations";
 import { affectedDetailFields } from "../affected";
 import { logNotifyFailure, notifyChallengeStatusChanged, notifyTopicFollowers } from "@/lib/notify-events";
 import { getStorage } from "@/lib/storage";
-import { isEntityNumber, isUuid, parseStatusOverride } from "../validation";
+import { isEntityNumber, isUuid, parseCampaignIdField, parseStatusOverride } from "../validation";
 import { deleteChallenge } from "../delete";
 import { editChallenge, getChallengeByNumber, setChallengeStatus } from "../store";
 import { readJsonObject, trashedResponse } from "@/lib/http";
@@ -124,6 +124,9 @@ async function handlePUT(req: Request, context: { params: Promise<{ number: stri
   // §41.2: present replaces the authors' estimate (null clears it); absent keeps it.
   const estimate = body.affectedEstimate === undefined ? null : parseAffectedEstimate(body.affectedEstimate);
   if (estimate && !estimate.ok) return Response.json({ error: estimate.error, code: "invalid_headcount" }, { status: 422 });
+  // §50.4: present replaces the campaign (null clears it); absent leaves it as it is.
+  const campaignId = parseCampaignIdField(body.campaignId, CAMPAIGN_MESSAGES.notOpen);
+  if (!campaignId.ok) return Response.json({ error: campaignId.error }, { status: 422 });
 
   const result = await editChallenge(pool, { userId: gate.user.id, roles: gate.user.roles }, number, {
     title: body.title,
@@ -132,6 +135,7 @@ async function handlePUT(req: Request, context: { params: Promise<{ number: stri
     impactAreaId: body.impactAreaId,
     ...(topicIds ? { topicIds: topicIds.value } : {}),
     ...(estimate ? { affectedEstimate: estimate.value } : {}),
+    ...(campaignId.value !== undefined ? { campaignId: campaignId.value } : {}),
     baseEditedAt: baseEditedAt.value,
   });
   switch (result.status) {
@@ -153,6 +157,8 @@ async function handlePUT(req: Request, context: { params: Promise<{ number: stri
       return Response.json({ error: "that impact area is retired" }, { status: 400 });
     case "invalid_topics":
       return Response.json({ error: TOPIC_SET_ERROR[result.problem] }, { status: 422 });
+    case "invalid_campaign":
+      return Response.json({ error: result.error }, { status: 422 });
     case "invalid":
       return Response.json({ error: result.error }, { status: 400 });
   }

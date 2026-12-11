@@ -1,7 +1,7 @@
-// POST /api/pulse/:namespaceId/regenerate (INNOBOX_SPEC.md §50.5, §50.11): rebuilds this week's
+// POST /api/pulse/:namespaceId/regenerate (INNOBOX_SPEC.md §51.5, §51.11): rebuilds this week's
 // brief in the background — 202. 404 for a caller who may not read it, 403 for a reader who may not
 // regenerate, 409 while the pulse is off (or the newest brief is not this week's) or a rebuild is
-// already running, 429 at three per namespace per UTC day. Writes no event 35; not audited.
+// already running, 429 at three per namespace per UTC day. Writes no event 39; not audited.
 import { requireUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { webAi } from "@/lib/ai";

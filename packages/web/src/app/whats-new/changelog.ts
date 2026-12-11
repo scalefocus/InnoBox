@@ -11,10 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "2.4.0",
+    version: "2.5.0",
     date: "2026-12-11",
     summary:
       "New: the namespace pulse. Every Monday, namespace admins and committee members get a brief of their namespace: what has waited longest for a reviewer, emerging themes and challenges that look like duplicates, with Mark as duplicate one click away. A platform admin turns it on in the AI provider card under Platform settings.",
+  },
+  {
+    version: "2.4.0",
+    date: "2026-12-11",
+    summary:
+      "New: Campaigns. Platform admins can run a time-boxed call for challenges on one theme for the whole organization, and namespace admins one for their namespace. While a campaign runs it shows as a banner on Home and you can pick it when you submit a challenge; when it closes, its page shows the results. Follow a campaign to hear about its challenges, and turn launch e-mails off in your profile.",
   },
   {
     version: "2.3.0",

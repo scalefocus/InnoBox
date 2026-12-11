@@ -1,4 +1,4 @@
-// POST /api/pulse/pairs/dismiss { challengeIds: [a, b] } (INNOBOX_SPEC.md §50.5, §50.11): Not a
+// POST /api/pulse/pairs/dismiss { challengeIds: [a, b] } (INNOBOX_SPEC.md §51.5, §51.11): Not a
 // duplicate — hides the pair from every brief, for everyone. 204, idempotent. 404 when the caller
 // cannot see both challenges, 403 when they are not a namespace admin of a subject's namespace nor a
 // platform admin, 422 when the pair is not in such a namespace's brief. Audited once.

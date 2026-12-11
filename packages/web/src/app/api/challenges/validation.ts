@@ -42,6 +42,8 @@ export interface GalleryFilters {
   impactAreaId?: string;
   /** §34.6: `?topic=<id>`. */
   topicId?: string;
+  /** §50.10: `campaign=<id>` — the challenges in that campaign, when the viewer can see it. */
+  campaignId?: string;
   namespaceId?: string;
   authorName?: string;
 }
@@ -84,6 +86,12 @@ export function parseGalleryFilters(params: URLSearchParams): Parsed<GalleryFilt
   if (impactAreaId !== null) {
     if (!isUuid(impactAreaId)) return fail("impactAreaId must be a uuid");
     value.impactAreaId = impactAreaId;
+  }
+
+  const campaignId = params.get("campaign");
+  if (campaignId !== null) {
+    if (!isUuid(campaignId)) return fail("campaign must be a campaign id");
+    value.campaignId = campaignId.toLowerCase();
   }
 
   const topicId = params.get("topic");
@@ -130,6 +138,17 @@ export function parseChallengeCreateIds(body: unknown): Parsed<{ impactAreaId: s
     return fail("namespaceId must be a uuid");
   }
   return { ok: true, value: { impactAreaId: rec.impactAreaId, namespaceId: rec.namespaceId } };
+}
+
+/** §50.4: a challenge's `campaignId` on create, an author's edit or the admins' curation — absent
+ *  (undefined), `null` (or an empty string) for no campaign, or a campaign id. A malformed id is
+ *  refused as an unknown one would be: "not open" for an author, "not available" for an admin. */
+export function parseCampaignIdField(raw: unknown, unknownMessage: string): Parsed<string | null | undefined> {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === null || raw === "") return { ok: true, value: null };
+  if (typeof raw !== "string") return fail("campaignId must be a campaign id or null");
+  if (!isUuid(raw)) return fail(unknownMessage);
+  return { ok: true, value: raw.toLowerCase() };
 }
 
 export function parseStatusOverride(body: unknown, isValid: (s: string) => boolean): Parsed<string> {

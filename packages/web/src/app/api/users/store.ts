@@ -295,7 +295,8 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
               notify_followed_solutions = default,
               notify_invitations = default,    -- §40.6
               notify_mentions = default,       -- §43.6
-              notify_pulse = default,          -- §50.8
+              notify_campaigns = default,      -- §50.9 Campaign announcements
+              notify_pulse = default,          -- §51.8
               -- §13.10: the per-user survey state goes too. Responses are untouched — they
               -- reference no one, so there is nothing of this user in them to erase.
               surveys_enabled = default,
@@ -346,6 +347,19 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
     // with it. The topics they tagged keep `added_by` pointing at the de-identified row.
     await client.query(`delete from topic_follows where user_id = $1`, [userId]);
     await client.query(`delete from topic_notices where user_id = $1`, [userId]);
+    // §50.11: campaign follows and Home hides go the same way; the campaigns the person created or
+    // ended, and the closing notes they saved, stay — with the person nulled (the note then shows
+    // its date alone).
+    await client.query(`delete from campaign_follows where user_id = $1`, [userId]);
+    await client.query(`delete from campaign_dismissals where user_id = $1`, [userId]);
+    await client.query(
+      `update campaigns
+          set created_by = case when created_by = $1 then null else created_by end,
+              ended_by = case when ended_by = $1 then null else ended_by end,
+              closing_note_by = case when closing_note_by = $1 then null else closing_note_by end
+        where created_by = $1 or ended_by = $1 or closing_note_by = $1`,
+      [userId],
+    );
     // §40.8: the person's invitations, sent and received, and their "Not for me" dismissals — a note
     // is free text about a person, and the audit log already keeps each send (without its note).
     // Payoffs other inviters already earned stay in their ledger.
@@ -363,7 +377,7 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
     // and is told nothing — and the entries they added as an admin lose who added them.
     const board = await client.query(`delete from innovation_board_members where user_id = $1`, [userId]);
     await client.query(`update innovation_board_members set added_by = null where added_by = $1`, [userId]);
-    // §50.8: the pulse keeps its dismissals and briefs, but loses who dismissed or regenerated them.
+    // §51.8: the pulse keeps its dismissals and briefs, but loses who dismissed or regenerated them.
     await client.query(`update pulse_dismissed_pairs set dismissed_by = null where dismissed_by = $1`, [userId]);
     await client.query(`update pulse_briefs set regenerated_by = null where regenerated_by = $1`, [userId]);
     // §25.13: the person's AI agent grants are revoked (audited, reason "erased") and deleted —

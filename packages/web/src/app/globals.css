@@ -2343,10 +2343,13 @@ a.mention:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px;
 .topic-admin-counts { font-size: 12.5px; white-space: nowrap; }
 /* Triage queue: the topics cell stays one line, ellipsized; the tooltip carries the full list. */
 .triage-rows .triage-topics { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Triage queue: the campaign cell likewise — one line, ellipsized; the tooltip carries the title. */
+.triage-rows .triage-campaign { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topic-retired { color: var(--faint); }
 @media (max-width: 720px) {
   /* Stacked rows: the topics line shows only when there are some. */
   .triage-rows .triage-topics:empty { display: none; }
+  .triage-rows .triage-campaign:empty { display: none; }
 }
 @media (max-width: 560px) {
   .topic-admin-create > .field:first-child,
@@ -2460,3 +2463,90 @@ a.mention:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px;
 .impact-totals .stat-num { font-size: 30px; overflow-wrap: anywhere; }
 .impact-totals-line { margin: 12px 0 0; }
 .impl-card-impact { font-size: 12.5px; overflow-wrap: anywhere; }
+
+/* ── Campaigns (INNOBOX_SPEC.md §50) ──────────────────────────────────────────────────────
+   Home banners (§50.5), the /campaigns list and a campaign's page (§50.6), its results and closing
+   note (§50.7), and the campaign chip on cards and the detail page (§50.10). Tokens only (§2.2). */
+.campaign-banners { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.campaign-banner {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 18px;
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--line)); border-radius: var(--radius);
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface) 70%);
+}
+.campaign-banner-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.campaign-banner-head { display: flex; align-items: center; gap: 10px; }
+.campaign-banner-eyebrow { margin-bottom: 0; }
+.campaign-banner-title { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.campaign-banner-title:hover { color: var(--accent-2); }
+.campaign-banner-summary { margin: 0; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.campaign-banner-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-family: var(--font-mono); font-size: 12px; color: var(--faint); margin-top: 2px; }
+.campaign-time-left { color: var(--accent-2); }
+.campaign-banner-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.campaign-banner-hide {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--muted); cursor: pointer; font-size: 12px;
+}
+.campaign-banner-hide:hover, .campaign-banner-hide:focus-visible { color: var(--ink); border-color: var(--line-strong); }
+.campaign-banners-all { align-self: flex-start; font-size: 13px; color: var(--muted); }
+.campaign-banners-all:hover { color: var(--accent); }
+@media (max-width: 560px) {
+  .campaign-banner { flex-direction: column; gap: 10px; }
+  .campaign-banner-actions { align-self: stretch; justify-content: space-between; }
+}
+
+.campaign-section { margin-bottom: 26px; }
+.campaign-section-heading { font-family: var(--font-display); font-size: 19px; margin: 0 0 12px; }
+.campaign-more { margin-top: 10px; }
+.campaign-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.campaign-row .ttl { color: var(--ink); overflow-wrap: anywhere; }
+.campaign-row .ttl:hover { color: var(--accent); }
+.campaign-row-dates { margin-top: 2px; }
+.campaign-row-count { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 560px) {
+  .campaign-row { flex-wrap: wrap; gap: 8px 12px; padding: 12px 14px; }
+  .campaign-row .grow { flex-basis: 100%; }
+}
+
+.campaign-form { display: flex; flex-direction: column; gap: 16px; max-width: 640px; }
+.campaign-form-title { font-family: var(--font-display); font-size: 19px; margin: 0; }
+.campaign-scope-fixed { font-size: 14px; color: var(--ink); }
+.campaign-form-dates { display: flex; flex-wrap: wrap; gap: 16px; }
+.campaign-form-when { flex: 1 1 260px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.campaign-form-when:disabled { opacity: 0.7; }
+.campaign-form-pair { display: flex; gap: 8px; }
+.campaign-form-pair .field { flex: 1 1 0; min-width: 0; }
+
+.campaign-summary { margin-top: 14px; }
+.campaign-description { margin: 10px 0 0; max-width: 72ch; font-size: 14.5px; line-height: 1.6; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.campaign-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.campaign-followers { font-size: 13px; }
+.campaign-line { margin: 10px 0 0; font-size: 13.5px; }
+
+.campaign-results { margin-bottom: 26px; display: flex; flex-direction: column; gap: 14px; }
+.campaign-results-note { margin: -6px 0 0; font-size: 13px; }
+.campaign-funnel .stat { padding: 18px 20px; }
+.campaign-funnel .stat-num { font-size: 32px; }
+.campaign-subheading { font-family: var(--font-display); font-size: 16px; margin: 4px 0 0; }
+.campaign-people { margin: 0; font-size: 14.5px; }
+.campaign-breakdowns { display: flex; flex-wrap: wrap; gap: 14px; }
+.campaign-breakdown { flex: 1 1 240px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; }
+.campaign-breakdown-head { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); margin-bottom: 8px; }
+.campaign-breakdown ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.campaign-breakdown li { display: flex; gap: 10px; font-size: 13.5px; }
+.campaign-breakdown li .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campaign-contributors { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.campaign-contributor { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.campaign-contributor .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.campaign-note { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; }
+.campaign-note-text { margin: 8px 0 6px; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.campaign-note-empty { margin: 8px 0 0; font-size: 13.5px; }
+.campaign-note-editor { margin-top: 10px; }
+
+/* The campaign chip: the topic chip's link look, in the anchor tint so the two read apart. */
+.chip.campaign-chip {
+  background: color-mix(in oklab, var(--anchor) 12%, var(--surface-2)); color: var(--anchor); border-color: transparent;
+  cursor: pointer; text-decoration: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: inline-block; transition: background 0.15s;
+}
+.chip.campaign-chip:hover { background: color-mix(in oklab, var(--anchor) 22%, var(--surface-2)); }
+.chip.campaign-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

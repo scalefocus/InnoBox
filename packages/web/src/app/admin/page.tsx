@@ -40,7 +40,7 @@ function loadAdminCardState(): Record<string, boolean> {
 
 interface MeResponse {
   roles: { platformAdmin: boolean; namespaceAdmin: string[] };
-  /** §50.5: a namespace pulse brief the caller can read exists. */
+  /** §51.5: a namespace pulse brief the caller can read exists. */
   pulse?: { canRead: boolean };
 }
 

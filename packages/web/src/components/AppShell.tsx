@@ -55,7 +55,7 @@ interface MeResponse {
   agentsMenu?: boolean;
   /** §49.7: the account menu's Year in review item — null while the feature is off. */
   yearInReview?: { year: number | null } | null;
-  /** §50.5: a namespace pulse brief the caller can read exists. */
+  /** §51.5: a namespace pulse brief the caller can read exists. */
   pulse?: { canRead: boolean; preference: boolean };
   /** §14.12: whether this tab starts the monitoring collector, and at what sample rate. */
   rum?: RumConfig | null;
@@ -98,6 +98,8 @@ const BASE_NAV: NavItem[] = [
   { href: "/implementation", label: "Implementation", icon: <ImplementationIcon /> },
   // §34.6: every signed-in user; no count bubble.
   { href: "/topics", label: "Topics", icon: <TopicsIcon /> },
+  // §50.6: every signed-in user, between Topics and Leaderboard; no count bubble.
+  { href: "/campaigns", label: "Campaigns", icon: <CampaignsIcon /> },
   { href: "/leaderboard", label: "Leaderboard", icon: <TrophyIcon /> },
 ];
 
@@ -719,7 +721,7 @@ function AccountMenu({
               AI agents
             </Link>
           )}
-          {/* §50.5: a committee member has no Administration console, so the namespace pulse is
+          {/* §51.5: a committee member has no Administration console, so the namespace pulse is
               reached from here while they can read a brief. Admins use the console card. */}
           {me?.pulse?.canRead === true && !me.roles.platformAdmin && me.roles.namespaceAdmin.length === 0 && (
             <Link className="user-menu-item" role="menuitem" href="/admin/pulse" data-testid="menu-namespace-pulse" onClick={() => setOpen(false)}>
@@ -900,6 +902,17 @@ function TopicsIcon() {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3.5 12.6V5a1.5 1.5 0 0 1 1.5-1.5h7.6a1.5 1.5 0 0 1 1.06.44l7.4 7.4a1.5 1.5 0 0 1 0 2.12l-7.6 7.6a1.5 1.5 0 0 1-2.12 0l-7.4-7.4a1.5 1.5 0 0 1-.44-1.06Z" />
       <circle cx="8.5" cy="8.5" r="1.4" />
+    </svg>
+  );
+}
+
+function CampaignsIcon() {
+  // A megaphone — "a call for challenges on one theme" (§50). Outline, rounded, monochrome (SF icon rule).
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 10v4a1 1 0 0 0 1 1h3l8 4.5V4.5L8 9H5a1 1 0 0 0-1 1Z" />
+      <path d="M8 15l1.2 4.2a1 1 0 0 0 1 .8h1.3" />
+      <path d="M19.5 9.5a3.5 3.5 0 0 1 0 5" />
     </svg>
   );
 }

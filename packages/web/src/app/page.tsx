@@ -16,6 +16,7 @@ import { BOARD_COPY } from "@innobox/shared/implementation-board";
 import { CHALLENGE_STATUS_LABEL, SOLUTION_STATUS_LABEL } from "./challenges/status";
 import { FeaturedChallenges, type FeaturedChallengeCard } from "@/components/FeaturedChallenges";
 import { HypedThisWeek, type HypedBoard } from "@/components/Hype";
+import { CampaignBanners, type HomeCampaign } from "@/components/CampaignBanners";
 import { YIR_COPY, homeCardTitle, yearPath } from "@innobox/shared/year-in-review";
 import { ImpactTotals } from "@/components/Impact";
 import { IMPACT_COPY, type ImpactTotals as ImpactTotalsData } from "@innobox/shared/impact";
@@ -32,6 +33,8 @@ interface SpotlightSolution {
 }
 
 interface DashboardData {
+  /** §50.5: the running campaigns the viewer can see and has not hidden — at most three, ordered. */
+  campaigns?: HomeCampaign[];
   featured: FeaturedChallengeCard[];
   /** §26.5 "Hyped this week" — null while hype is off. */
   hyped?: HypedBoard | null;
@@ -91,6 +94,8 @@ function Dashboard({ data }: { data: DashboardData | null }) {
   return (
     <>
       {data?.yearInReview && <YearInReviewCard year={data.yearInReview.year} />}
+      {/* §50.5: the first section of the dashboard, above Featured; absent with no banner. */}
+      <CampaignBanners items={data?.campaigns ?? []} />
       <FeaturedChallenges items={data?.featured ?? []} />
       <HypedThisWeek board={data?.hyped} />
 

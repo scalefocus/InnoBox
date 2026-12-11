@@ -182,5 +182,5 @@ export async function listFeaturedForViewer(db: Pool | PoolClient, viewer: Viewe
     `${CHALLENGE_SELECT.replaceAll("$viewer", viewerParam)} where ${conditions.join(" and ")} order by c.featured_at desc limit ${FEATURED_LIMIT_MAX}`,
     params,
   );
-  return rows.map(toListItem);
+  return rows.map((row) => toListItem(row, viewer));
 }

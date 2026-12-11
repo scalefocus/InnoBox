@@ -1,9 +1,9 @@
-// The namespace pulse (INNOBOX_SPEC.md §50) — PURE: constants, the week arithmetic, the two AI
-// prompts and their output checks, the event-35 copy, and the per-reader filter that turns a stored
+// The namespace pulse (INNOBOX_SPEC.md §51) — PURE: constants, the week arithmetic, the two AI
+// prompts and their output checks, the event-39 copy, and the per-reader filter that turns a stored
 // brief into what one reader may see. No I/O; web and worker share it (the database half is
 // ./namespace-pulse-db.ts).
 //
-// Data governance (§22.7, §50.4): a prompt carries each challenge's number, title and the first
+// Data governance (§22.7, §51.4): a prompt carries each challenge's number, title and the first
 // 500 characters of its description — never a person, the anonymity flag, a comment, a solution,
 // an attachment, the client name or the namespace's name. Output is closed over the input: a number
 // the model was not given is dropped. Everything returned is plain text, rendered escaped.
@@ -38,10 +38,10 @@ export const PULSE_BRIEFS_KEPT = 12;
 /** The Monday run's hour (UTC) — the weekly digest's slot (§12.1). */
 export const PULSE_RUN_HOUR_UTC = 6;
 
-/** §50.3: the states where the next move belongs to an admin, the committee or the assignee. */
+/** §51.3: the states where the next move belongs to an admin, the committee or the assignee. */
 export const PULSE_WAITING_CHALLENGE_STATUSES: readonly ChallengeStatus[] = ["awaiting_triage", "in_review", "meeting_scheduled"];
 export const PULSE_WAITING_SOLUTION_STATUSES: readonly SolutionStatus[] = ["proposed", "in_review"];
-/** §50.3: the open challenges a duplicate pair is looked for from. */
+/** §51.3: the open challenges a duplicate pair is looked for from. */
 export const PULSE_PAIR_SUBJECT_STATUSES: readonly ChallengeStatus[] = ["awaiting_triage", "in_review", "needs_improvement", "meeting_scheduled", "valid"];
 /** Never a theme input. */
 export const PULSE_THEME_EXCLUDED_STATUSES: readonly ChallengeStatus[] = ["withdrawn", "duplicate"];
@@ -51,7 +51,7 @@ const TERMINAL_CHALLENGE: ReadonlySet<string> = new Set(["solved", "rejected", "
 
 export type PulseSectionStatus = "pending" | "ready" | "failed" | "empty";
 
-// ── The week (§50.3, §50.6) ──────────────────────────────────────────────────────────────
+// ── The week (§51.3, §51.6) ──────────────────────────────────────────────────────────────
 
 const DAY_MS = 86_400_000;
 
@@ -98,7 +98,7 @@ export function pulseDaysWaiting(since: string | Date, at: string | Date): numbe
   return Math.max(0, Math.floor(ms / DAY_MS));
 }
 
-// ── Stored shapes (§50.9) ────────────────────────────────────────────────────────────────
+// ── Stored shapes (§51.9) ────────────────────────────────────────────────────────────────
 
 export interface PulseWaitingRow {
   type: "challenge" | "solution";
@@ -127,7 +127,7 @@ export function dismissalKey(a: string, b: string): [string, string] {
   return a < b ? [a, b] : [b, a];
 }
 
-// ── The AI sections (§50.3) ──────────────────────────────────────────────────────────────
+// ── The AI sections (§51.3) ──────────────────────────────────────────────────────────────
 
 export interface PulsePromptChallenge {
   number: number;
@@ -224,7 +224,7 @@ export function processPulsePairs(json: unknown, candidates: readonly PulsePairC
   return out;
 }
 
-// ── Event 35 (§50.7) ─────────────────────────────────────────────────────────────────────
+// ── Event 39 (§51.7) ─────────────────────────────────────────────────────────────────────
 
 export const PULSE_READY_SUBJECT = "Your weekly namespace pulse is ready";
 
@@ -249,7 +249,7 @@ export function pulseLink(namespaceId: string): string {
   return `/admin/pulse?namespace=${encodeURIComponent(namespaceId)}`;
 }
 
-// ── Regenerate (§50.5) ───────────────────────────────────────────────────────────────────
+// ── Regenerate (§51.5) ───────────────────────────────────────────────────────────────────
 
 /** How many regenerations remain today for a brief whose counter was last bumped on `on`. */
 export function pulseRegenerationsLeft(brief: { regenerationsOn: string | null; regenerations: number }, now: Date): number {
@@ -258,7 +258,7 @@ export function pulseRegenerationsLeft(brief: { regenerationsOn: string | null; 
   return Math.max(0, PULSE_REGENERATIONS_PER_DAY - used);
 }
 
-// ── Readers (§50.1 #1, §50.5) ────────────────────────────────────────────────────────────
+// ── Readers (§51.1 #1, §51.5) ────────────────────────────────────────────────────────────
 
 /** May this person read this namespace's briefs: its admins and committee, and platform admins. */
 export function canReadPulse(roles: ViewerContext["roles"], namespaceId: string): boolean {
@@ -270,7 +270,7 @@ export function canManagePulse(roles: ViewerContext["roles"], namespaceId: strin
   return roles.isNamespaceAdmin(namespaceId);
 }
 
-// ── The per-reader filter (§50.3, §50.8) ─────────────────────────────────────────────────
+// ── The per-reader filter (§51.3, §51.8) ─────────────────────────────────────────────────
 
 /** What the filter needs about each challenge a brief cites. */
 export interface PulseChallengeFacts {
@@ -368,7 +368,7 @@ export interface PulseFilterInput {
 }
 
 function visibleChallenge(viewer: ViewerContext, c: PulseChallengeFacts | undefined): c is PulseChallengeFacts {
-  // A trashed challenge is hidden from everyone here, platform admins included (§50.8).
+  // A trashed challenge is hidden from everyone here, platform admins included (§51.8).
   if (!c || c.trashed) return false;
   return canSeeChallenge(viewer, { id: c.id, namespaceId: c.namespaceId, visibility: c.visibility, status: c.status, assigneeId: c.assigneeId, authorIds: c.authorIds, trashed: false });
 }
@@ -459,7 +459,7 @@ export function filterPulseBrief(input: PulseFilterInput): PulseBriefView {
   return { weekStart: brief.weekStart, generatedAt: brief.generatedAt, waiting, themes, themesStatus: brief.themesStatus, pairs, pairsStatus: brief.pairsStatus };
 }
 
-/** Whether a reader sees at least one entry of the brief — event 35 goes only to such readers. */
+/** Whether a reader sees at least one entry of the brief — event 39 goes only to such readers. */
 export function pulseHasEntries(view: PulseBriefView): boolean {
   return view.waiting.length > 0 || view.themes.length > 0 || view.pairs.some((p) => !p.resolved);
 }

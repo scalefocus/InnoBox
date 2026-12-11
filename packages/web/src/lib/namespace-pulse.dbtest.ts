@@ -1,10 +1,10 @@
-// Live-DB integration test (gated) for the namespace pulse (INNOBOX_SPEC.md §50), with the AI
+// Live-DB integration test (gated) for the namespace pulse (INNOBOX_SPEC.md §51), with the AI
 // provider stubbed:
 //  - building a brief — the waiting list, both AI sections, a quiet namespace writes nothing, a
 //    second build in the same week writes nothing;
 //  - an AI failure publishes the waiting list at once, the back-fill writes the section on a later
 //    attempt, and gives up (failed) after the 24th;
-//  - event 35 — once per person, to a namespace admin and to a committee member who sees an entry;
+//  - event 39 — once per person, to a namespace admin and to a committee member who sees an entry;
 //    none with `notify_pulse` off, none to a committee member who would see no entry, none to a
 //    platform admin without a namespace role; no AI text and no item in it;
 //  - reading — 404 (null) for a plain member and for another namespace's committee member, and an
@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 const url = process.env.DATABASE_URL;
 
 test(
-  "§50 namespace pulse: build, back-fill, event 35, reading, regenerate, dismiss, cascade, prune and erasure",
+  "§51 namespace pulse: build, back-fill, event 39, reading, regenerate, dismiss, cascade, prune and erasure",
   { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" },
   async () => {
     const { Pool } = await import("pg");
@@ -84,7 +84,7 @@ test(
 
       const mkChallenge = async (namespaceId: string, title: string, status: string, statusChangedDaysAgo = 10) => {
         const { rows } = await pool.query<{ id: string; number: string }>(
-          // Created inside the suite's far-future week, so they are theme inputs for it (§50.3).
+          // Created inside the suite's far-future week, so they are theme inputs for it (§51.3).
           `insert into challenges (namespace_id, visibility, title, description, impact_area_id, author_id, status, status_changed_at, created_at)
              values ($1, 'org', $2, $3, $4, $5, $6, now() - make_interval(days => $7), '2090-12-27T12:00:00Z') returning id, number::text as number`,
           [namespaceId, title, `${title} — pulse dbtest description`, impactAreaId, author, status, statusChangedDaysAgo],
@@ -115,7 +115,7 @@ test(
         },
       } as unknown as import("@innobox/shared/ai").AiClient;
 
-      // A far-future week no other suite writes, so event 35 reads only this suite's briefs.
+      // A far-future week no other suite writes, so event 39 reads only this suite's briefs.
       const week = "2090-12-25"; // a Monday
       assert.equal(shared.isPulseWeek(week), true);
       const now = new Date("2091-01-01T06:00:00Z");
@@ -155,7 +155,7 @@ test(
       assert.equal(await readPulseFor(pool, ai, viewer(plain), ns, week, now), null, "a plain member reads nothing");
       assert.equal(await readPulseFor(pool, ai, viewer(otherCommittee), ns, week, now), null, "another namespace's committee reads nothing");
 
-      // ── Event 35 ──────────────────────────────────────────────────────────────────────────
+      // ── Event 39 ──────────────────────────────────────────────────────────────────────────
       const written = await shared.notifyPulseReady(pool, week, null);
       const inbox = async (userId: string) =>
         (await pool.query<{ payload: { message: string; link: string } }>(`select payload from notifications where user_id = $1 and type = 'pulse_ready'`, [userId])).rows;
@@ -232,7 +232,7 @@ test(
       assert.equal((await regeneratePulse(pool, ai, viewerNow(admin), regenNs)).status, "capped");
       const { rows: regen } = await pool.query<{ regenerated_by: string | null }>(`select regenerated_by from pulse_briefs where namespace_id = $1 and week_start = $2`, [regenNs, current]);
       assert.equal(regen[0]!.regenerated_by, admin);
-      assert.equal((await inbox(admin)).length, 1, "a Regenerate writes no event 35");
+      assert.equal((await inbox(admin)).length, 1, "a Regenerate writes no event 39");
 
       // ── The §10.3 cascade ─────────────────────────────────────────────────────────────────
       const storage = { async deleteObject() {}, async abortMultipartUpload() {} };

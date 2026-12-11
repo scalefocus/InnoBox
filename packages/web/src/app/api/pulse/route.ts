@@ -1,4 +1,4 @@
-// GET /api/pulse (INNOBOX_SPEC.md §50.11): the namespaces and weeks of namespace pulse briefs the
+// GET /api/pulse (INNOBOX_SPEC.md §51.11): the namespaces and weeks of namespace pulse briefs the
 // caller may read, and whether the pulse is effective. 404 for anyone who may read no brief — never a
 // distinguishable answer.
 import { requireUser } from "@/lib/auth";

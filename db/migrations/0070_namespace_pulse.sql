@@ -1,4 +1,4 @@
--- 0069_namespace_pulse.sql — the weekly namespace pulse (INNOBOX_SPEC.md §50).
+-- 0070_namespace_pulse.sql — the weekly namespace pulse (INNOBOX_SPEC.md §51).
 --
 --   pulse_briefs — one brief per namespace per ISO week (UTC). `week_start` is the Monday the covered
 --       week began, a UTC calendar date (the §13.10 carve-out from invariant 10). `waiting` holds up to
@@ -7,7 +7,7 @@
 --       explicitly (shared/namespace-pulse-db.ts). A brief is readable once `published_at` is set.
 --   pulse_dismissed_pairs — the pairs an admin marked "Not a duplicate", ordered (low id, high id),
 --       hidden from every brief for everyone. Deleted with either challenge by the §10.3 cascade.
---   users.notify_pulse — the *Namespace pulse* preference (§50.7), on by default; gates event 35.
+--   users.notify_pulse — the *Namespace pulse* preference (§51.7), on by default; gates event 39.
 --   platform_settings ai_namespace_pulse_enabled — the task's switch, off by default (no row = off).
 --
 -- Idempotent: every statement is IF [NOT] EXISTS.

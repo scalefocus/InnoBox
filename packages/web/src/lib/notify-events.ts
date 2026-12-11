@@ -29,6 +29,7 @@ import {
   solutionAuthorIdsSql,
   teamChangeMessage,
   teamDisplayText,
+  type CampaignScope,
   type ChallengeVisibility,
   type ImpactChange,
   type NotificationEventNumber,
@@ -40,6 +41,7 @@ import { commentHref, itemHref } from "./deep-link";
 import type { InvitationPayoff } from "./invitation-payoffs";
 import type { SettledMention } from "./mentions";
 import {
+  dispatchCampaignNotices,
   dispatchClosedAsDuplicate,
   dispatchCoalescedAffected,
   dispatchCoalescedComment,
@@ -617,6 +619,12 @@ export type TopicTrigger =
  * followers who were already told about it (`topic_notices`) are left out up front.
  */
 export async function notifyTopicFollowers(ctx: NotifyContext, challengeId: string, trigger: TopicTrigger): Promise<void> {
+  // §50.9 decision 18: the campaign route (event 37) is evaluated first and writes the shared
+  // marker, so a person who follows both the campaign and a topic hears once — by event 37. A
+  // re-tag is no campaign trigger. A failure there is logged and the topic route still runs.
+  if (trigger.via === "opening" || trigger.via === "widened") {
+    await notifyCampaignFollowers(ctx, challengeId, trigger).catch(logNotifyFailure("campaign notification failed"));
+  }
   const { rows } = await ctx.pool.query<{
     number: string;
     title: string;
@@ -675,6 +683,93 @@ export async function notifyTopicFollowers(ctx: NotifyContext, challengeId: stri
       }),
     },
     followers: new Map(follows.map((r) => [r.user_id, r.names])),
+    authorIds: challenge.team.map((m) => m.id),
+    via: trigger.via,
+    ...(trigger.via === "widened" ? { previousVisibility: trigger.previousVisibility } : {}),
+  });
+}
+
+/** What caused an event-37 evaluation (§50.9): the challenge's opening, its visibility widening
+ *  while it is `valid`, or an admin putting a `valid` challenge into a campaign. A re-tag
+ *  (`topic_added`) is accepted for convenience and sends nothing. */
+export type CampaignTrigger = TopicTrigger | { via: "campaign_added" };
+
+/**
+ * §12.1 event 37 (§50.9): tell the followers of the challenge's campaign that it is open for
+ * solutions. Called after the triggering change committed — by notifyTopicFollowers for an opening
+ * or a widening (so every path that fires event 18 fires this first), and by the admin's campaign
+ * curation (detail page and bulk) with `campaign_added`. Sends nothing unless the challenge is
+ * `valid`, not trashed, its namespace is not archived, and it is in a campaign; followers who were
+ * already told about it — by event 18 or 37 (`topic_notices`) — are left out up front.
+ */
+export async function notifyCampaignFollowers(ctx: NotifyContext, challengeId: string, trigger: CampaignTrigger): Promise<void> {
+  if (trigger.via === "topic_added") return;
+  const { rows } = await ctx.pool.query<{
+    number: string;
+    title: string;
+    status: string;
+    trashed: boolean;
+    archived: boolean;
+    slug: string;
+    author_id: string | null;
+    is_anonymous: boolean;
+    author_display_name: string | null;
+    company: string | null;
+    team: TeamMemberRow[];
+    campaign_id: string | null;
+    campaign_title: string | null;
+    campaign_scope: CampaignScope | null;
+    campaign_namespace_id: string | null;
+    campaign_starts_at: Date | null;
+    campaign_ends_at: Date | null;
+  }>(
+    `select c.number::text, c.title, c.status, c.trashed_at is not null as trashed, ns.archived_at is not null as archived, ns.slug,
+            c.author_id, c.is_anonymous, u.display_name as author_display_name, ps.company, ${challengeTeamJsonSql("c")} as team,
+            k.id as campaign_id, k.title as campaign_title, k.scope as campaign_scope, k.namespace_id as campaign_namespace_id,
+            k.starts_at as campaign_starts_at, k.ends_at as campaign_ends_at
+       from challenges c
+       join namespaces ns on ns.id = c.namespace_id
+       left join campaigns k on k.id = c.campaign_id
+       left join users u on u.id = c.author_id
+       left join public_submissions ps on ps.id = c.public_submission_id
+      where c.id = $1`,
+    [challengeId],
+  );
+  const challenge = rows[0];
+  if (!challenge || challenge.status !== "valid" || challenge.trashed || challenge.archived || !challenge.campaign_id) return;
+
+  const { rows: follows } = await ctx.pool.query<{ user_id: string }>(
+    `select f.user_id from campaign_follows f
+      where f.campaign_id = $1
+        and not exists (select 1 from topic_notices n where n.challenge_id = $2 and n.user_id = f.user_id)`,
+    [challenge.campaign_id, challengeId],
+  );
+  if (follows.length === 0) return;
+
+  await dispatchCampaignNotices(ctx, {
+    challenge: {
+      id: challengeId,
+      number: challenge.number,
+      title: challenge.title,
+      namespaceSlug: challenge.slug,
+      // §39.7: the first member plus "and N others", masked per §9.
+      author: teamDisplayText({
+        isAnonymous: challenge.is_anonymous,
+        authorId: challenge.author_id,
+        authorDisplayName: challenge.author_display_name,
+        externalCompany: challenge.company,
+        team: challenge.team,
+      }),
+    },
+    campaign: {
+      id: challenge.campaign_id,
+      title: challenge.campaign_title!,
+      scope: challenge.campaign_scope!,
+      namespaceId: challenge.campaign_namespace_id,
+      startsAt: challenge.campaign_starts_at!,
+      endsAt: challenge.campaign_ends_at!,
+    },
+    followers: follows.map((r) => r.user_id),
     authorIds: challenge.team.map((m) => m.id),
     via: trigger.via,
     ...(trigger.via === "widened" ? { previousVisibility: trigger.previousVisibility } : {}),

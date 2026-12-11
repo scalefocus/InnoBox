@@ -100,8 +100,8 @@ async function handleGET(): Promise<Response> {
     // §49.7: the account menu's Year in review item — null while the feature is off, else the
     // caller's latest year (null while they have none).
     yearInReview,
-    // §50.5: the console card and the account-menu item (a brief the caller can read exists), and
-    // §50.7 the profile's Namespace pulse toggle (an admin or committee role while the pulse is on).
+    // §51.5: the console card and the account-menu item (a brief the caller can read exists), and
+    // §51.7 the profile's Namespace pulse toggle (an admin or committee role while the pulse is on).
     pulse: { canRead: pulseRead, preference: pulseRole && pulseOn },
   });
 }

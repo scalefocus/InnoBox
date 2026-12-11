@@ -142,7 +142,17 @@ export const NOTIFICATION_TYPES = [
   // worker's daily announcement job. Immediate, never digested, not mutable; names no item and no
   // number.
   "year_in_review",
-  // §12.1 event 35 / §50.7: this week's namespace pulse is ready — the namespace admins and committee
+  // §12.1 events 35 / 36 / 38 / §50.9: a campaign launched, closes soon, or closed with results —
+  // written once per campaign by the worker's campaign sweep; follower-type (digestable). 35 and 36
+  // are muted by the Campaign announcements preference; 38 has none. Rows carry the campaign in
+  // `notifications.campaign_id` for the read-time gate.
+  "campaign_launched",
+  "campaign_closing",
+  "campaign_results",
+  // §12.1 event 37 / §50.9: a challenge in a campaign the recipient follows opened for solutions —
+  // the campaign twin of event 18, sharing its `topic_notices` marker; digestable.
+  "campaign_challenge",
+  // §12.1 event 39 / §51.7: this week's namespace pulse is ready — the namespace admins and committee
   // members who see at least one entry, one combined row per person per week. Immediate, never
   // digested, muted by the Namespace pulse preference. Written by the worker; names no item.
   "pulse_ready",
