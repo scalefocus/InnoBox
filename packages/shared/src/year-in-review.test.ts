@@ -1,5 +1,5 @@
 // Unit tests for the year in review's pure half (INNOBOX_SPEC.md §49): the calendar, the
-// nothing-at-zero rule, the level pair, the highlight and rank rules, and event 33's copy.
+// nothing-at-zero rule, the level pair, the highlight and rank rules, and event 34's copy.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -155,7 +155,7 @@ test("the header and the empty state (§49.4)", () => {
   assert.equal(emptyLine(2026, true), "Nothing to look back on for 2026.");
 });
 
-test("event 33: its type, and copy with no number but the year, no item and no name (§49.8)", () => {
+test("event 34: its type, and copy with no number but the year, no item and no name (§49.8)", () => {
   assert.ok((NOTIFICATION_TYPES as readonly string[]).includes("year_in_review"));
   assert.equal(readyMessage(2026), "Your 2026 in InnoBox is ready. See what you raised, what you solved and what you earned.");
   assert.equal(readySubject(2026), "Your 2026 in InnoBox is ready");

@@ -1,4 +1,4 @@
-// The year in review announcement (INNOBOX_SPEC.md §49.8, §12.1 event 33): a daily, leader-only,
+// The year in review announcement (INNOBOX_SPEC.md §49.8, §12.1 event 34): a daily, leader-only,
 // pure-DB job. On every day of a year's announcement window (1 December to 31 January), at the first
 // pass at or after 06:00 UTC, it tells every active, not-erased person who has not been told about
 // that year and whose recap has something to show — judged by the same shared rule the page uses,

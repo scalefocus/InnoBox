@@ -26,7 +26,7 @@ export function isEmailDelivery(v: unknown): v is EmailDelivery {
 // ── Which events a digest covers ─────────────────────────────────────────────────────────
 
 /** The §12.1 event-matrix rows, by number. */
-export type NotificationEventNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32;
+export type NotificationEventNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33;
 
 /** The follower-type events: 1 (new challenge — for the innovation board route only, §45.5; its
  *  admins are on the never-held route), 2 (new solution), 3 (status changed), 6 (comments), 8
@@ -47,7 +47,9 @@ const DIGESTABLE_EVENTS: ReadonlySet<NotificationEventNumber> = new Set([1, 2, 3
  * 11, 12, 19, 21, 22 — an invitation to propose, §40.6 — 26 and 27 — a mention in a solution,
  * §43.6, or in a comment, §44.6 — 28 — added to the innovation board, §45.6 — and
  * 25 to an author, §42.6, whose route the caller passes as `onAdminRoute`), the admin events (9,
- * 10, 14) and events 13 and 23, which have no e-mail at all.
+ * 10, 14, 29), events 30 and 31 — asked to record impact, §48.9 — and events 13, 23 and 33 — an
+ * admin removed your "affects me too" mark,
+ * §41.11 — which have no e-mail at all.
  */
 export function isDigestableEvent(event: NotificationEventNumber, onAdminRoute = false): boolean {
   return DIGESTABLE_EVENTS.has(event) && !onAdminRoute;

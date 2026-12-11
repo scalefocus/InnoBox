@@ -389,14 +389,15 @@ export async function dispatchCoalescedComment(
 
 /** §12.1 read action: opening a challenge's page reads the viewer's unread comment rows — and,
  *  since §26.6, their unread "hyped" rows, since §34.5 their event-18 row, since §40.6 their
- *  event-22 invitations (the page shows them in its banner), since §41.6 their event-24 row and
- *  since §43.6 their event-26 mentions in its solutions and since §44.6 their event-27 mentions in
- *  its comments — for the challenge itself AND its solutions (the page shows both). A solution row carries its challenge in `challenge_id` (§5, migration
+ *  event-22 invitations (the page shows them in its banner), since §41.6 their event-24 row, since
+ *  §41.11 their event-33 rows (a mark of theirs an admin removed), since §43.6 their event-26 mentions
+ *  in its solutions and since §44.6 their event-27 mentions in its comments — for the challenge
+ *  itself AND its solutions (the page shows both). A solution row carries its challenge in `challenge_id` (§5, migration
  *  0051), so one probe of the (user_id, challenge_id) unread index covers both. */
 export async function markCommentNotificationsReadForChallenge(db: Db, userId: string, challengeId: string): Promise<void> {
   await db.query(
     `update notifications set read_at = now()
-      where user_id = $1 and type in ('comment_posted', 'hyped', 'topic_challenge', 'invitation', 'affected', 'mentioned', 'mentioned_in_comment') and read_at is null and challenge_id = $2::uuid`,
+      where user_id = $1 and type in ('comment_posted', 'hyped', 'topic_challenge', 'invitation', 'affected', 'affected_removed', 'mentioned', 'mentioned_in_comment') and read_at is null and challenge_id = $2::uuid`,
     [userId, challengeId],
   );
 }
@@ -796,7 +797,7 @@ export async function deleteCommentMentionNotifications(db: Db, commentId: strin
 }
 
 /**
- * An in-app-only event (§12.1 event 23, §40.6): the usual drops — the actor, the deactivated and
+ * An in-app-only event (§12.1 events 23 and 31, §40.6, §41.11): the usual drops — the actor, the deactivated and
  * erased, anyone outside the item's visibility — then the inbox rows and NO outbox row, so there is
  * no e-mail and nothing for a digest. No preference gates it. Returns how many rows were written.
  */

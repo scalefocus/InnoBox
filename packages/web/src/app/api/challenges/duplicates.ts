@@ -10,6 +10,7 @@ import {
   DUPLICATE_CANDIDATES_MAX,
   DUPLICATE_MESSAGES,
   DUPLICATE_SIMILAR_MAX,
+  affectedAuthorsCount,
   canSeeChallenge,
   decideDuplicateActor,
   escapeLike,
@@ -208,7 +209,8 @@ async function planMark(
     !isOriginalAuthor(firstAuthor) &&
     !existing.has(firstAuthor) &&
     !marksToCopy.some((m) => m.userId === firstAuthor)
-      ? { userId: firstAuthor, headcount: duplicate.affected_estimate ?? 1 }
+      ? // The authors' count (§41.2): their estimate, or one per member of the team while it is empty.
+        { userId: firstAuthor, headcount: affectedAuthorsCount(duplicate.affected_estimate, duplicate.author_ids.length) }
       : null;
 
   return { ok: true, plan: { duplicate, original, mode: dup.mode, note: note.value, followers, movable, marksToCopy, authorsMark, pointing } };

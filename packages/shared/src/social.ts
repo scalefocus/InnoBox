@@ -134,7 +134,11 @@ export const NOTIFICATION_TYPES = [
   // assignee and its namespace's admins, never the actor. Names nobody and carries no figures;
   // coalesced per solution while unread like hyped, e-mailed (digestable).
   "impact_changed",
-  // §12.1 event 33 / §49.8: your year in review is ready — one per person per year, written by the
+  // §12.1 event 33 / §41.11: an admin removed your "affects me too" mark — the marker only, one row
+  // per removal, in-app only (no outbox row), like invitation_paid_off. Carries the admin's reason
+  // and never their name.
+  "affected_removed",
+  // §12.1 event 34 / §49.8: your year in review is ready — one per person per year, written by the
   // worker's daily announcement job. Immediate, never digested, not mutable; names no item and no
   // number.
   "year_in_review",

@@ -281,12 +281,12 @@ export function rankHeading(final: boolean): string {
   return final ? "Where you finished" : "Where you stand so far";
 }
 
-/** Event 33's in-app line (§49.8): no number, no item, no name. */
+/** Event 34's in-app line (§49.8): no number, no item, no name. */
 export function readyMessage(year: number): string {
   return `Your ${year} in InnoBox is ready. See what you raised, what you solved and what you earned.`;
 }
 
-/** Event 33's e-mail subject. */
+/** Event 34's e-mail subject. */
 export function readySubject(year: number): string {
   return `Your ${year} in InnoBox is ready`;
 }

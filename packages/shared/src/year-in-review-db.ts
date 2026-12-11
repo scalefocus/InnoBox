@@ -1,6 +1,6 @@
 // The database half of the year in review (INNOBOX_SPEC.md §49) that both tiers share: the
 // platform switch, the §49.3 counting SQL — the ONE source of every number on the page and of the
-// worker's *something to show* test (§49.8) — and event 33's rows. Server-only. Authorization is the
+// worker's *something to show* test (§49.8) — and event 34's rows. Server-only. Authorization is the
 // caller's job: every function here reads the given person's own rows and nothing else's.
 //
 // "Your items" (§49.3) are the challenges and solutions the person is a member of today (the
@@ -193,7 +193,7 @@ export async function hasRecap(db: DbClient, userId: string, year: number, switc
 }
 
 /**
- * §12.1 event 33: the inbox row and its outbox row for one person, immediate (never held for a
+ * §12.1 event 34: the inbox row and its outbox row for one person, immediate (never held for a
  * digest). The payload names no item and no number, so the 0051 trigger leaves both item columns
  * null and nothing in it needs masking.
  */
