@@ -314,7 +314,7 @@ const leaderElection = startLeaderElection(dbUrl, {
     void runTrashPurge();
     trashPurgeInterval = setInterval(runTrashPurge, TRASH_PURGE_INTERVAL_MS);
 
-    // §48.9 campaign sweep (every 60 s): events 31, 32 and 34, each once per campaign, claimed by
+    // §49.9 campaign sweep (every 60 s): events 34, 35 and 37, each once per campaign, claimed by
     // its stamp in the transaction that writes the rows. Pure DB work.
     const runCampaigns = async () => {
       try {

@@ -69,7 +69,7 @@ const STEPS: Step[] = [
       "Home is your dashboard — KPI tiles and recent spotlights at a glance. Challenges lists and filters everything you can see. Implementation shows every accepted solution on its way to being built. Campaigns are time-boxed calls for challenges on one theme — answer one from its banner on Home. Leaderboard ranks top contributors. The search bar in the topbar finds anything by title, description, or number (like CH-123).",
     image: "/quick-start/04-dashboard.png",
     alt: "The Home dashboard with KPI tiles and spotlight cards",
-    // §46.3 / §48.10: one sentence and one link each — no section or mockup of their own for the
+    // §46.3 / §49.10: one sentence and one link each — no section or mockup of their own for the
     // board or for campaigns.
     links: [
       { href: "/implementation", label: "See the implementation board" },

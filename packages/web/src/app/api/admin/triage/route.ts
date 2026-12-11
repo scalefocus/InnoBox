@@ -1,6 +1,6 @@
 // GET /api/admin/triage (INNOBOX_SPEC.md §14.1): the namespace triage queue. Namespace
 // admins (own namespace) and platform admins (everywhere) only. The reply also carries the
-// Campaign filter's options (§48.10).
+// Campaign filter's options (§49.10).
 import { requireUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { adminNamespaceIds, listTriageQueue } from "./store";
@@ -36,7 +36,7 @@ async function handleGET(req: Request): Promise<Response> {
   const page = await listTriageQueue(pool, admin, parsed.value, pagination.value, { hype: await getHypeEnabled(pool) });
   // §22.11: the triage-notes indicator per row (the queue is admins-only, who may always read them).
   const notes = await triageQueueNotes(pool, webAi(), admin.userId, page.rows.map((r) => r.number));
-  // §48.10: the Campaign filter's and the bulk pickers' options — every started campaign the admin
+  // §49.10: the Campaign filter's and the bulk pickers' options — every started campaign the admin
   // can see, closed ones marked by their state.
   const campaignOptions = await startedCampaignsForAdmin(pool, admin);
   return Response.json({ ...page, rows: page.rows.map((r) => ({ ...r, aiNotes: notes.get(r.number) ?? null })), campaignOptions });

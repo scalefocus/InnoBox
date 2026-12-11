@@ -1,4 +1,4 @@
-// Live-DB integration test (gated) for the closing note's "Draft with AI" (INNOBOX_SPEC.md §48.7):
+// Live-DB integration test (gated) for the closing note's "Draft with AI" (INNOBOX_SPEC.md §49.7):
 // availability, managers of a closed campaign only, the candidates (not trashed, past triage, not
 // withdrawn, visible to the whole audience), namespace-only challenges dropped while restricted
 // content is off, nothing to summarize, the egress (no name, no namespace, no client name), the

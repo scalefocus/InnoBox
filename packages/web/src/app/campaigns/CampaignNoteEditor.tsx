@@ -1,5 +1,5 @@
 "use client";
-// A closed campaign's closing note (INNOBOX_SPEC.md §48.7) — the text at the top of the results,
+// A closed campaign's closing note (INNOBOX_SPEC.md §49.7) — the text at the top of the results,
 // and, for a manager, its editor: write, change or remove (an empty save removes it) through
 // PUT /api/campaigns/:id/note. Saving notifies no one.
 //

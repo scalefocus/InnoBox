@@ -1,6 +1,6 @@
 // GET /api/dashboard (INNOBOX_SPEC.md §13.2): visibility-filtered KPI tiles + spotlight
 // cards for the Home page. Auth-required, no admin gate — every authenticated user sees
-// their own visibility-scoped counts. §48.5: `campaigns` — at most three banners for the running
+// their own visibility-scoped counts. §49.5: `campaigns` — at most three banners for the running
 // campaigns the viewer can see and has not hidden, each count per viewer.
 import { requireUser } from "@/lib/auth";
 import { pool } from "@/lib/db";

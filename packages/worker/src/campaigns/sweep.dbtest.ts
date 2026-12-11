@@ -1,20 +1,20 @@
-// Live-DB integration test (gated) for the §48.9 campaign sweep:
-//   • event 31 once, to the namespace campaign's audience (SCIM-synced membership + role_mappings),
+// Live-DB integration test (gated) for the §49.9 campaign sweep:
+//   • event 34 once, to the namespace campaign's audience (SCIM-synced membership + role_mappings),
 //     less its creator, anyone with Campaign announcements off, and the deactivated; a namespace
 //     outsider gets nothing; the digest hold for a daily recipient;
-//   • event 32 once at 72 hours for a run of 7 days or more, the creator included — and never after
+//   • event 35 once at 72 hours for a run of 7 days or more, the creator included — and never after
 //     End now;
-//   • event 34 once to the authors of the untrashed challenges and the followers who can see the
+//   • event 37 once to the authors of the untrashed challenges and the followers who can see the
 //     campaign, less the manager who ended it early, regardless of the preference;
 //   • a campaign deleted before the sweep sends nothing;
-//   • a campaign first seen closed stamps event 31 silently.
+//   • a campaign first seen closed stamps event 34 silently.
 // Self-skips when DATABASE_URL is unset. Only this suite's campaigns are swept (`only`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const url = process.env.DATABASE_URL;
 
-test("campaign sweep: events 31, 32 and 34 once each, to the right people", { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" }, async () => {
+test("campaign sweep: events 34, 35 and 37 once each, to the right people", { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" }, async () => {
   const { Pool } = await import("pg");
   const { randomUUID } = await import("node:crypto");
   const { runCampaignSweep } = await import("./sweep.js");
@@ -68,7 +68,7 @@ test("campaign sweep: events 31, 32 and 34 once each, to the right people", { sk
       )).rows;
     const sweep = (ids: string[]) => runCampaignSweep(pool, { only: ids });
 
-    // ── Event 31 ────────────────────────────────────────────────────────────────────────────
+    // ── Event 34 ────────────────────────────────────────────────────────────────────────────
     const running = await mkCampaign("Running", "-1 hour", "20 days");
     await sweep([running]);
     const launched = await rowsOf(running, "campaign_launched");
@@ -87,7 +87,7 @@ test("campaign sweep: events 31, 32 and 34 once each, to the right people", { sk
     await sweep([running]);
     assert.equal((await rowsOf(running, "campaign_launched")).length, launched.length, "once");
 
-    // ── Event 32 ────────────────────────────────────────────────────────────────────────────
+    // ── Event 35 ────────────────────────────────────────────────────────────────────────────
     const closing = await mkCampaign("Closing", "-8 days", "2 days");
     await sweep([closing]);
     assert.deepEqual(
@@ -101,7 +101,7 @@ test("campaign sweep: events 31, 32 and 34 once each, to the right people", { sk
     await sweep([short]);
     assert.equal((await rowsOf(short, "campaign_closing")).length, 0, "a run under 7 days gets no reminder");
 
-    // ── End now: no event 32, event 34 less the manager who ended it ────────────────────────
+    // ── End now: no event 35, event 37 less the manager who ended it ────────────────────────
     const ended = await mkCampaign("Ended", "-8 days", "-1 minute", ender);
     const { rows: ia } = await pool.query<{ id: string }>(`select id from impact_areas where active limit 1`);
     const mkChallenge = async (authorId: string, trashed: boolean) =>
@@ -114,13 +114,13 @@ test("campaign sweep: events 31, 32 and 34 once each, to the right people", { sk
           [nsId, ia[0]!.id, authorId, ended, trashed],
         )
       ).rows[0]!.id;
-    await mkChallenge(muted, false); // the preference does not touch event 34
+    await mkChallenge(muted, false); // the preference does not touch event 37
     await mkChallenge(outsider, true); // a trashed challenge's author is not told
     await mkChallenge(ender, false); // the manager who ended it is not told
     await pool.query(`insert into campaign_follows (user_id, campaign_id) values ($1, $3), ($2, $3)`, [memberA, outsideFollower, ended]);
     await sweep([ended]);
-    assert.equal((await rowsOf(ended, "campaign_closing")).length, 0, "never event 32 after End now");
-    assert.equal((await rowsOf(ended, "campaign_launched")).length, 0, "first seen closed: event 31 stamped, not sent");
+    assert.equal((await rowsOf(ended, "campaign_closing")).length, 0, "never event 35 after End now");
+    assert.equal((await rowsOf(ended, "campaign_launched")).length, 0, "first seen closed: event 34 stamped, not sent");
     assert.deepEqual(
       (await rowsOf(ended, "campaign_results")).map((r) => r.user_id).sort(),
       [muted, memberA].sort(),

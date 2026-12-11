@@ -1,4 +1,4 @@
-// PUT /api/campaigns/:id/note (INNOBOX_SPEC.md §48.7): `{ text }` — a manager writes, changes or
+// PUT /api/campaigns/:id/note (INNOBOX_SPEC.md §49.7): `{ text }` — a manager writes, changes or
 // removes (an empty text) the closing note of a closed campaign. 409 unless closed, 422 over the
 // limit, 404 for a campaign the caller cannot see, 403 for a viewer who does not manage it. Saving
 // notifies no one; audited `campaign.note_changed` (`hadNote`, `hasNote` — never the text).

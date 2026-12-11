@@ -11,10 +11,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.3.0",
+    date: "2026-12-11",
+    summary:
+      "New: Campaigns. Platform admins can run a time-boxed call for challenges on one theme for the whole organization, and namespace admins one for their namespace. While a campaign runs it shows as a banner on Home and you can pick it when you submit a challenge; when it closes, its page shows the results. Follow a campaign to hear about its challenges, and turn launch e-mails off in your profile.",
+  },
+  {
+    version: "2.2.0",
+    date: "2026-12-10",
+    summary:
+      "Improved: \"This affects me too\". An empty estimate now counts every author on the team, not just one. The triage queue has a separate People column and can sort by how many colleagues said a challenge affects them. Admins can remove a mark with a reason, and the person is told in the app and can mark it again.",
+  },
+  {
     version: "2.1.0",
     date: "2026-12-09",
     summary:
-      "New: Campaigns. Platform admins can run a time-boxed call for challenges on one theme for the whole organization, and namespace admins one for their namespace. While a campaign runs it shows as a banner on Home and you can pick it when you submit a challenge; when it closes, its page shows the results. Follow a campaign to hear about its challenges, and turn launch e-mails off in your profile.",
+      "New: impact tracking. Once a solution is implemented, its assignee, its authors and admins can record what it delivers each year: hours saved, costs avoided and revenue won, with a short note. Home shows the value delivered so far, and the figures appear on profiles, the implementation board and the triage export. Platform admins choose the currency in Platform settings.",
+  },
+  {
+    version: "2.0.1",
+    date: "2026-12-09",
+    summary:
+      "Behind the scenes: the implementation board's automatic refresh, the rules for when a card can be dragged and its checks of the filters in a shared link now have their own automated tests. Nothing changes in how the board looks or works, and there is nothing you need to do.",
   },
   {
     version: "2.0.0",

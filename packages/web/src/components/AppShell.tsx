@@ -93,7 +93,7 @@ const BASE_NAV: NavItem[] = [
   { href: "/implementation", label: "Implementation", icon: <ImplementationIcon /> },
   // §34.6: every signed-in user; no count bubble.
   { href: "/topics", label: "Topics", icon: <TopicsIcon /> },
-  // §48.6: every signed-in user, between Topics and Leaderboard; no count bubble.
+  // §49.6: every signed-in user, between Topics and Leaderboard; no count bubble.
   { href: "/campaigns", label: "Campaigns", icon: <CampaignsIcon /> },
   { href: "/leaderboard", label: "Leaderboard", icon: <TrophyIcon /> },
 ];
@@ -887,7 +887,7 @@ function TopicsIcon() {
 }
 
 function CampaignsIcon() {
-  // A megaphone — "a call for challenges on one theme" (§48). Outline, rounded, monochrome (SF icon rule).
+  // A megaphone — "a call for challenges on one theme" (§49). Outline, rounded, monochrome (SF icon rule).
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 10v4a1 1 0 0 0 1 1h3l8 4.5V4.5L8 9H5a1 1 0 0 0-1 1Z" />

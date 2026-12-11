@@ -34,7 +34,7 @@ interface ChallengeListItem {
   impactAreaName: string;
   /** §34.6: alphabetical; a retired one is muted but still filters. */
   topics: TopicChipData[];
-  /** §48.10: null unless the viewer can see the campaign. */
+  /** §49.10: null unless the viewer can see the campaign. */
   campaign?: CampaignRef | null;
   status: string;
   createdAt: string;
@@ -164,7 +164,7 @@ function ChallengesGallery() {
     writeChallengesView(v);
   };
 
-  // §48.10: the campaign filter is the URL's too (`campaign=<id>`); an id the viewer cannot resolve
+  // §49.10: the campaign filter is the URL's too (`campaign=<id>`); an id the viewer cannot resolve
   // is dropped by the filter row, and the gallery renders unfiltered.
   const campaignId = params.get("campaign") ?? "";
   const setCampaign = (id: string) => {
@@ -308,7 +308,7 @@ function ChallengeCard({ challenge }: { challenge: ChallengeListItem }) {
         <span className="chip">{challenge.impactAreaName}</span>
         {/* §34.6: inside the card's own link, so the chips navigate themselves. */}
         <TopicChips topics={challenge.topics ?? []} insideLink />
-        {/* §48.10: one chip after the topics — only when the viewer can see the campaign. */}
+        {/* §49.10: one chip after the topics — only when the viewer can see the campaign. */}
         <CampaignChip campaign={challenge.campaign} insideLink />
         <ChallengeStateBadges challenge={challenge} />
       </div>

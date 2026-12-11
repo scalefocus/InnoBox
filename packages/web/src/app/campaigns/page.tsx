@@ -1,10 +1,10 @@
 "use client";
-// Campaigns (INNOBOX_SPEC.md §48.6): time-boxed calls for challenges on one theme. Three sections,
+// Campaigns (INNOBOX_SPEC.md §49.6): time-boxed calls for challenges on one theme. Three sections,
 // each absent when empty — Scheduled (only the ones the viewer manages, soonest start first),
 // Running (organization-wide first, each group by soonest end) and Closed (most recently closed
 // first, 20 at a time with Show more) — in the order `GET /api/campaigns` sends them. A row: the
 // title (a link), its scope, the summary, the dates, the viewer's own count (omitted at zero) and,
-// once started, the Follow button. Anyone who manages some scope also gets New campaign (§48.3).
+// once started, the Follow button. Anyone who manages some scope also gets New campaign (§49.3).
 // Every list and count is the viewer's own (invariant 2): the API decides.
 import Link from "next/link";
 import { useRouter } from "next/navigation";

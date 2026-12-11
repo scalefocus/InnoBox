@@ -1,4 +1,4 @@
-// Unit tests for the client-side campaign helpers (INNOBOX_SPEC.md §48.2, §48.4).
+// Unit tests for the client-side campaign helpers (INNOBOX_SPEC.md §49.2, §49.4).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { adminCampaignChoices, campaignOptionLabel, eligiblePickable, isoToLocalParts, localDateTimeToIso, type ListedCampaign, type PickableCampaign } from "./campaigns-client";

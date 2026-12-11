@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isChallengeStatus } from "@innobox/shared";
 import { parseBulkAssignBody, parseBulkCampaignBody, parseBulkStatusBody, parseBulkTopicBody, parseTriageFilters, parseTriagePagination } from "./validation.js";
+import { TRIAGE_SORTS, triageOrderBy } from "./store.js";
 
 test("parseTriageFilters: empty query yields no filters", () => {
   const parsed = parseTriageFilters(new URLSearchParams());
@@ -32,8 +33,10 @@ test("parseTriageFilters: the §34.6 topic filter — a topic id or 'none'", () 
   assert.equal(parseTriageFilters(new URLSearchParams("topic=ai")).ok, false);
 });
 
-test("parseTriageFilters: the §41.5 sort — newest (the default, left out) or widest_reach; anything else is a 400", () => {
+test("parseTriageFilters: the §41.5 sort — newest (the default, left out), widest_reach or most_people; anything else is a 400", () => {
   assert.deepEqual(parseTriageFilters(new URLSearchParams("sort=widest_reach")), { ok: true, value: { sort: "widest_reach" } });
+  assert.deepEqual(parseTriageFilters(new URLSearchParams("sort=most_people")), { ok: true, value: { sort: "most_people" } });
+  assert.equal(parseTriageFilters(new URLSearchParams("sort=people")).ok, false);
   assert.deepEqual(parseTriageFilters(new URLSearchParams("sort=newest")), { ok: true, value: {} });
   assert.equal(parseTriageFilters(new URLSearchParams("sort=reach")).ok, false);
   assert.equal(parseTriageFilters(new URLSearchParams("sort=")).ok, false);
@@ -109,7 +112,7 @@ test("parseBulkAssignBody: rejects an array over the 500-item cap (DoS guard)", 
   assert.equal(parseBulkAssignBody({ numbers, assigneeUserId: null }).ok, false);
 });
 
-test("parseTriageFilters: the §48.10 campaign filter — a campaign id or 'none'", () => {
+test("parseTriageFilters: the §49.10 campaign filter — a campaign id or 'none'", () => {
   const id = "4b0c8a3e-2f1d-4c6b-9a7e-1d2c3b4a5f60";
   assert.deepEqual(parseTriageFilters(new URLSearchParams(`campaign=${id.toUpperCase()}`)), { ok: true, value: { campaignId: id } });
   assert.deepEqual(parseTriageFilters(new URLSearchParams("campaign=none")), { ok: true, value: { campaignId: "none" } });
@@ -131,4 +134,12 @@ test("parseBulkCampaignBody: add needs a campaign id; remove takes none", () => 
   assert.equal(parseBulkCampaignBody({ numbers: [], action: "add", campaignId: id }).ok, false);
   assert.equal(parseBulkCampaignBody({ numbers: ["12"], action: "toggle", campaignId: id }).ok, false);
   assert.equal(parseBulkCampaignBody({ numbers: Array.from({ length: 501 }, (_, i) => String(i + 1)), action: "remove" }).ok, false);
+});
+
+test("triageOrderBy: reach then newest; people then reach then newest; newest by default (§41.5)", () => {
+  assert.equal(triageOrderBy("widest_reach", "t"), "t.reach desc, t.created_at desc");
+  assert.equal(triageOrderBy("most_people", "t"), "t.affected_people desc, t.reach desc, t.created_at desc");
+  assert.equal(triageOrderBy("newest", "t"), "t.created_at desc");
+  assert.equal(triageOrderBy(undefined, "t"), "t.created_at desc");
+  assert.deepEqual([...TRIAGE_SORTS], ["newest", "widest_reach", "most_people"]);
 });

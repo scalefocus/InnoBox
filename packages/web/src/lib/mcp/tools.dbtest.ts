@@ -1,4 +1,4 @@
-// Live-DB integration test (gated) for the 15 MCP tools (INNOBOX_SPEC.md §25.4–§25.8, §25.12, §48.10):
+// Live-DB integration test (gated) for the 15 MCP tools (INNOBOX_SPEC.md §25.4–§25.8, §25.12, §49.10):
 //   • RBAC and visibility, negative cases included: a namespace-restricted challenge is invisible to
 //     every tool for an outsider, and to everyone while the restricted switch is off;
 //   • anonymous authors are masked in every result; the "via agent" client name is masked on an

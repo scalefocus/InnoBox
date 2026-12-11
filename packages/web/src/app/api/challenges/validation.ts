@@ -42,7 +42,7 @@ export interface GalleryFilters {
   impactAreaId?: string;
   /** §34.6: `?topic=<id>`. */
   topicId?: string;
-  /** §48.10: `campaign=<id>` — the challenges in that campaign, when the viewer can see it. */
+  /** §49.10: `campaign=<id>` — the challenges in that campaign, when the viewer can see it. */
   campaignId?: string;
   namespaceId?: string;
   authorName?: string;
@@ -140,7 +140,7 @@ export function parseChallengeCreateIds(body: unknown): Parsed<{ impactAreaId: s
   return { ok: true, value: { impactAreaId: rec.impactAreaId, namespaceId: rec.namespaceId } };
 }
 
-/** §48.4: a challenge's `campaignId` on create, an author's edit or the admins' curation — absent
+/** §49.4: a challenge's `campaignId` on create, an author's edit or the admins' curation — absent
  *  (undefined), `null` (or an empty string) for no campaign, or a campaign id. A malformed id is
  *  refused as an unknown one would be: "not open" for an author, "not available" for an admin. */
 export function parseCampaignIdField(raw: unknown, unknownMessage: string): Parsed<string | null | undefined> {

@@ -126,14 +126,26 @@ export const NOTIFICATION_TYPES = [
   // for — that one person only. Immediate, never digested, not mutable; names no item either. The
   // key is kept from v1.33.0, where the step was called "verify".
   "mcp_client_verified",
-  // §12.1 events 31 / 32 / 34 / §48.9: a campaign launched, closes soon, or closed with results —
-  // written once per campaign by the worker's campaign sweep; follower-type (digestable). 31 and 32
-  // are muted by the Campaign announcements preference; 34 has none. Rows carry the campaign in
+  // §12.1 event 31 / §48.9: a solution was implemented and nobody has recorded what it delivered —
+  // the challenge's assignee and the solution's authors, once per solution. Immediate, never
+  // digested, not mutable.
+  "impact_asked",
+  // §12.1 event 32 / §48.9: a solution's impact was recorded, changed or cleared — the challenge's
+  // assignee and its namespace's admins, never the actor. Names nobody and carries no figures;
+  // coalesced per solution while unread like hyped, e-mailed (digestable).
+  "impact_changed",
+  // §12.1 event 33 / §41.11: an admin removed your "affects me too" mark — the marker only, one row
+  // per removal, in-app only (no outbox row), like invitation_paid_off. Carries the admin's reason
+  // and never their name.
+  "affected_removed",
+  // §12.1 events 34 / 35 / 37 / §49.9: a campaign launched, closes soon, or closed with results —
+  // written once per campaign by the worker's campaign sweep; follower-type (digestable). 34 and 35
+  // are muted by the Campaign announcements preference; 37 has none. Rows carry the campaign in
   // `notifications.campaign_id` for the read-time gate.
   "campaign_launched",
   "campaign_closing",
   "campaign_results",
-  // §12.1 event 33 / §48.9: a challenge in a campaign the recipient follows opened for solutions —
+  // §12.1 event 36 / §49.9: a challenge in a campaign the recipient follows opened for solutions —
   // the campaign twin of event 18, sharing its `topic_notices` marker; digestable.
   "campaign_challenge",
 ] as const;

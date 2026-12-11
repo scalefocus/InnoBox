@@ -1,6 +1,6 @@
-// Client-side campaign helpers (INNOBOX_SPEC.md §48): the form's date and time in the manager's own
-// time zone to and from the API's UTC instants (§48.2, invariant 10), the submit and edit forms'
-// Campaign choices (§48.4), and an admin's Edit campaign choices on the detail page (§48.4,
+// Client-side campaign helpers (INNOBOX_SPEC.md §49): the form's date and time in the manager's own
+// time zone to and from the API's UTC instants (§49.2, invariant 10), the submit and edit forms'
+// Campaign choices (§49.4), and an admin's Edit campaign choices on the detail page (§49.4,
 // decision 6). Pure — no DOM, no fetch — so it is unit-tested; the server re-checks every pick.
 import { compareRunningCampaigns, type CampaignScope, type CampaignState } from "@innobox/shared/campaigns";
 
@@ -61,7 +61,7 @@ export function isoToLocalParts(iso: string | null | undefined): { date: string;
   return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
 }
 
-/** §48.4: the running campaigns open to a challenge of `namespaceId` — organization-wide ones
+/** §49.4: the running campaigns open to a challenge of `namespaceId` — organization-wide ones
  *  first, each group by soonest end. */
 export function eligiblePickable(pickable: readonly PickableCampaign[], namespaceId: string): PickableCampaign[] {
   return pickable
@@ -75,7 +75,7 @@ export function campaignOptionLabel(c: { title: string; scope: CampaignScope; na
 }
 
 /**
- * §48.4 an admin's choices for a challenge: every running campaign it is eligible for, and every
+ * §49.4 an admin's choices for a challenge: every running campaign it is eligible for, and every
  * closed one during whose run it was created (`starts_at ≤ created_at < ends_at`) — never a
  * scheduled one. Running first (organization-wide first, by soonest end), then closed, most
  * recently closed first.

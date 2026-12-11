@@ -61,7 +61,8 @@ export interface NotificationItem {
   id: string;
   type: string;
   message: string;
-  /** A second, muted line under the message — §40.6's quoted note on an invitation; null otherwise. */
+  /** A second, muted line under the message — §40.6's quoted note on an invitation, or the reason an
+   *  admin gave for removing the recipient's "affects me too" mark (§41.11); null otherwise. */
   detail: string | null;
   link: string;
   read: boolean;
@@ -114,10 +115,10 @@ function pushInboxVisibilityCondition(viewer: Viewer, push: (v: unknown) => stri
 }
 
 /**
- * §48.9 the campaign half of the read-time gate: a row about a campaign (`campaign_id`, set by the
+ * §49.9 the campaign half of the read-time gate: a row about a campaign (`campaign_id`, set by the
  * 0067 trigger from the payload) is hidden while the viewer cannot see that campaign — a namespace
  * campaign after they left the namespace, or any namespace campaign for an agent without restricted
- * content (§48.10) — and returns with access. Event 33 rows pass the challenge gate as well. Rows
+ * content (§49.10) — and returns with access. Event 36 rows pass the challenge gate as well. Rows
  * naming no campaign pass. The bell, the pulse count and the agent view all go through it. Over
  * `notifications n`.
  */
@@ -193,7 +194,7 @@ export async function listInboxPage(
   };
   const conditions = [`n.user_id = $1`, NOT_ABOUT_TRASH];
   if (opts.unreadOnly) conditions.push(`n.read_at is null`);
-  // §48.9: the campaign gate, against the caller's roles resolved the only way they ever are
+  // §49.9: the campaign gate, against the caller's roles resolved the only way they ever are
   // (invariant 1) — the agent view shares the bell's predicate.
   const roles = (await resolveRoleSets(pool, [userId], bootstrapAdminGroup())).get(userId)!;
   pushCampaignInboxCondition({ roles, orgVisibleOnly: opts.orgVisibleOnly }, push, conditions);

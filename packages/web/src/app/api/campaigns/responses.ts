@@ -1,4 +1,4 @@
-// Shared HTTP plumbing for the campaign routes (INNOBOX_SPEC.md §48.13): the id and cursor checks,
+// Shared HTTP plumbing for the campaign routes (INNOBOX_SPEC.md §49.13): the id and cursor checks,
 // the viewer, and the mapping of a store result to a status. Every route answers 404 for a campaign
 // the caller cannot see — the same as for an unknown or malformed id.
 import type { RoleSet } from "@innobox/shared";

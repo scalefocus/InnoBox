@@ -15,8 +15,8 @@ export const ACTIVE_TOPICS_MAX = 100;
 /** §34.5 — where every event-18 e-mail sends a person to manage their topics. */
 export const TOPICS_PATH = "/topics";
 
-/** §34.8 `topic_notices.via`: the trigger that told the person — or event 15 (`shared`), or §48.9's
- *  event 33 for an admin's add to a campaign (`campaign_added`; its opening and widening reuse
+/** §34.8 `topic_notices.via`: the trigger that told the person — or event 15 (`shared`), or §49.9's
+ *  event 36 for an admin's add to a campaign (`campaign_added`; its opening and widening reuse
  *  `opening` and `widened`). */
 export const TOPIC_NOTICE_VIA = ["opening", "topic_added", "widened", "shared", "campaign_added"] as const;
 export type TopicNoticeVia = (typeof TOPIC_NOTICE_VIA)[number];

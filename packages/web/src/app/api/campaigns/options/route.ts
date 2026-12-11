@@ -1,4 +1,4 @@
-// GET /api/campaigns/options (INNOBOX_SPEC.md §48.4, §48.10): the campaign choices the forms and
+// GET /api/campaigns/options (INNOBOX_SPEC.md §49.4, §49.10): the campaign choices the forms and
 // the gallery read — `filter`, the gallery and search filter's options (the running campaigns the
 // caller can see, then the closed ones, most recently closed first, at most 50), and `pickable`,
 // the running campaigns the caller can see with the namespace each is for (null = any), which the

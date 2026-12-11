@@ -1,4 +1,4 @@
-// /api/campaigns (INNOBOX_SPEC.md §48.3, §48.6, §48.13).
+// /api/campaigns (INNOBOX_SPEC.md §49.3, §49.6, §49.13).
 // GET — the `/campaigns` page: the scheduled campaigns the caller manages, the running ones the
 // caller can see, the closed ones 20 at a time (`?cursor=`), and where the caller may create one.
 // Every count is the caller's own (invariant 2).

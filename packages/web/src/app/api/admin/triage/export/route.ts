@@ -1,6 +1,6 @@
 // GET /api/admin/triage/export (INNOBOX_SPEC.md §14.1): CSV export of the current filtered
 // triage view — anonymous authors masked, audited (who, filter, row count).
-import { teamCsvCell, toCsvRow } from "@innobox/shared";
+import { impactExportHeaders, teamCsvCell, toCsvRow } from "@innobox/shared";
 import { requireUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { adminNamespaceIds, exportTriageCsv } from "../store";
@@ -23,10 +23,14 @@ async function handleGET(req: Request): Promise<Response> {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
 
-  const { rows } = await exportTriageCsv(pool, admin, parsed.value);
-  // §48.10: a Campaign column after Topics. §41.5: a Reach column after it; the rows follow the queue's current sort.
-  // §42.5: a Duplicate of column after Reach — the original, when the exporter can see it.
-  const header = toCsvRow(["Number", "Title", "Author", "Status", "Impact area", "Topics", "Campaign", "Reach", "Duplicate of", "Namespace", "Assignee", "Created"]);
+  const { rows, impactCurrency } = await exportTriageCsv(pool, admin, parsed.value);
+  // §48.8: three impact columns after Duplicate of, the money headers carrying the currency code —
+  // absent while impact tracking is off.
+  const impactHeaders = impactCurrency ? impactExportHeaders(impactCurrency) : [];
+  const figure = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
+  // §49.10: a Campaign column after Topics. §41.5: Reach and People columns after it; the rows follow the queue's current sort.
+  // §42.5: a Duplicate of column after them — the original, when the exporter can see it.
+  const header = toCsvRow(["Number", "Title", "Author", "Status", "Impact area", "Topics", "Campaign", "Reach", "People", "Duplicate of", ...impactHeaders, "Namespace", "Assignee", "Created"]);
   const body = [
     header,
     ...rows.map((r) =>
@@ -39,10 +43,12 @@ async function handleGET(req: Request): Promise<Response> {
         r.impactAreaName,
         // §34.6: the topic names, alphabetical, joined by "; " (the neutralization still applies).
         r.topics.map((t) => t.name).join("; "),
-        // §48.10: the campaign's title, when the exporter can see it (the neutralization still applies).
+        // §49.10: the campaign's title, when the exporter can see it (the neutralization still applies).
         r.campaign?.title ?? "",
         String(r.reach),
+        String(r.affectedPeople),
         r.duplicateOf?.number ?? "",
+        ...(impactCurrency ? [figure(r.impact?.hoursSavedPerYear), figure(r.impact?.costAvoidedPerYear), figure(r.impact?.revenuePerYear)] : []),
         r.namespaceSlug,
         r.assigneeDisplayName ?? "Unassigned",
         r.createdAt,

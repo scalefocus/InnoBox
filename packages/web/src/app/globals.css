@@ -1856,7 +1856,16 @@ select.field:disabled { cursor: not-allowed; opacity: 0.6; }
 }
 .affected-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .affected-count { color: var(--muted); }
-.reach-people { color: var(--faint); }
+/* §41.11: an admin's remove control on a marker's chip — the tag field's ✕, pulled into the pill. */
+.affected-chip-remove { margin-right: -5px; color: var(--muted); border-radius: 999px; }
+.affected-chip-remove:hover, .affected-chip-remove:focus-visible { color: var(--danger); }
+/* §41.5 triage queue: Reach and People are two cells of the row; a stacked row (narrow screens)
+   keeps them on one line, "120 · 8". */
+.triage-reach { display: contents; }
+@media (max-width: 720px) {
+  .triage-rows .row > .triage-reach { display: inline-flex; align-items: baseline; gap: 6px; }
+  .triage-people::before { content: "· "; color: var(--faint); }
+}
 .ch-c-reach { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .similar-affected { display: inline-flex; margin-left: 6px; vertical-align: middle; }
 .triage-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
@@ -2425,9 +2434,27 @@ a.mention:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px;
   .impl-board, .impl-col { transition: none; }
 }
 
-/* ── Campaigns (INNOBOX_SPEC.md §48) ──────────────────────────────────────────────────────
-   Home banners (§48.5), the /campaigns list and a campaign's page (§48.6), its results and closing
-   note (§48.7), and the campaign chip on cards and the detail page (§48.10). Tokens only (§2.2). */
+/* ── Impact tracking (§48) ───────────────────────────────────────────────────────────────── */
+.impact-block { align-self: stretch; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; background: var(--surface-2); }
+.impact-block.is-muted { opacity: 0.7; }
+.impact-title { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin: 0; font-weight: 500; }
+.impact-figures { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.impact-note { margin: 0; font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.impact-prompt { margin: 0; font-size: 13.5px; }
+.impact-updated { margin: 0; }
+.impact-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.impact-field { display: flex; align-items: center; gap: 8px; }
+.impact-field .field { flex: 1 1 auto; min-width: 0; }
+.impact-currency { font-size: 12.5px; color: var(--muted); }
+.impact-totals { padding: 22px 24px; margin-bottom: 18px; }
+.impact-totals-title { font-family: var(--font-display); font-size: 16px; margin: 0 0 12px; }
+.impact-totals .stat-num { font-size: 30px; overflow-wrap: anywhere; }
+.impact-totals-line { margin: 12px 0 0; }
+.impl-card-impact { font-size: 12.5px; overflow-wrap: anywhere; }
+
+/* ── Campaigns (INNOBOX_SPEC.md §49) ──────────────────────────────────────────────────────
+   Home banners (§49.5), the /campaigns list and a campaign's page (§49.6), its results and closing
+   note (§49.7), and the campaign chip on cards and the detail page (§49.10). Tokens only (§2.2). */
 .campaign-banners { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
 .campaign-banner {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 18px;

@@ -293,7 +293,7 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
               notify_followed_solutions = default,
               notify_invitations = default,    -- §40.6
               notify_mentions = default,       -- §43.6
-              notify_campaigns = default,      -- §48.9 Campaign announcements
+              notify_campaigns = default,      -- §49.9 Campaign announcements
               -- §13.10: the per-user survey state goes too. Responses are untouched — they
               -- reference no one, so there is nothing of this user in them to erase.
               surveys_enabled = default,
@@ -344,7 +344,7 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
     // with it. The topics they tagged keep `added_by` pointing at the de-identified row.
     await client.query(`delete from topic_follows where user_id = $1`, [userId]);
     await client.query(`delete from topic_notices where user_id = $1`, [userId]);
-    // §48.11: campaign follows and Home hides go the same way; the campaigns the person created or
+    // §49.11: campaign follows and Home hides go the same way; the campaigns the person created or
     // ended, and the closing notes they saved, stay — with the person nulled (the note then shows
     // its date alone).
     await client.query(`delete from campaign_follows where user_id = $1`, [userId]);

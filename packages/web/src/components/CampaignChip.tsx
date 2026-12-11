@@ -1,5 +1,5 @@
 "use client";
-// A challenge's campaign as one chip (INNOBOX_SPEC.md §48.10): on the gallery cards after the topic
+// A challenge's campaign as one chip (INNOBOX_SPEC.md §49.10): on the gallery cards after the topic
 // chips, and in the detail page's Campaign row. Its title, linking to the campaign's page. The API
 // sends `campaign` only to a viewer who can see the campaign (null otherwise), so nothing here
 // decides visibility. Inside a card — itself a link — a nested anchor is invalid HTML, so there the

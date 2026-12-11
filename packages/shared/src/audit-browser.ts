@@ -19,6 +19,10 @@ export const AUDIT_CATEGORY_LABEL: Record<AuditCategory, string> = {
 /** The pre-rename action of the triage CSV export (§14.1), still present in historical rows. */
 export const LEGACY_TRIAGE_EXPORT_ACTION = "admin.triage_exported";
 
+/** §41.11: an admin's removal of someone's "affects me too" mark — a moderation action, so the one
+ *  `affected.*` row under the Admin chip; a person's own marks stay under All only, as likes do. */
+export const AFFECTED_MODERATED_ACTION = "affected.moderated";
+
 /** SQL LIKE patterns per category (`%` is the wildcard). Anything not covered by a chip — likes,
  *  probes — still appears under All. */
 export const AUDIT_CATEGORY_PATTERNS: Record<Exclude<AuditCategory, "all">, readonly string[]> = {
@@ -51,13 +55,15 @@ export const AUDIT_CATEGORY_PATTERNS: Record<Exclude<AuditCategory, "all">, read
     "public_submission.%",
     // §45.10 the innovation board: a member added or removed.
     "innovation_board.%",
-    // §48.13 campaigns: created, updated, ended, deleted, note_changed. An admin putting a challenge
+    // §49.13 campaigns: created, updated, ended, deleted, note_changed. An admin putting a challenge
     // into or out of a campaign is `challenge.campaign_changed`, under Challenges by prefix.
     "campaign.%",
     "%.exported",
     // The triage CSV export was once audited under this name (now `triage.exported`). Audit rows
     // are immutable, so the historical ones are kept under the same chip by name.
     LEGACY_TRIAGE_EXPORT_ACTION,
+    // Matched by name: `affected.%` would pull every colleague's own mark under this chip.
+    AFFECTED_MODERATED_ACTION,
   ],
   // Admin reveals and self-reveals (§9) — the most sensitive reads to review.
   anonymity: ["anonymity.%"],

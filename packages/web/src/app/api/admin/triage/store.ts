@@ -21,6 +21,7 @@ import {
   solutionTeamJsonSql,
   viaAgentOf,
   type ChallengeStatus,
+  type ImpactFigures,
   type MaskedAuthor,
   type RoleSet,
   type CampaignRef,
@@ -29,6 +30,8 @@ import {
   type ViaAgent,
 } from "@innobox/shared";
 import { appendAudit } from "../../../../lib/audit";
+import { getImpactSettings } from "../../../../lib/impact-settings";
+import { countingImpactByChallenge } from "../../../../lib/impact-totals";
 import type { NotifyContext } from "../../../../lib/notify";
 import { logNotifyFailure, notifyAssignmentChanged, notifyChallengeStatusChanged, notifyTopicFollowers } from "../../../../lib/notify-events";
 import { attachDuplicateRefs, setChallengeAssigneeLean, setChallengeStatusLean, teamNameMatchSql, type DuplicateRef, type Viewer } from "../../challenges/store";
@@ -56,7 +59,7 @@ export interface TriageRow {
   impactAreaName: string;
   /** §34.6: the challenge's topics, alphabetical — retired ones included (`active: false`). */
   topics: TopicRef[];
-  /** §48.10: the challenge's campaign — null unless the admin can see the campaign. */
+  /** §49.10: the challenge's campaign — null unless the admin can see the campaign. */
   campaign: CampaignRef | null;
   namespaceSlug: string;
   assigneeDisplayName: string | null;
@@ -75,10 +78,12 @@ export interface TriageRow {
   affectedPeople: number;
   /** §42.5: a duplicate's original — only when the admin can see it (the export's Duplicate of). */
   duplicateOf: DuplicateRef | null;
+  /** §48.8: the counting impact of the challenge's implemented solution — set by the export only. */
+  impact?: ImpactFigures | null;
 }
 
-/** §41.5: the queue's one sort — newest first (the default) or by reach. */
-export const TRIAGE_SORTS = ["newest", "widest_reach"] as const;
+/** §41.5: the queue's sorts — newest first (the default), by reach, or by the people count. */
+export const TRIAGE_SORTS = ["newest", "widest_reach", "most_people"] as const;
 export type TriageSort = (typeof TRIAGE_SORTS)[number];
 
 export interface TriageFilters {
@@ -89,16 +94,19 @@ export interface TriageFilters {
   number?: string;
   /** §34.6: a topic's id, or "none" for challenges with no topic. */
   topicId?: string | "none";
-  /** §48.10: a campaign's id, or "none" for challenges in no campaign the admin can see. */
+  /** §49.10: a campaign's id, or "none" for challenges in no campaign the admin can see. */
   campaignId?: string | "none";
   /** §41.5: absent means newest first. Carried here so the export follows the queue's order. */
   sort?: TriageSort;
 }
 
 /** The ORDER BY of the queue and its export over the `TRIAGE_SELECT` subquery `alias` (§41.5): reach
- *  descending, ties newest first; or newest first. */
+ *  descending, ties newest first; the people count descending, ties by reach and then newest first —
+ *  one mark of 1,000 cannot outrank many colleagues there; or newest first. */
 export function triageOrderBy(sort: TriageSort | undefined, alias: string): string {
-  return sort === "widest_reach" ? `${alias}.reach desc, ${alias}.created_at desc` : `${alias}.created_at desc`;
+  if (sort === "widest_reach") return `${alias}.reach desc, ${alias}.created_at desc`;
+  if (sort === "most_people") return `${alias}.affected_people desc, ${alias}.reach desc, ${alias}.created_at desc`;
+  return `${alias}.created_at desc`;
 }
 
 /** Namespace ids the viewer may administer, or "all" for platform admins. Empty array means
@@ -149,7 +157,7 @@ function buildTriageQuery(viewer: Viewer, filters: TriageFilters): { whereClause
   } else if (filters.topicId) {
     conditions.push(`exists (select 1 from challenge_topics ct where ct.challenge_id = c.id and ct.topic_id = ${push(filters.topicId)})`);
   }
-  // §48.10, §48.11: a campaign the admin cannot see reads as none — "No campaign" includes it, and
+  // §49.10, §49.11: a campaign the admin cannot see reads as none — "No campaign" includes it, and
   // filtering by its id matches nothing, exactly as an unknown id.
   if (filters.campaignId === "none") {
     conditions.push(`not exists (select 1 from campaigns k where k.id = c.campaign_id and ${campaignVisibilitySql(viewer, push)})`);
@@ -409,7 +417,11 @@ export { canAssignAtStatus };
 
 /** The full filtered set (not the paginated queue view), capped at TRIAGE_EXPORT_MAX —
  *  exports must capture everything matching the filter, not just one page of it. */
-export async function exportTriageCsv(pool: Pool, admin: Viewer, filters: TriageFilters): Promise<{ rows: TriageRow[] }> {
+export async function exportTriageCsv(
+  pool: Pool,
+  admin: Viewer,
+  filters: TriageFilters,
+): Promise<{ rows: TriageRow[]; /** §48.8: the platform currency while impact tracking is on, else null — no impact columns. */ impactCurrency: string | null }> {
   const query = buildTriageQuery(admin, filters);
   const raw = query
     ? (
@@ -422,6 +434,14 @@ export async function exportTriageCsv(pool: Pool, admin: Viewer, filters: Triage
     : [];
   // §42.5: the Duplicate of column names the original only when the exporter can see it.
   const rows = await withDuplicateRefs(pool, admin, raw, raw.map((r) => toTriageRow(r, admin)));
+  // §48.8: three columns carry the counting impact of each challenge's implemented solution.
+  const impactSettings = await getImpactSettings(pool);
+  if (impactSettings.enabled) {
+    const impacts = await countingImpactByChallenge(pool, raw.map((r) => r.number));
+    raw.forEach((r, i) => {
+      rows[i]!.impact = impacts.get(r.number) ?? null;
+    });
+  }
 
   await appendAudit(pool, {
     actorUserId: admin.userId,
@@ -431,7 +451,7 @@ export async function exportTriageCsv(pool: Pool, admin: Viewer, filters: Triage
     targetType: "challenge",
     after: { filters, rowCount: rows.length },
   });
-  return { rows };
+  return { rows, impactCurrency: impactSettings.enabled ? impactSettings.currency : null };
 }
 
 // ── Attention badge (§14.4) ──────────────────────────────────────────────────────────────

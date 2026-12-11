@@ -1,12 +1,17 @@
-// The implementation board's page logic that needs no DOM (INNOBOX_SPEC.md §46.7, §46.8): a card
-// moved in place while its request is in flight, a card put back on a refusal, and the rule for
-// which read answer the page may apply. Kept free of React so it is unit-testable under node:test.
+// The implementation board's page logic that needs no DOM (INNOBOX_SPEC.md §46.5, §46.7, §46.8): a
+// card moved in place while its request is in flight, a card put back on a refusal, the rule for
+// which read answer the page may apply, the live refresh that sends the reads, the rule for when a
+// press may start a drag, and the page's checks of the filters in its address. Kept free of React so
+// it is unit-testable under node:test.
 import {
   IMPLEMENTATION_BOARD_COLUMN_MAX,
+  IMPLEMENTATION_BOARD_REFRESH_MS,
   compareBoardCards,
+  retiredTopicOption,
   type BoardColumn,
   type BoardMoveMode,
 } from "@innobox/shared/implementation-board";
+import type { ImpactView } from "@innobox/shared/impact";
 
 export interface BoardPerson {
   userId: string | null;
@@ -38,6 +43,9 @@ export interface BoardCardData {
   assigneeDisplayName: string | null;
   assigneeActive: boolean | null;
   assigneeScrubbed: boolean | null;
+  /** §48.8: an Implemented card's recorded impact, and whether this viewer may record it. */
+  impact?: ImpactView;
+  canRecordImpact?: boolean;
 }
 
 export interface BoardData {
@@ -134,4 +142,219 @@ export function shouldApplyRead(input: {
 
 export function findCard(board: BoardData | null, number: string): BoardCardData | undefined {
   return board?.columns.flatMap((c) => c.cards).find((c) => c.number === number);
+}
+
+// ── The live refresh (§46.8) ─────────────────────────────────────────────────────────────
+
+/** The part of a `fetch` answer the refresh reads. */
+export interface BoardReadResponse {
+  status: number;
+  ok: boolean;
+  json(): Promise<unknown>;
+}
+
+export interface BoardRefreshDeps<T> {
+  /** Sends `GET /api/implementation-board` with this query string; rejects when the network fails. */
+  fetchBoard: (query: string) => Promise<BoardReadResponse>;
+  /** Whether the page's tab is visible. */
+  isVisible: () => boolean;
+  /** Calls `listener` whenever the tab's visibility changes; returns what stops it. */
+  onVisibilityChange: (listener: () => void) => () => void;
+  /** An answer the page applies (see `shouldApplyRead`), with the query it was read with. */
+  apply: (board: T, query: string) => void;
+  /** The latest read failed: the cards on show stay, and the next tick tries again. `appliedQuery` is
+   *  the query the cards on show were read with — `null` before any read was applied — so the page can
+   *  tell a failed filter change (§46.3) from a failed tick. */
+  failed: (query: string, appliedQuery: string | null) => void;
+  /** The latest read was sent (`true`) or answered (`false`). */
+  reading: (on: boolean) => void;
+}
+
+/**
+ * §46.8 Live refresh: while the tab is visible the board re-reads every
+ * `IMPLEMENTATION_BOARD_REFRESH_MS`, pauses while it is hidden and reads at once when it is visible
+ * again. A read is held back — and sent once when the last of them ends — while one of the viewer's
+ * own moves is in flight, a card is dragged, or a Move to… menu or the confirmation is open. An
+ * answer is applied only under `shouldApplyRead`; a failed read keeps the cards; a 401 stops it.
+ */
+export class BoardRefresher<T> {
+  private latestSeq = 0;
+  private moveEpoch = 0;
+  private movesInFlight = 0;
+  private interacting = false;
+  private pending = false;
+  private stopped = false;
+  private query = "";
+  private appliedQuery: string | null = null;
+
+  constructor(private readonly deps: BoardRefreshDeps<T>) {}
+
+  /** The page's current filters, as a query string; every read from now on is sent with it. */
+  setQuery(query: string): void {
+    this.query = query;
+  }
+
+  /** Starts the tick and the visibility listener; returns what stops both. */
+  start(): () => void {
+    const onTick = () => {
+      if (this.deps.isVisible()) void this.read();
+    };
+    const tick = setInterval(onTick, IMPLEMENTATION_BOARD_REFRESH_MS);
+    const offVisibility = this.deps.onVisibilityChange(onTick);
+    return () => {
+      clearInterval(tick);
+      offVisibility();
+    };
+  }
+
+  /** Reads now — or, while a move is in flight or the viewer is interacting, once that ends. */
+  async read(): Promise<void> {
+    if (this.stopped) return;
+    if (this.movesInFlight > 0 || this.interacting) {
+      this.pending = true;
+      return;
+    }
+    this.pending = false;
+    const seq = ++this.latestSeq;
+    const epochAtSend = this.moveEpoch;
+    const query = this.query;
+    this.deps.reading(true);
+    try {
+      const res = await this.deps.fetchBoard(query);
+      if (res.status === 401) {
+        this.stopped = true;
+        return;
+      }
+      if (!res.ok) throw new Error(String(res.status));
+      const board = (await res.json()) as T;
+      const apply = shouldApplyRead({
+        readSeq: seq,
+        latestReadSeq: this.latestSeq,
+        moveEpochAtSend: epochAtSend,
+        moveEpochNow: this.moveEpoch,
+        movesInFlight: this.movesInFlight,
+        interacting: this.interacting,
+      });
+      if (!apply) {
+        if (seq === this.latestSeq) this.pending = true;
+        return;
+      }
+      this.appliedQuery = query;
+      this.deps.apply(board, query);
+    } catch {
+      if (seq === this.latestSeq) this.deps.failed(query, this.appliedQuery);
+    } finally {
+      if (seq === this.latestSeq) this.deps.reading(false);
+    }
+  }
+
+  /** A drag started, or a Move to… menu or the confirmation opened. */
+  beginInteraction(): void {
+    this.interacting = true;
+  }
+
+  /** That ended: one read if one was held back meanwhile, none otherwise. */
+  endInteraction(): void {
+    this.interacting = false;
+    if (this.pending && this.movesInFlight === 0) void this.read();
+  }
+
+  /** One of the viewer's own moves was sent. */
+  beginMove(): void {
+    this.movesInFlight += 1;
+    this.moveEpoch += 1;
+  }
+
+  /** That move was answered; `reread` when its answer asks the board to re-read at once. With
+   *  several in flight, the one read comes after the last answer. */
+  endMove(reread: boolean): void {
+    this.movesInFlight -= 1;
+    this.moveEpoch += 1;
+    if (reread) this.pending = true;
+    if (this.movesInFlight === 0 && this.pending && !this.interacting) void this.read();
+  }
+
+  /** The session ended (a 401 to a move): no further read. */
+  stop(): void {
+    this.stopped = true;
+  }
+
+  get isStopped(): boolean {
+    return this.stopped;
+  }
+}
+
+// ── Dragging (§46.7) ─────────────────────────────────────────────────────────────────────
+
+/**
+ * §46.7: a drag starts only in the five-column layout, from the main button of a press whose
+ * `pointerType` is `"mouse"` — never a finger or a pen — on a card with moves and no move in flight,
+ * and never from one of the card's controls (its title, a chip, a bubble or the menu button).
+ */
+export function canStartDrag(input: {
+  stacked: boolean;
+  pointerType: string;
+  button: number;
+  hasMoves: boolean;
+  inFlight: boolean;
+  onControl: boolean;
+}): boolean {
+  if (input.stacked || input.pointerType !== "mouse" || input.button !== 0) return false;
+  if (!input.hasMoves || input.inFlight) return false;
+  return !input.onControl;
+}
+
+// ── The address's filters (§46.5) ────────────────────────────────────────────────────────
+
+export interface BoardNamespace {
+  id: string;
+  slug: string;
+}
+
+/** After the first read for an address: a `namespaceId` the answer's `namespaces` does not list is
+ *  dropped — unless it is the one the viewer picked, whose last card has since left (it stays put). */
+export function namespaceFilterToDrop(namespaceId: string | undefined, listed: readonly BoardNamespace[], keptId: string | undefined): boolean {
+  if (!namespaceId) return false;
+  return !listed.some((n) => n.id === namespaceId) && keptId !== namespaceId;
+}
+
+/** The Namespace select's options: the answer's, plus the picked namespace while it stays put. */
+export function namespaceSelectOptions(listed: readonly BoardNamespace[], namespaceId: string | undefined, kept: BoardNamespace | null): BoardNamespace[] {
+  if (namespaceId && !listed.some((n) => n.id === namespaceId) && kept?.id === namespaceId) return [...listed, kept];
+  return [...listed];
+}
+
+/** Once the active impact areas have loaded (`null` until then): an id that is not among them is dropped. */
+export function impactAreaFilterToDrop(impactAreaId: string | undefined, active: readonly { id: string }[] | null): boolean {
+  if (!impactAreaId || !active) return false;
+  return !active.some((a) => a.id === impactAreaId);
+}
+
+/** Once the active topics have loaded (`null` until then): a topic that is not among them is looked
+ *  up, since it may be retired rather than unknown. */
+export function topicFilterNeedsLookup(topicId: string | undefined, active: readonly { id: string }[] | null): boolean {
+  if (!topicId || !active) return false;
+  return !active.some((t) => t.id === topicId);
+}
+
+/** What the page does with the answer to `GET /api/topics/:id`: an unknown topic is dropped, a
+ *  retired one stays as the filter, and any other answer leaves the address alone. */
+export function topicLookupOutcome(status: number): "drop" | "retired" | "keep" {
+  if (status === 404 || status === 400) return "drop";
+  if (status >= 200 && status < 300) return "retired";
+  return "keep";
+}
+
+/**
+ * The Topic select: absent while no topic is active and no retired one is the filter; otherwise the
+ * active topics, then — while it is the filter — the retired one as an extra option, "<Name> (retired)".
+ */
+export function topicSelectOptions(
+  active: readonly { id: string; name: string }[] | null,
+  retired: { id: string; name: string } | null,
+  topicId: string | undefined,
+): { show: boolean; options: { id: string; label: string }[] } {
+  const options = (active ?? []).map((t) => ({ id: t.id, label: t.name }));
+  if (retired && topicId === retired.id) options.push({ id: retired.id, label: retiredTopicOption(retired.name) });
+  return { show: (active?.length ?? 0) > 0 || retired !== null, options };
 }

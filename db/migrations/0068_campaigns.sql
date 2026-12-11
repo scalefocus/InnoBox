@@ -1,19 +1,19 @@
--- 0067_campaigns.sql — time-boxed calls for challenges on one theme (INNOBOX_SPEC.md §48, §48.12).
+-- 0068_campaigns.sql — time-boxed calls for challenges on one theme (INNOBOX_SPEC.md §49, §49.12).
 --
 --   campaigns            — scope 'org' (platform admins) or 'namespace' (that namespace's admins).
 --                          No state column: scheduled / running / closed is computed from the dates
---                          (§48.2). The three *_notified_at stamps are the worker sweep's once-only
---                          claims for events 31, 32 and 34 (§48.9). DELETE serves the §48.3 delete.
+--                          (§49.2). The three *_notified_at stamps are the worker sweep's once-only
+--                          claims for events 34, 35 and 37 (§49.9). DELETE serves the §49.3 delete.
 --   challenges.campaign_id — at most one campaign per challenge. ON DELETE RESTRICT: the database
 --                          itself refuses deleting a campaign that holds a challenge. A curation
 --                          column: writing it bumps neither updated_at nor edited_at.
---   campaign_follows     — who follows which campaign (§48.8). Private.
---   campaign_dismissals  — the per-person Home banner hides (§48.5).
---   topic_notices.via    — gains 'campaign_added' (event 33 shares the event-18 marker).
+--   campaign_follows     — who follows which campaign (§49.8). Private.
+--   campaign_dismissals  — the per-person Home banner hides (§49.5).
+--   topic_notices.via    — gains 'campaign_added' (event 36 shares the event-18 marker).
 --   notifications.campaign_id — derived from the payload's campaignId by its own trigger (never
 --                          supplied); feeds the read-time gate. ON DELETE CASCADE: a deleted
 --                          campaign takes its inbox rows with it.
---   users.notify_campaigns — the *Campaign announcements* preference (events 31, 32), default on.
+--   users.notify_campaigns — the *Campaign announcements* preference (events 34, 35), default on.
 
 BEGIN;
 

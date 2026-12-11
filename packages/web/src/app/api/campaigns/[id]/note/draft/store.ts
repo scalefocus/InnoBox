@@ -1,8 +1,8 @@
-// "Draft with AI" for a closed campaign's closing note (INNOBOX_SPEC.md §48.7): the registered task
+// "Draft with AI" for a closed campaign's closing note (INNOBOX_SPEC.md §49.7): the registered task
 // `campaign_note`. A writing aid for a manager — nothing it produces is stored, audited or marked;
 // the draft goes back to the editor and the manager decides what to keep and save.
 //
-// Egress is exactly the §48.7 list (campaignNoteDraftInput + buildCampaignNotePrompt): the
+// Egress is exactly the §49.7 list (campaignNoteDraftInput + buildCampaignNotePrompt): the
 // campaign's title and summary and, for at most 60 challenges every member of its audience can
 // see, each one's title, the first 1,000 characters of its description, its status and its impact
 // area — never a name, an anonymity flag, a client name, an attachment or a namespace (§22.7). A

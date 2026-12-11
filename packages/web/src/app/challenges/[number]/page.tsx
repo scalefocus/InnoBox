@@ -31,7 +31,7 @@ import { VisibilityControl } from "@/components/VisibilityControl";
 import { PEOPLE_VISIBILITY_LABEL, type AccessEntryView } from "@innobox/shared/challenge-access";
 import { HypeButton, HypeCount, HypersList, type HypeFields } from "@/components/Hype";
 import { AffectedButton, ReachCount, WhoIsAffected, type AffectedBlock } from "@/components/Affected";
-import { AFFECTED_ESTIMATE_HINT, AFFECTED_HEADCOUNT_MAX, AFFECTED_HEADCOUNT_MIN, AFFECTED_QUESTION } from "@innobox/shared/affected";
+import { AFFECTED_ESTIMATE_HINT, AFFECTED_HEADCOUNT_MAX, AFFECTED_HEADCOUNT_MIN, AFFECTED_QUESTION, isAffectedOpen } from "@innobox/shared/affected";
 import { invalidateApi } from "@/lib/ui";
 import { TopicChips } from "@/components/TopicChips";
 import { TopicPicker, useActiveTopics, type TopicTag } from "@/components/TopicPicker";
@@ -47,7 +47,8 @@ import { OWN_ITEM_REVIEW_HINT } from "@innobox/shared/coauthors";
 import { duplicateCommentsNotice } from "@innobox/shared/duplicates";
 import { AlsoRaisedAs, DuplicateBanner, MarkDuplicateButton, type DuplicateRef } from "@/components/MarkDuplicate";
 import { MentionText, MentionTextarea, MentionedRow, mentionedPeople, useMentions, type MentionView } from "@/components/Mentions";
-import type { SolutionStatus } from "@innobox/shared";
+import type { ChallengeStatus, SolutionStatus } from "@innobox/shared";
+import { ImpactBlock, type ImpactFields } from "@/components/Impact";
 
 interface MaskedAuthor {
   userId: string | null;
@@ -79,7 +80,7 @@ interface AttachmentItem {
 }
 
 /** §26.11: present only while hype is on. */
-interface SolutionItem extends Partial<HypeFields> {
+interface SolutionItem extends Partial<HypeFields>, ImpactFields {
   id: string;
   number: string;
   /** §43.2: display text — each mention reads `@` and the person's current name. */
@@ -140,11 +141,11 @@ interface ChallengeDetail extends Partial<HypeFields>, AffectedBlock {
   topics: TopicTag[];
   /** §34.3: the challenge's namespace admins and platform admins — curation, any status. */
   canEditTopics: boolean;
-  /** §48.10: the challenge's campaign — null unless the viewer can see it. */
+  /** §49.10: the challenge's campaign — null unless the viewer can see it. */
   campaign?: CampaignRef | null;
-  /** §48.4 Edit campaign: the challenge's namespace admins and platform admins — curation. */
+  /** §49.4 Edit campaign: the challenge's namespace admins and platform admins — curation. */
   canEditCampaign?: boolean;
-  /** §48.4: the author's edit form carries the Campaign field. */
+  /** §49.4: the author's edit form carries the Campaign field. */
   canAuthorChangeCampaign?: boolean;
   clientName: string | null;
   visibility: "org" | "namespace" | "people";
@@ -674,6 +675,8 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
           <strong>Cost vs. benefits:</strong> <MentionText text={s.costVsBenefits} mentions={s.mentions} field="costVsBenefits" />
         </p>
       )}
+      {/* §48.4: what the implemented solution delivers each year — after cost vs. benefits. */}
+      <ImpactBlock solution={s} onChanged={onChanged} onError={notify} />
       {s.canOverrideStatus && (
         <select
           className="field"
@@ -816,7 +819,7 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
         </div>
         {/* §34.6: keyed on the server's topics, so a re-read resets any local edit state. */}
         <ChallengeTopicsRow key={(challenge.topics ?? []).map((t) => t.id).join(",")} challenge={challenge} onSaved={onChanged} />
-        {/* §48.10: the Campaign row under Topics, keyed so a re-read resets any local edit state. */}
+        {/* §49.10: the Campaign row under Topics, keyed so a re-read resets any local edit state. */}
         <ChallengeCampaignRow key={challenge.campaign?.id ?? "none"} challenge={challenge} onSaved={onChanged} />
         {/* §42.5: on an original, the duplicates the viewer can see. */}
         <AlsoRaisedAs duplicates={challenge.duplicates ?? []} />
@@ -908,7 +911,27 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
         </div>
         {challenge.hypers && <HypersList hypers={challenge.hypers} />}
         {/* §41.5: about how many people it affects, and who said so. */}
-        <WhoIsAffected block={challenge} teamSize={teamOfItem(challenge).length} external={challenge.external !== null} />
+        {/* §41.11: for an admin of the challenge, each marker's chip but their own can be removed —
+            the API decides (`canModerateAffected`); a removal or a stale mark re-reads the page. */}
+        <WhoIsAffected
+          block={challenge}
+          teamSize={teamOfItem(challenge).length}
+          external={challenge.external !== null}
+          moderation={
+            readOnly
+              ? undefined
+              : {
+                  challengeNumber: challenge.number,
+                  marksOpen: isAffectedOpen(challenge.status as ChallengeStatus),
+                  onRemoved: () => {
+                    onChanged();
+                  },
+                  onStale: () => {
+                    onChanged();
+                  },
+                }
+          }
+        />
 
         <p style={{ whiteSpace: "pre-wrap", fontSize: 14.5, lineHeight: 1.65 }}>{challenge.description}</p>
 
@@ -1642,7 +1665,7 @@ function ChallengeTopicsRow({ challenge, onSaved }: { challenge: ChallengeDetail
   );
 }
 
-// §48.4/§48.10: the detail page's Campaign row — the chip, then, for the challenge's namespace admins
+// §49.4/§49.10: the detail page's Campaign row — the chip, then, for the challenge's namespace admins
 // and platform admins, Edit campaign: *No campaign*, every running campaign the challenge is eligible
 // for, and every closed one during whose run it was created — never a scheduled one. The choices are
 // read from GET /api/campaigns when the editor opens; the server re-checks the pick. Saved through
@@ -1792,7 +1815,7 @@ function ChallengeEditForm({
   // §34.3: topics are an editable field like impact area; the same picker as on submit.
   const [topics, setTopics] = useState<TopicTag[]>(challenge.topics ?? []);
   const topicOptions = useActiveTopics();
-  // §48.4: while the challenge has no campaign or its campaign still runs, the author may pick
+  // §49.4: while the challenge has no campaign or its campaign still runs, the author may pick
   // another running one or none; once it has closed it shows as plain text; an author who cannot
   // see it has no field, and the save leaves it as it is (the field is then never sent).
   const initialCampaignId = challenge.campaign?.id ?? "";
@@ -1835,7 +1858,7 @@ function ChallengeEditForm({
           impactAreaId,
           clientName: isClient ? clientName : null,
           topicIds: topics.map((t) => t.id),
-          // §48.4: absent leaves the campaign as it is; null clears it.
+          // §49.4: absent leaves the campaign as it is; null clears it.
           ...(authorCampaign && campaignId !== initialCampaignId ? { campaignId: campaignId === "" ? null : campaignId } : {}),
           affectedEstimate: estimate.trim() === "" ? null : Number(estimate),
           baseEditedAt: challenge.editedAt,

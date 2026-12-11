@@ -64,7 +64,7 @@ export interface ChallengeSearchResult {
   namespaceSlug: string;
   /** §34.6: the challenge's topics, alphabetical. */
   topics: TopicRef[];
-  /** §48.10: the challenge's campaign — null unless the viewer can see it. */
+  /** §49.10: the challenge's campaign — null unless the viewer can see it. */
   campaign: CampaignRef | null;
   /** §42.5: a duplicate's original — only when the viewer can see it. */
   duplicateOf: DuplicateRef | null;
@@ -103,7 +103,7 @@ function pushChallengeFilterConditions(filters: GalleryFilters, viewer: Viewer, 
   if (filters.impactAreaId) conditions.push(`c.impact_area_id = ${push(filters.impactAreaId)}`);
   // §34.6: a solution hit is filtered by its parent challenge's topics, as by its impact area.
   pushTopicFilter(filters, push, conditions);
-  // §48.10: likewise by its parent's campaign.
+  // §49.10: likewise by its parent's campaign.
   pushCampaignFilter(filters, viewer, push, conditions);
   if (filters.namespaceId) conditions.push(`c.namespace_id = ${push(filters.namespaceId)}`);
 }

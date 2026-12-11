@@ -266,7 +266,7 @@ const REG: AiFeature[] = [
 test("registry: the shipped registry is valid; unknown and reserved keys are not found", () => {
   assert.deepEqual(validateAiRegistry(AI_FEATURES), []);
   assert.deepEqual(validateAiRegistry(REG), []);
-  // §48.7: the closing note's draft is a registered task with no switch of its own, as §22.10.
+  // §49.7: the closing note's draft is a registered task with no switch of its own, as §22.10.
   const note = findAiFeature("campaign_note");
   assert.ok(note, "campaign_note is registered");
   assert.equal(note!.needsSwitch ?? false, false);

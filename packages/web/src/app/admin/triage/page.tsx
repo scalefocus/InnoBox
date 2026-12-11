@@ -5,7 +5,7 @@
 // same pattern as /admin's namespaces/mappings console. Rows created through an AI agent carry
 // the §25.8 "via agent" tag beside the author. Each row shows its §34 topics; the queue filters by
 // topic (or "No topic") and re-tags a selection in bulk (Add topic / Remove topic). Likewise each row
-// shows its §48 campaign, the queue filters by campaign (or "No campaign"), and a selection is put
+// shows its §49 campaign, the queue filters by campaign (or "No campaign"), and a selection is put
 // into or taken out of a campaign in bulk.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +21,16 @@ import { useDateFmt } from "@/components/DateFormat";
 import { reportFeatureUse } from "@/lib/survey-client";
 import { ViaAgentTag, type ViaAgent } from "@/components/ViaAgentTag";
 import { HypeCount } from "@/components/Hype";
-import { ReachCount } from "@/components/Affected";
+import { PeopleCount, ReachCount } from "@/components/Affected";
+import { PEOPLE_EXPLANATION, REACH_EXPLANATION } from "@innobox/shared/affected";
+
+/** §41.5: the queue's sorts. Each of the Reach and People headers switches its own on and, pressed
+ *  again, returns to newest first. */
+type TriageSort = "newest" | "widest_reach" | "most_people";
+const TRIAGE_SORT_HEADERS = [
+  { sort: "widest_reach", label: "Reach", testId: "triage-sort-reach", explanation: REACH_EXPLANATION },
+  { sort: "most_people", label: "People", testId: "triage-sort-people", explanation: PEOPLE_EXPLANATION },
+] as const;
 
 interface MeResponse {
   user: { id: string };
@@ -46,7 +55,7 @@ interface TriageRow {
   impactAreaName: string;
   /** §34.6: the challenge's topics, alphabetical — retired ones included (`active: false`). */
   topics: { id: string; name: string; active: boolean }[];
-  /** §48.10: the challenge's campaign — null when there is none the admin can see. */
+  /** §49.10: the challenge's campaign — null when there is none the admin can see. */
   campaign?: { id: string; title: string; state: string } | null;
   namespaceSlug: string;
   assigneeDisplayName: string | null;
@@ -74,7 +83,7 @@ interface TopicOption {
   active: boolean;
 }
 
-/** A campaign as the filter and the bulk pickers offer it (§48.10): every started campaign the admin
+/** A campaign as the filter and the bulk pickers offer it (§49.10): every started campaign the admin
  *  can see, closed ones marked. Sent with the queue's own response. */
 interface CampaignOption {
   id: string;
@@ -82,7 +91,7 @@ interface CampaignOption {
   state: string;
 }
 
-// §48.10: what each bulk-campaign outcome means, for the result toast.
+// §49.10: what each bulk-campaign outcome means, for the result toast.
 const BULK_CAMPAIGN_OUTCOME_LABEL: Record<string, string> = {
   unchanged: "unchanged",
   not_eligible: "not eligible",
@@ -193,10 +202,10 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
   const [assignee, setAssignee] = useState("");
   // §34.6: "" (any), "none" (no topic) or a topic id.
   const [topic, setTopic] = useState("");
-  // §41.5: the queue's one sort — newest first, or by reach (the Reach header toggles it).
-  const [sortByReach, setSortByReach] = useState(false);
+  // §41.5: the queue's sort — newest first, by reach or by the people count (the two headers).
+  const [sort, setSort] = useState<TriageSort>("newest");
   const [topicOptions, setTopicOptions] = useState<TopicOption[]>([]);
-  // §48.10: "" (any), "none" (no campaign) or a campaign id; the options ride on the queue's reply.
+  // §49.10: "" (any), "none" (no campaign) or a campaign id; the options ride on the queue's reply.
   const [campaign, setCampaign] = useState("");
   const [campaignOptions, setCampaignOptions] = useState<CampaignOption[]>([]);
   // A picked specific person for the assignee filter (overrides the preset select above).
@@ -240,7 +249,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
   // could otherwise land past the end of a broader one's result set.
   useEffect(() => {
     setPage(1);
-  }, [status, authorName, number, assignee, specificAssignee, topic, campaign, sortByReach]);
+  }, [status, authorName, number, assignee, specificAssignee, topic, campaign, sort]);
 
   // The effective assignee filter: a picked specific person wins; otherwise the preset select
   // ("unassigned", or "me" → my own id). "" means Any assignee.
@@ -261,11 +270,11 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
     if (topic) params.set("topic", topic);
     if (campaign) params.set("campaign", campaign);
     // §41.5: the server sorts (the queue is paginated), and the export follows the same order.
-    if (sortByReach) params.set("sort", "widest_reach");
+    if (sort !== "newest") params.set("sort", sort);
     params.set("page", String(page));
     params.set("pageSize", String(PAGE_SIZE));
     return params.toString();
-  }, [status, authorName, number, effectiveAssigneeId, topic, campaign, sortByReach, page]);
+  }, [status, authorName, number, effectiveAssigneeId, topic, campaign, sort, page]);
 
   // Only the latest load may fill the queue. Loads overlap: one on mount (two under dev
   // StrictMode), one 300 ms after each filter edit, one after every bulk or row action. A reply
@@ -363,7 +372,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
     }
   };
 
-  // §48.10 bulk Add to campaign / Remove from campaign: each challenge is curated (and audited) on
+  // §49.10 bulk Add to campaign / Remove from campaign: each challenge is curated (and audited) on
   // its own, and the toast sums up the per-item outcomes. Removing takes each out of its campaign.
   const bulkCampaign = async (action: "add" | "remove", campaignId: string | null) => {
     if (selected.size === 0 || (action === "add" && !campaignId)) return;
@@ -512,7 +521,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
               </option>
             ))}
           </select>
-          {/* §48.10: any campaign, the challenges in none, or one started campaign — closed ones marked. */}
+          {/* §49.10: any campaign, the challenges in none, or one started campaign — closed ones marked. */}
           <select className="field" value={campaign} onChange={(e) => setCampaign(e.target.value)} aria-label="Filter by campaign">
             <option value="">Any campaign</option>
             <option value="none">No campaign</option>
@@ -592,7 +601,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
                 </option>
               ))}
             </select>
-            {/* §48.10: Add offers every started campaign (a closed one takes only what was submitted
+            {/* §49.10: Add offers every started campaign (a closed one takes only what was submitted
                 while it ran); Remove takes each selected challenge out of its campaign. */}
             <select
               className="field"
@@ -659,18 +668,25 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
             <span>Status</span>
             <span>Assignee</span>
             {rows.some((r) => r.hype !== undefined) && <span>Hype</span>}
-            <span aria-sort={sortByReach ? "descending" : "none"}>
-              <button
-                type="button"
-                className="triage-sort"
-                aria-pressed={sortByReach}
-                title={sortByReach ? "Sorted by reach — click for newest first" : "Sort by reach, widest first"}
-                onClick={() => setSortByReach((v) => !v)}
-                data-testid="triage-sort-reach"
-              >
-                Reach{sortByReach && <span aria-hidden="true">↓</span>}
-              </button>
-            </span>
+            {/* §41.5: Reach and People, each a sort — pressing the active one returns to newest first. */}
+            {TRIAGE_SORT_HEADERS.map((h) => {
+              const active = sort === h.sort;
+              return (
+                <span key={h.sort} aria-sort={active ? "descending" : "none"}>
+                  <button
+                    type="button"
+                    className="triage-sort"
+                    aria-pressed={active}
+                    title={h.explanation}
+                    onClick={() => setSort(active ? "newest" : h.sort)}
+                    data-testid={h.testId}
+                  >
+                    {h.label}
+                    {active && <span aria-hidden="true">↓</span>}
+                  </button>
+                </span>
+              );
+            })}
             <span>Created</span>
           </div>
           {rows.map((r) => {
@@ -711,7 +727,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
                   </span>
                 ))}
               </span>
-              {/* §48.10: the campaign after the topics — ellipsized, the full title as the tooltip. */}
+              {/* §49.10: the campaign after the topics — ellipsized, the full title as the tooltip. */}
               <span className="sub triage-campaign" title={r.campaign?.title}>
                 {r.campaign?.title ?? ""}
               </span>
@@ -729,8 +745,12 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
                 }}
               />
               {r.hype !== undefined && <HypeCount value={r.hype} className="sub mono" />}
-              {/* §41.5: the reach with the people count muted after it ("120 · 8"). */}
-              <ReachCount value={r.reach} people={r.affectedPeople} className="sub mono" />
+              {/* §41.5: two cells, the reach and the people count; a stacked row keeps them on one
+                  line ("120 · 8"). */}
+              <span className="triage-reach">
+                <ReachCount value={r.reach} className="sub mono" />
+                <PeopleCount value={r.affectedPeople} className="sub mono triage-people" />
+              </span>
               <span className="sub mono">{fmt.date(r.createdAt)}</span>
             </div>
             );

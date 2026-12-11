@@ -1,7 +1,7 @@
-// Live-DB integration test (gated) for the web half of §48.9 and the §48.11 erasure:
-//   • event 33 on an opening, an admin's add while `valid` and a widening — once per person, never
+// Live-DB integration test (gated) for the web half of §49.9 and the §49.11 erasure:
+//   • event 36 on an opening, an admin's add while `valid` and a widening — once per person, never
 //     the author, the actor, a deactivated follower or one who cannot see the campaign; a person who
-//     follows both the campaign and a topic of the challenge gets event 33 and no event 18 (the
+//     follows both the campaign and a topic of the challenge gets event 36 and no event 18 (the
 //     campaign route runs first and writes the shared marker); a topic-only follower still gets
 //     event 18; opening the detail page reads the row;
 //   • the read-time gate: a namespace campaign's rows are hidden from the bell, the count and the
@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 const url = process.env.DATABASE_URL;
 
 test(
-  "campaigns: event 33 and its precedence over event 18, the read-time gate, erasure",
+  "campaigns: event 36 and its precedence over event 18, the read-time gate, erasure",
   { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" },
   async () => {
     const { Pool } = await import("pg");
@@ -99,7 +99,7 @@ test(
       const ch1 = await mkChallenge("Opening", "org", orgCampaign.id);
       await notifyTopicFollowers(ctx, ch1.id, { via: "opening" });
       assert.deepEqual(await usersOf(ch1.id, "campaign_challenge"), [both.userId, campaignFan.userId, outsider.userId].sort(), "followers who can see both; not the author, the actor or the deactivated");
-      assert.deepEqual(await usersOf(ch1.id, "topic_challenge"), [topicFan.userId], "a person following both hears once — by event 33");
+      assert.deepEqual(await usersOf(ch1.id, "topic_challenge"), [topicFan.userId], "a person following both hears once — by event 36");
       const m1 = await markers(ch1.id);
       assert.equal(m1.get(both.userId), "opening");
       const row = (await rowsOf(ch1.id, "campaign_challenge")).find((r) => r.user_id === both.userId)!;
@@ -149,7 +149,7 @@ test(
       assert.ok(has(await getInbox(pool, inMember)), "visible while a member");
       const before = await countUnread(pool, inMember);
       assert.ok(!has(await getInbox(pool, left)), "hidden once they left the namespace");
-      assert.ok(!(await getInbox(pool, left)).notifications.some((n) => n.type === "campaign_challenge" && n.link === `/challenges/${ch2.number}`), "event 33 about it too");
+      assert.ok(!(await getInbox(pool, left)).notifications.some((n) => n.type === "campaign_challenge" && n.link === `/challenges/${ch2.number}`), "event 36 about it too");
       assert.ok((await countUnread(pool, left)) < before, "and from the count");
       const agentHas = async () => (await listInboxPage(pool, campaignFan.userId, { limit: 50, offset: 0 })).notifications.some((n) => n.link === `/campaigns/${nsCampaign.id}`);
       assert.ok(await agentHas(), "the agent view shows it to a member");
@@ -160,7 +160,7 @@ test(
       assert.ok(await agentHas(), "and brings it back with the membership");
       assert.ok(has(await getInbox(pool, inMember)), "the bell too");
 
-      // ── Erasure (§3, §48.11) ──────────────────────────────────────────────────────────────
+      // ── Erasure (§3, §49.11) ──────────────────────────────────────────────────────────────
       await pool.query(`insert into campaign_dismissals (user_id, campaign_id) values ($1, $2)`, [outsider.userId, orgCampaign.id]);
       await pool.query(`update users set notify_campaigns = false where id = $1`, [outsider.userId]);
       await pool.query(`update campaigns set ended_by = $1, closing_note_by = $1, created_by = $1 where id = $2`, [outsider.userId, orgCampaign.id]);

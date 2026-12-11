@@ -7,6 +7,7 @@
 // Relative imports only (no `@/`) so the gated .dbtest.ts suites run under the plain node runner.
 import {
   BOARD_ADDED_SUBJECT,
+  affectedRemovedNotificationMessage,
   boardAddedEmailText,
   boardAddedMessage,
   boardChallengeSubmittedMessage,
@@ -16,6 +17,9 @@ import {
   commentMentionedSubject,
   formatChallengeNumber,
   formatSolutionNumber,
+  impactAskMessage,
+  impactAskSubject,
+  impactChangedMessage,
   inboxNote,
   invitationMessage,
   invitationPaidOffMessage,
@@ -27,6 +31,7 @@ import {
   teamDisplayText,
   type CampaignScope,
   type ChallengeVisibility,
+  type ImpactChange,
   type NotificationEventNumber,
   type NotificationTarget,
   type TeamMemberRow,
@@ -41,6 +46,7 @@ import {
   dispatchCoalescedAffected,
   dispatchCoalescedComment,
   dispatchCoalescedHype,
+  dispatchCoalescedImpact,
   dispatchCommentMention,
   dispatchEvent,
   dispatchInAppEvent,
@@ -53,6 +59,7 @@ import {
   getInnovationBoardUserIds,
   getNamespaceAdminUserIds,
   getNamespaceCommitteeUserIds,
+  getNamespaceOwnAdminUserIds,
   getOtherCommenterUserIds,
   type ClosedAsDuplicateNotification,
   type NotifyContext,
@@ -569,6 +576,33 @@ export async function notifyAffected(
   });
 }
 
+/**
+ * §12.1 event 33 (§41.11): an admin removed a person's "affects me too" mark — that person only, in
+ * the app only (an inbox row and no outbox row, so no e-mail and nothing for a digest), with no
+ * preference. The line names the challenge and never the admin; the reason rides on the row's second
+ * line. The usual drops apply: a deactivated or erased marker, or one who can no longer see the
+ * challenge, gets nothing — the mark is gone all the same. Called after the removal committed.
+ * Returns whether the row was written.
+ */
+export async function notifyAffectedRemoved(ctx: NotifyContext, challengeId: string, markerId: string, reason: string): Promise<boolean> {
+  const { rows } = await ctx.pool.query<{ number: string; title: string }>(`select c.number::text, c.title from challenges c where c.id = $1`, [challengeId]);
+  const item = rows[0];
+  if (!item) return false;
+  const number = formatChallengeNumber(item.number);
+  const written = await dispatchInAppEvent(ctx, { parentType: "challenge", parentId: challengeId }, [markerId], "affected_removed", {
+    message: affectedRemovedNotificationMessage(number, item.title),
+    // The bell's muted second line (§12.2) — plain text, quoted.
+    detail: `"${reason}"`,
+    link: itemHref(item.number),
+    parentType: "challenge",
+    parentId: challengeId,
+    number,
+    title: item.title,
+    reason,
+  });
+  return written > 0;
+}
+
 /** What caused an event-18 evaluation (§34.5): the challenge's opening (its first entry into
  *  `valid`), topics added while it is `valid`, or its visibility changing while it is `valid`. */
 export type TopicTrigger =
@@ -585,8 +619,8 @@ export type TopicTrigger =
  * followers who were already told about it (`topic_notices`) are left out up front.
  */
 export async function notifyTopicFollowers(ctx: NotifyContext, challengeId: string, trigger: TopicTrigger): Promise<void> {
-  // §48.9 decision 18: the campaign route (event 33) is evaluated first and writes the shared
-  // marker, so a person who follows both the campaign and a topic hears once — by event 33. A
+  // §49.9 decision 18: the campaign route (event 36) is evaluated first and writes the shared
+  // marker, so a person who follows both the campaign and a topic hears once — by event 36. A
   // re-tag is no campaign trigger. A failure there is logged and the topic route still runs.
   if (trigger.via === "opening" || trigger.via === "widened") {
     await notifyCampaignFollowers(ctx, challengeId, trigger).catch(logNotifyFailure("campaign notification failed"));
@@ -655,18 +689,18 @@ export async function notifyTopicFollowers(ctx: NotifyContext, challengeId: stri
   });
 }
 
-/** What caused an event-33 evaluation (§48.9): the challenge's opening, its visibility widening
+/** What caused an event-36 evaluation (§49.9): the challenge's opening, its visibility widening
  *  while it is `valid`, or an admin putting a `valid` challenge into a campaign. A re-tag
  *  (`topic_added`) is accepted for convenience and sends nothing. */
 export type CampaignTrigger = TopicTrigger | { via: "campaign_added" };
 
 /**
- * §12.1 event 33 (§48.9): tell the followers of the challenge's campaign that it is open for
+ * §12.1 event 36 (§49.9): tell the followers of the challenge's campaign that it is open for
  * solutions. Called after the triggering change committed — by notifyTopicFollowers for an opening
  * or a widening (so every path that fires event 18 fires this first), and by the admin's campaign
  * curation (detail page and bulk) with `campaign_added`. Sends nothing unless the challenge is
  * `valid`, not trashed, its namespace is not archived, and it is in a campaign; followers who were
- * already told about it — by event 18 or 33 (`topic_notices`) — are left out up front.
+ * already told about it — by event 18 or 36 (`topic_notices`) — are left out up front.
  */
 export async function notifyCampaignFollowers(ctx: NotifyContext, challengeId: string, trigger: CampaignTrigger): Promise<void> {
   if (trigger.via === "topic_added") return;
@@ -1013,6 +1047,66 @@ export async function notifyCommentMentioned(
 }
 
 /** Notification failures are logged, never thrown — the state change already committed. */
+// ── §48.9: impact tracking — events 31 and 32 ───────────────────────────────────────────
+
+interface ImpactSolutionRef {
+  number: string;
+  author_ids: string[];
+  challenge_id: string;
+  challenge_number: string;
+  challenge_title: string;
+  namespace_id: string;
+  assignee_id: string | null;
+}
+
+async function impactSolutionRef(ctx: NotifyContext, solutionId: string): Promise<ImpactSolutionRef | null> {
+  const { rows } = await ctx.pool.query<ImpactSolutionRef>(
+    `select s.number::text, ${solutionAuthorIdsSql("s")} as author_ids, c.id as challenge_id, c.number::text as challenge_number,
+            c.title as challenge_title, c.namespace_id, c.assignee_id
+       from solutions s join challenges c on c.id = s.challenge_id where s.id = $1`,
+    [solutionId],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * §12.1 event 31: a solution just became `implemented` and nobody has recorded what it delivered —
+ * the challenge's assignee and the solution's team, never the person who made the status change.
+ * The caller decides WHETHER (the store stamps `impact_asked_at`, so it is once per solution).
+ * Actionable: immediate, never digested, not mutable.
+ */
+export async function notifyImpactAsked(ctx: NotifyContext, solutionId: string): Promise<void> {
+  const row = await impactSolutionRef(ctx, solutionId);
+  if (!row) return;
+  const sol = formatSolutionNumber(row.number);
+  await dispatchEvent(ctx, { parentType: "solution", parentId: solutionId }, [row.assignee_id, ...row.author_ids], "impact_asked", {
+    message: impactAskMessage(sol, formatChallengeNumber(row.challenge_number), row.challenge_title),
+    subject: impactAskSubject(sol),
+    link: itemHref(row.challenge_number, row.number),
+  });
+}
+
+/**
+ * §12.1 event 32: a solution's impact was recorded, changed or cleared — the challenge's assignee
+ * and the admins of its namespace, never the actor, the solution's authors or platform admins as
+ * such. The line names nobody and carries no figures, so an anonymous author who recorded their own
+ * solution's impact stays anonymous (§48 decision 8).
+ */
+export async function notifyImpactChanged(ctx: NotifyContext, solutionId: string, change: ImpactChange): Promise<void> {
+  const row = await impactSolutionRef(ctx, solutionId);
+  if (!row) return;
+  const admins = await getNamespaceOwnAdminUserIds(ctx.pool, row.namespace_id);
+  await dispatchCoalescedImpact(ctx, [row.assignee_id, ...admins], {
+    solutionId,
+    challengeId: row.challenge_id,
+    message: impactChangedMessage(formatSolutionNumber(row.number), change),
+    link: itemHref(row.challenge_number, row.number),
+    challengeNumber: row.challenge_number,
+    challengeTitle: row.challenge_title,
+    solutionNumber: row.number,
+  });
+}
+
 export function logNotifyFailure(msg: string): (err: unknown) => void {
   return (err) => console.error(JSON.stringify({ level: "error", msg, error: String(err) }));
 }

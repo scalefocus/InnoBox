@@ -112,7 +112,7 @@ export * from "./hype.js";
 // §34 topics: the field limits, the tagging rules, the bulk outcomes and the event-18 copy
 // (client-safe, also at `@innobox/shared/topics`).
 export * from "./topics.js";
-// §48 campaigns: the field and date rules, the state, the cap, visibility, eligibility, the
+// §49 campaigns: the field and date rules, the state, the cap, visibility, eligibility, the
 // results rules, the notice copy and the closing-note prompt (client-safe, also at
 // `@innobox/shared/campaigns`).
 export * from "./campaigns.js";
@@ -177,3 +177,6 @@ export * from "./innovation-board.js";
 // §46 the implementation board: the columns, limits, query parser, moves, order and copy (client-safe,
 // also at `@innobox/shared/implementation-board`). The rows and the status change live in the web tier.
 export * from "./implementation-board.js";
+// §48 impact tracking: the ranges, the validation, who may record and clear, when a record counts,
+// the formatting and the copy (client-safe, also at `@innobox/shared/impact`).
+export * from "./impact.js";

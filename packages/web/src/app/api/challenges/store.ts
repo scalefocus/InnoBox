@@ -67,6 +67,10 @@ import {
   validateSolutionFields,
   viaAgentOf,
   withoutInnovationBoard,
+  currencyFromSetting,
+  mayClearImpact,
+  mayRecordImpact,
+  type ImpactView,
   type AccessEntryView,
   type AttachmentView,
   type ChallengeStatus,
@@ -101,6 +105,7 @@ import {
   writeLiveAwards,
 } from "../../../lib/gamification";
 import { recordInvitationPayoffs, type InvitationPayoff } from "../../../lib/invitation-payoffs";
+import { impactEnabledFromSetting } from "../../../lib/impact-settings";
 import {
   MentionCapError,
   areEligibleForMention,
@@ -166,7 +171,7 @@ export interface ChallengeListItem {
   impactAreaName: string;
   /** §34.6: the challenge's topics, alphabetical — retired ones included (`active: false`). */
   topics: TopicRef[];
-  /** §48.10: the challenge's campaign — null unless the viewer can see the campaign. */
+  /** §49.10: the challenge's campaign — null unless the viewer can see the campaign. */
   campaign: CampaignRef | null;
   status: ChallengeStatus;
   createdAt: string;
@@ -244,6 +249,17 @@ export interface SolutionListItem {
   attachments: AttachmentView[];
   /** §25.8 "via agent": null for the browser; the client name is masked on an anonymous item. */
   viaAgent: ViaAgent;
+  /** §48.12: the solution's recorded impact — absent when there is none or impact tracking is off.
+   *  It names nobody (§48 decision 8). */
+  impact?: ImpactView;
+  /** §48.3: the assignee, an author or an admin, while the solution is `implemented`. Absent while
+   *  impact tracking is off. */
+  canRecordImpact?: boolean;
+  /** §48.3: an admin of the challenge's namespace or a platform admin, under the same conditions. */
+  canClearImpact?: boolean;
+  /** §48.12: the platform currency, for a viewer who may record — the form labels its money fields
+   *  with it before any record exists. */
+  impactCurrency?: string;
 }
 
 /** `FeaturedDetailFields`: the §13.2 `featured` / `canFeature` (+ admin-only provenance). */
@@ -321,9 +337,9 @@ export interface ChallengeDetail extends ChallengeListItem, FeaturedDetailFields
   /** §34.3 Edit topics — the challenge's namespace admins and platform admins, in every status
    *  but the read-only trashed view. Curation, not a content edit. */
   canEditTopics: boolean;
-  /** §48.4 Edit campaign — the same people as Edit topics. */
+  /** §49.4 Edit campaign — the same people as Edit topics. */
   canEditCampaign: boolean;
-  /** §48.4: the author's edit form carries the campaign field (no campaign, or a running one the
+  /** §49.4: the author's edit form carries the campaign field (no campaign, or a running one the
    *  author can see); false shows the campaign as plain text or nothing. */
   canAuthorChangeCampaign: boolean;
   /** §42.3: Mark as duplicate — rules 1–3 (the actor and the status, not trashed, no open solution). */
@@ -360,7 +376,7 @@ export interface ChallengeRow {
   impact_area_name: string;
   /** §34.6: `json_agg` of the challenge's topics, alphabetical. */
   topics: TopicRef[];
-  /** §48: the campaign the challenge is in, raw — never sent without campaignRefFor. */
+  /** §49: the campaign the challenge is in, raw — never sent without campaignRefFor. */
   campaign_row: CampaignRowJson | null;
   client_name: string | null;
   /** Null for a challenge accepted from the public form (§24.6); the author columns are then null. */
@@ -437,6 +453,14 @@ interface SolutionRow {
   trashed_by_name: string | null;
   trash_reason: string | null;
   mcp_client_name: string | null;
+  /** §48: the recorded impact (null columns when there is none) and the two platform settings. */
+  impact_hours: number | null;
+  impact_cost: string | null;
+  impact_revenue: string | null;
+  impact_note: string | null;
+  impact_updated_at: Date | null;
+  impact_enabled: unknown;
+  impact_currency: unknown;
 }
 
 export const CHALLENGE_SELECT = `
@@ -495,7 +519,7 @@ function memberIds(team: readonly TeamMemberRow[] | null | undefined): string[] 
   return (team ?? []).map((m) => m.id);
 }
 
-/** A list item from a row. `viewer` decides whether the campaign chip shows (§48.10); without one
+/** A list item from a row. `viewer` decides whether the campaign chip shows (§49.10); without one
  *  (a path that sends no chip) the campaign reads as none — fail closed. */
 export function toListItem(row: ChallengeRow, viewer?: Viewer): ChallengeListItem {
   const authors = challengeAuthors(row);
@@ -604,7 +628,7 @@ export const CHALLENGE_VIS_COLS = `c.id, c.namespace_id, c.visibility, c.status,
             ${challengeAuthorIdsSql("c")} as author_ids, c.trashed_at is not null as trashed`;
 
 /** The columns isSolutionRowVisible needs, as the `solutions s join challenges c` reads name them. */
-interface SolutionVisibilityColumns {
+export interface SolutionVisibilityColumns {
   status: string;
   /** The solution's creator — provenance, and the one person an anonymous solution's reveal names. */
   author_id: string;
@@ -624,14 +648,14 @@ interface SolutionVisibilityColumns {
   challenge_trashed: boolean;
 }
 
-const SOLUTION_VISIBILITY_SELECT = `s.status, s.author_id, ${solutionAuthorIdsSql("s")} as author_ids, s.is_anonymous,
+export const SOLUTION_VISIBILITY_SELECT = `s.status, s.author_id, ${solutionAuthorIdsSql("s")} as author_ids, s.is_anonymous,
             c.id as challenge_id, c.namespace_id, c.visibility, c.status as challenge_status,
             ${challengeAuthorIdsSql("c")} as challenge_author_ids, c.assignee_id,
             s.trashed_at is not null as trashed, c.trashed_at is not null as challenge_trashed`;
 
 /** The solution counterpart: the parent challenge must be visible AND the solution itself (a
  *  `proposed` solution is narrower still, §4.3). */
-function isSolutionRowVisible(viewer: Viewer, row: SolutionVisibilityColumns): boolean {
+export function isSolutionRowVisible(viewer: Viewer, row: SolutionVisibilityColumns): boolean {
   const challengeVisible = canSeeChallenge(viewer, {
     id: row.challenge_id,
     namespaceId: row.namespace_id,
@@ -652,7 +676,7 @@ function isSolutionRowVisible(viewer: Viewer, row: SolutionVisibilityColumns): b
 /** §10.4: true when a by-number write must be refused because the item (or, for a solution, its
  *  challenge) is in the trash. Runs AFTER the visibility gate, so only a platform admin ever gets
  *  this answer (409); everyone else was already told "not found". */
-function isRowTrashed(row: { trashed: boolean; challenge_trashed?: boolean }): boolean {
+export function isRowTrashed(row: { trashed: boolean; challenge_trashed?: boolean }): boolean {
   return row.trashed || row.challenge_trashed === true;
 }
 
@@ -776,7 +800,7 @@ function toDetail(
     viaAgent: viaAgentOf(row.mcp_client_name, row.is_anonymous),
     // §34.3: curation by the item's admins; `isAdmin` is already false on a trashed challenge.
     canEditTopics: isAdmin,
-    // §48.4: the same curators as topics.
+    // §49.4: the same curators as topics.
     canEditCampaign: isAdmin,
     canAuthorChangeCampaign: isLiveMine && canAuthorEditChallenge(status) && authorMayChangeCampaign(viewer, row.campaign_row),
     // §42.5: the pointer, the note (only beside a visible original — it may name it) and the list of
@@ -868,6 +892,43 @@ function toSolutionItem(
     ...(isPlatformAdmin ? { trashed: toTrashInfo(row) } : {}),
     attachments,
     viaAgent: viaAgentOf(row.mcp_client_name, row.is_anonymous),
+    ...impactFields(row, viewer, challenge, { live, isAuthor: isMine }),
+  };
+}
+
+/** §48.12: the three impact fields of a solution — nothing at all while impact tracking is off. */
+function impactFields(
+  row: SolutionRow,
+  viewer: Viewer,
+  challenge: SolutionParentContext,
+  ctx: { live: boolean; isAuthor: boolean },
+): Pick<SolutionListItem, "impact" | "canRecordImpact" | "canClearImpact" | "impactCurrency"> {
+  if (!impactEnabledFromSetting(row.impact_enabled)) return {};
+  const access = {
+    enabled: true,
+    solutionStatus: row.status,
+    trashed: !ctx.live,
+    canSeeChallenge: true, // the item is only ever built for a viewer who can see it
+    isAssignee: challenge.assigneeId === viewer.userId,
+    isAuthor: ctx.isAuthor,
+    isAdmin: viewer.roles.isNamespaceAdmin(challenge.namespaceId),
+  };
+  const impact: ImpactView | undefined = row.impact_updated_at
+    ? {
+        hoursSavedPerYear: row.impact_hours,
+        costAvoidedPerYear: row.impact_cost === null ? null : Number(row.impact_cost),
+        revenuePerYear: row.impact_revenue === null ? null : Number(row.impact_revenue),
+        note: row.impact_note,
+        currency: currencyFromSetting(row.impact_currency),
+        updatedAt: row.impact_updated_at.toISOString(),
+      }
+    : undefined;
+  const canRecordImpact = mayRecordImpact(access);
+  return {
+    ...(impact ? { impact } : {}),
+    canRecordImpact,
+    canClearImpact: mayClearImpact(access) && impact !== undefined,
+    ...(canRecordImpact ? { impactCurrency: currencyFromSetting(row.impact_currency) } : {}),
   };
 }
 
@@ -906,9 +967,14 @@ async function fetchSolutionRows(db: Pool | PoolClient, challengeId: string, vie
             s.trashed_at, s.trash_reason, (select tu.display_name from users tu where tu.id = s.trashed_by) as trashed_by_name,
             (select count(*) from likes l where l.parent_type = 'solution' and l.parent_id = s.id) as like_count,
             exists(select 1 from likes lv where lv.parent_type = 'solution' and lv.parent_id = s.id and lv.user_id = $2) as liked_by_viewer,
-            exists(select 1 from follows fv where fv.parent_type = 'solution' and fv.parent_id = s.id and fv.user_id = $2) as followed_by_viewer
+            exists(select 1 from follows fv where fv.parent_type = 'solution' and fv.parent_id = s.id and fv.user_id = $2) as followed_by_viewer,
+            si.hours_saved_per_year as impact_hours, si.cost_avoided_per_year::text as impact_cost, si.revenue_per_year::text as impact_revenue,
+            si.note as impact_note, si.updated_at as impact_updated_at,
+            (select ps.value from platform_settings ps where ps.key = 'impact_enabled') as impact_enabled,
+            (select ps.value from platform_settings ps where ps.key = 'impact_currency') as impact_currency
        from solutions s
        join users u on u.id = s.author_id
+       left join solution_impacts si on si.solution_id = s.id
       where s.challenge_id = $1
       order by s.created_at asc`,
     [challengeId, viewerId],
@@ -1283,7 +1349,7 @@ export type CreateChallengeResult =
   | { status: "inactive_impact_area" }
   /** §34.3: the chosen topics break a tagging rule (→ 422). */
   | { status: "invalid_topics"; problem: TopicSetProblem }
-  /** §48.4: the chosen campaign is not open to this author for this namespace (→ 422). */
+  /** §49.4: the chosen campaign is not open to this author for this namespace (→ 422). */
   | { status: "invalid_campaign"; error: string }
   | { status: "attachments_not_clean" }
   | { status: "attachments_over_limit" }
@@ -1363,7 +1429,7 @@ export async function createChallenge(
     /** §41.2: the authors' estimate of how many people it affects, already parsed — null or absent
      *  when left empty. */
     affectedEstimate?: number | null;
-    /** §48.4: the optional campaign, already shape-checked (a uuid) — null or absent for none. */
+    /** §49.4: the optional campaign, already shape-checked (a uuid) — null or absent for none. */
     campaignId?: string | null;
   },
   via?: AgentSource,
@@ -1417,7 +1483,7 @@ export async function createChallenge(
   const topicCheck = topicIds.length > 0 ? await checkChallengeTopics(pool, topicIds, []) : null;
   if (topicCheck?.problem) return { status: "invalid_topics", problem: topicCheck.problem };
 
-  // §48.4: a campaign must be running now, visible to the author and eligible for the namespace —
+  // §49.4: a campaign must be running now, visible to the author and eligible for the namespace —
   // one answer for an unknown, a hidden, a scheduled and a closed one.
   const campaignId = input.campaignId ?? null;
   if (campaignId) {
@@ -1470,7 +1536,7 @@ export async function createChallenge(
         visibility: validated.value.visibility,
         isAnonymous: validated.value.isAnonymous,
         ...(topicIds.length > 0 ? { topicIds } : {}),
-        // §48.4: the author's campaign, when they picked one.
+        // §49.4: the author's campaign, when they picked one.
         ...(campaignId ? { campaignId } : {}),
         // §41.10: the authors' estimate, when they gave one.
         ...(affectedEstimate !== null ? { affectedEstimate } : {}),
@@ -1811,6 +1877,9 @@ export type SetSolutionStatusResult =
       /** §43.4: the mentions this move settled — everyone still pending once the solution is open
        *  to all who can see the challenge. Event 26 goes out after the commit. */
       mentioned: SettledMention[];
+      /** §48.9: this move entered `implemented` and the solution is asked for its impact — once
+       *  ever. Event 31 goes out after the commit. */
+      askImpact: boolean;
     }
   | { status: "not_found" }
   | { status: "trashed" }
@@ -2009,6 +2078,19 @@ export async function setSolutionStatus(
       // §43.4: every status change runs the check on the solution that moved. A sibling the §8.3
       // auto-close just closed as not_selected is closed, so it settles nobody.
       const mentioned = current.status !== newStatus ? await settlePendingMentions(client, current.id, resolveRoles) : [];
+      // §48.9 event 31: an entry into `implemented` asks for the impact once per solution — only
+      // while impact tracking is on and nothing is recorded. The stamp is what makes it once.
+      let askImpact = false;
+      if (newStatus === "implemented" && current.status !== newStatus) {
+        const asked = await client.query(
+          `update solutions s set impact_asked_at = now()
+            where s.id = $1 and s.impact_asked_at is null
+              and not exists (select 1 from solution_impacts si where si.solution_id = s.id)
+              and coalesce((select ps.value from platform_settings ps where ps.key = 'impact_enabled'), 'true'::jsonb) <> 'false'::jsonb`,
+          [current.id],
+        );
+        askImpact = (asked.rowCount ?? 0) > 0;
+      }
       const solutionRows = await fetchSolutionRows(client, current.challenge_id, actor.userId);
       const row = solutionRows.find((s) => s.id === current.id)!;
       return {
@@ -2019,6 +2101,7 @@ export async function setSolutionStatus(
         autoClose,
         payoffs,
         mentioned,
+        askImpact,
       };
     });
   } catch (err) {
@@ -2485,7 +2568,7 @@ export type EditChallengeResult =
   | { status: "inactive_impact_area" }
   /** §34.3: the chosen topics break a tagging rule (→ 422). */
   | { status: "invalid_topics"; problem: TopicSetProblem }
-  /** §48.4: the chosen campaign is not open to this author, or the current one has closed (→ 422). */
+  /** §49.4: the chosen campaign is not open to this author, or the current one has closed (→ 422). */
   | { status: "invalid_campaign"; error: string }
   | { status: "invalid"; error: string };
 
@@ -2513,7 +2596,7 @@ export async function editChallenge(
     topicIds?: string[];
     /** §41.2: the authors' estimate, already parsed — absent keeps the current one; null clears it. */
     affectedEstimate?: number | null;
-    /** §48.4: the campaign, already shape-checked — absent keeps it; null clears it. */
+    /** §49.4: the campaign, already shape-checked — absent keeps it; null clears it. */
     campaignId?: string | null;
     baseEditedAt: string | null;
   },
@@ -2579,7 +2662,7 @@ export async function editChallenge(
     diff.after.topicIds = [...nextTopics].sort();
   }
 
-  // §48.4: the campaign, in the edit window — only while there is none, or it is still running and
+  // §49.4: the campaign, in the edit window — only while there is none, or it is still running and
   // the author can see it. An author who can no longer see it has no field: the save leaves it.
   let nextCampaign = cur.campaign_id;
   if (input.campaignId !== undefined && input.campaignId !== cur.campaign_id) {

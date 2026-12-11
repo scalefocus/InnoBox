@@ -1,4 +1,4 @@
-// POST /api/campaigns/:id/end (INNOBOX_SPEC.md §48.3): a manager ends a running campaign now — its
+// POST /api/campaigns/:id/end (INNOBOX_SPEC.md §49.3): a manager ends a running campaign now — its
 // end becomes this moment and its results are published. 409 unless it is running (a closed
 // campaign is never reopened); 404 for one the caller cannot see; 403 for a viewer who does not
 // manage it. Audited `campaign.ended` (`trigger: "manual"`).

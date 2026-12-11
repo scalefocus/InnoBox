@@ -1,5 +1,5 @@
 "use client";
-// Home → Campaigns (INNOBOX_SPEC.md §48.5): the first section of the signed-in dashboard, above
+// Home → Campaigns (INNOBOX_SPEC.md §49.5): the first section of the signed-in dashboard, above
 // Featured — a banner for each running campaign the viewer can see and has not hidden, at most
 // three, as `GET /api/dashboard` sends them (already ordered and visibility-filtered, invariant 2).
 // A banner: the title (a link to the campaign's page), a namespace campaign's `/<slug>`, the

@@ -1,6 +1,6 @@
-// Unit tests for the §48.9 campaign sweep's pure halves: which notices a campaign is due at a given
-// moment (event 31 at the first running pass, stamped silently when first seen closed; event 32 at
-// 72 hours for a run of 7 days or more, never after End now; event 34 once closed), the payload and
+// Unit tests for the §49.9 campaign sweep's pure halves: which notices a campaign is due at a given
+// moment (event 34 at the first running pass, stamped silently when first seen closed; event 35 at
+// 72 hours for a run of 7 days or more, never after End now; event 37 once closed), the payload and
 // e-mail each notice carries, and the digest job's send-time campaign check. Live-DB behaviour is in
 // sweep.dbtest.ts.
 import { test } from "node:test";
@@ -35,16 +35,16 @@ test("planCampaignNotices: nothing while scheduled", () => {
   assert.deepEqual(planCampaignNotices(campaign(), at(-1)), { launched: null, closing: null, results: null });
 });
 
-test("planCampaignNotices: event 31 at the first running pass, once", () => {
+test("planCampaignNotices: event 34 at the first running pass, once", () => {
   assert.equal(planCampaignNotices(campaign(), at(0)).launched, "send");
   assert.equal(planCampaignNotices(campaign({ launch_notified_at: at(0) }), at(1)).launched, null);
 });
 
-test("planCampaignNotices: a campaign first seen closed stamps 31 and 32 silently and sends 34", () => {
+test("planCampaignNotices: a campaign first seen closed stamps 34 and 35 silently and sends 37", () => {
   assert.deepEqual(planCampaignNotices(campaign(), at(30)), { launched: "stamp", closing: "stamp", results: "send" });
 });
 
-test("planCampaignNotices: event 32 at 72 hours left, for a run of 7 days or more", () => {
+test("planCampaignNotices: event 35 at 72 hours left, for a run of 7 days or more", () => {
   const c = campaign({ launch_notified_at: T0 });
   assert.equal(planCampaignNotices(c, at(25.9)).closing, null, "more than 72 hours left");
   assert.equal(planCampaignNotices(c, at(26)).closing, "send", "exactly 72 hours left");
@@ -52,12 +52,12 @@ test("planCampaignNotices: event 32 at 72 hours left, for a run of 7 days or mor
   assert.equal(planCampaignNotices(campaign({ launch_notified_at: T0, closing_notified_at: at(26) }), at(27)).closing, null, "never twice");
 });
 
-test("planCampaignNotices: never event 32 after End now; event 34 then", () => {
+test("planCampaignNotices: never event 35 after End now; event 37 then", () => {
   const ended = campaign({ launch_notified_at: T0, ends_at: at(10), ended_by: "manager" });
   const plan = planCampaignNotices(ended, at(10.5));
   assert.equal(plan.closing, "stamp");
   assert.equal(plan.results, "send");
-  assert.equal(planCampaignNotices(campaign({ results_notified_at: at(30) }), at(31)).results, null, "event 34 once");
+  assert.equal(planCampaignNotices(campaign({ results_notified_at: at(30) }), at(31)).results, null, "event 37 once");
 });
 
 test("campaignAnnouncementDetail: summary, namespace for a namespace campaign, the end in UTC in the date order", () => {
@@ -99,7 +99,7 @@ test("campaignHeldRowOk: a held row about a namespace campaign is dropped once t
   assert.equal(campaignHeldRowOk(facts, null, member, at(1)), false, "a deleted campaign");
 });
 
-test("campaignHeldRowOk: a held event 32 is dropped once the campaign has closed", () => {
+test("campaignHeldRowOk: a held event 35 is dropped once the campaign has closed", () => {
   const facts = { kind: "campaign" as const, challengeNumber: "", challengeTitle: "", campaignId: "k", campaignTitle: "T", campaignEvent: "closing" as const };
   const org = { scope: "org" as const, namespaceId: null, startsAt: at(0), endsAt: at(20) };
   assert.equal(campaignHeldRowOk(facts, org, outsider, at(19)), true);

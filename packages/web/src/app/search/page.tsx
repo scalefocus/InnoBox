@@ -52,7 +52,7 @@ function SearchPageInner() {
     status: params.get("status") ?? "",
     impactAreaId: params.get("impactAreaId") ?? "",
     topicId: params.get("topic") ?? "",
-    // §48.10: the campaign filter, as the gallery's.
+    // §49.10: the campaign filter, as the gallery's.
     campaignId: params.get("campaign") ?? "",
     namespaceId: params.get("namespaceId") ?? "",
     authorName: params.get("authorName") ?? "",

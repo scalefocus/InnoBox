@@ -1,10 +1,10 @@
-// PUT /api/challenges/:number/campaign (INNOBOX_SPEC.md §48.4, §48.13): `{ campaignId | null }` — a
+// PUT /api/challenges/:number/campaign (INNOBOX_SPEC.md §49.4, §49.13): `{ campaignId | null }` — a
 // namespace admin of the challenge's namespace or a platform admin replaces its campaign. Curation,
 // not a content edit: neither updated_at nor edited_at moves; audited `challenge.campaign_changed`
 // (`via: "detail"`). 404 when the caller cannot see the challenge, the shared 409 on a trashed one
 // (§10.4), 403 for any other viewer, 422 for the eligibility rules (unknown, hidden or scheduled;
 // another namespace; a closed campaign the challenge was not created during). Putting a `valid`
-// challenge into a campaign tells the campaign's followers (§48.9 event 33, via `campaign_added`).
+// challenge into a campaign tells the campaign's followers (§49.9 event 36, via `campaign_added`).
 import { CAMPAIGN_ELIGIBILITY_MESSAGE, CAMPAIGN_MESSAGES } from "@innobox/shared";
 import { requireUser, resolveRolesForUser } from "@/lib/auth";
 import { pool } from "@/lib/db";

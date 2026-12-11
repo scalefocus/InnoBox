@@ -2,8 +2,8 @@
 // exposed at `@innobox/shared/notification-preferences` for the profile page). Six toggles,
 // default on, that remove a recipient from an event before any row is written: the three
 // follower-derived ones, §40.6's invitations to propose a solution and the one *Mentions* toggle
-// for mentions in solutions (§43.6, event 26) and in comments (§44.6, event 27), and §48.9's
-// *Campaign announcements* (events 31, 32) — the only
+// for mentions in solutions (§43.6, event 26) and in comments (§44.6, event 27), and §49.9's
+// *Campaign announcements* (events 34, 35) — the only
 // actionable events a person can mute, since anyone who can see a challenge may send one. The admin attention events and the other actionable author/assignee events are
 // never mutable.
 import { EMAIL_DELIVERY_MODES, isEmailDelivery, type EmailDelivery } from "./email-digest.js";

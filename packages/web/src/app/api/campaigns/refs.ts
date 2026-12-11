@@ -1,4 +1,4 @@
-// The campaign on a challenge, per viewer (INNOBOX_SPEC.md §48.10, §48.11): the raw columns the
+// The campaign on a challenge, per viewer (INNOBOX_SPEC.md §49.10, §49.11): the raw columns the
 // challenge reads select, the chip a viewer may see, the gallery/search filter, and the SQL twin of
 // canSeeCampaign every campaign list runs. A campaign the viewer cannot see reads as none —
 // `campaign: null`, and a filter by it matches nothing, exactly as an unknown id.
@@ -32,7 +32,7 @@ export function campaignRefFor(viewer: Pick<Viewer, "roles" | "orgVisibleOnly">,
   return { id: raw.id, title: raw.title, state: campaignState(c, now) };
 }
 
-/** §48.4: the author's edit form carries the field while there is no campaign, or the campaign is
+/** §49.4: the author's edit form carries the field while there is no campaign, or the campaign is
  *  still running and the author can see it. */
 export function authorMayChangeCampaign(viewer: Pick<Viewer, "roles" | "orgVisibleOnly">, raw: CampaignRowJson | null, now = new Date()): boolean {
   if (!raw) return true;
@@ -45,7 +45,7 @@ function namespacesWith(viewer: Pick<Viewer, "roles">, roles: readonly string[])
   return viewer.roles.grants.filter((g) => g.namespaceId !== null && roles.includes(g.role)).map((g) => g.namespaceId!);
 }
 
-/** The SQL twin of canSeeCampaign over `campaigns <alias>` (§48.2): scheduled — its managers;
+/** The SQL twin of canSeeCampaign over `campaigns <alias>` (§49.2): scheduled — its managers;
  *  started — its audience; platform admins see every one; an agent without restricted content
  *  sees org campaigns only. */
 export function campaignVisibilitySql(viewer: Pick<Viewer, "roles" | "orgVisibleOnly">, push: (v: unknown) => string, alias = "k"): string {
@@ -62,7 +62,7 @@ export function campaignVisibilitySql(viewer: Pick<Viewer, "roles" | "orgVisible
   return parts.length === 0 ? "true" : parts.join(" and ");
 }
 
-/** §48.10: the gallery's and search's campaign filter — the challenges in that campaign, only when
+/** §49.10: the gallery's and search's campaign filter — the challenges in that campaign, only when
  *  the viewer can see it (otherwise nothing, as for an unknown id). */
 export function pushCampaignFilter(
   filters: { campaignId?: string },

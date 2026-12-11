@@ -138,6 +138,21 @@ export async function getNamespaceAdminUserIds(db: Db, namespaceId: string): Pro
   return rows.map((r) => r.user_id);
 }
 
+/** §48.9 event 32: the admins of ONE namespace and nobody else — platform admins as such are not
+ *  on this route. Resolved from SCIM-synced membership + role_mappings (invariant 1). */
+export async function getNamespaceOwnAdminUserIds(db: Db, namespaceId: string): Promise<string[]> {
+  const { rows } = await db.query<{ user_id: string }>(
+    `select distinct gm.user_id
+       from group_members gm
+       join groups g on g.id = gm.group_id
+       join role_mappings rm on rm.group_external_id = g.external_id
+       join users u on u.id = gm.user_id and u.active and u.scrubbed_at is null
+      where rm.role = 'namespace_admin' and rm.namespace_id = $1`,
+    [namespaceId],
+  );
+  return rows.map((r) => r.user_id);
+}
+
 /** Every active platform admin, resolved the only way roles ever are (invariant 1): SCIM-synced
  *  group membership + role_mappings, plus the bootstrap group while it is configured. */
 export async function getPlatformAdminUserIds(db: Db, bootstrapAdminGroup: string | undefined = process.env.INNOBOX_BOOTSTRAP_ADMIN_GROUP): Promise<string[]> {
@@ -379,16 +394,17 @@ export async function dispatchCoalescedComment(
 }
 
 /** §12.1 read action: opening a challenge's page reads the viewer's unread comment rows — and,
- *  since §26.6, their unread "hyped" rows, since §34.5 their event-18 row (and since §48.9 its
- *  campaign twin, event 33), since §40.6 their
- *  event-22 invitations (the page shows them in its banner), since §41.6 their event-24 row and
- *  since §43.6 their event-26 mentions in its solutions and since §44.6 their event-27 mentions in
- *  its comments — for the challenge itself AND its solutions (the page shows both). A solution row carries its challenge in `challenge_id` (§5, migration
+ *  since §26.6, their unread "hyped" rows, since §34.5 their event-18 row (and since §49.9 its
+ *  campaign twin, event 36), since §40.6 their
+ *  event-22 invitations (the page shows them in its banner), since §41.6 their event-24 row, since
+ *  §41.11 their event-33 rows (a mark of theirs an admin removed), since §43.6 their event-26 mentions
+ *  in its solutions and since §44.6 their event-27 mentions in its comments — for the challenge
+ *  itself AND its solutions (the page shows both). A solution row carries its challenge in `challenge_id` (§5, migration
  *  0051), so one probe of the (user_id, challenge_id) unread index covers both. */
 export async function markCommentNotificationsReadForChallenge(db: Db, userId: string, challengeId: string): Promise<void> {
   await db.query(
     `update notifications set read_at = now()
-      where user_id = $1 and type in ('comment_posted', 'hyped', 'topic_challenge', 'campaign_challenge', 'invitation', 'affected', 'mentioned', 'mentioned_in_comment') and read_at is null and challenge_id = $2::uuid`,
+      where user_id = $1 and type in ('comment_posted', 'hyped', 'topic_challenge', 'campaign_challenge', 'invitation', 'affected', 'affected_removed', 'mentioned', 'mentioned_in_comment') and read_at is null and challenge_id = $2::uuid`,
     [userId, challengeId],
   );
 }
@@ -473,9 +489,9 @@ export async function dispatchTopicNotices(ctx: NotifyContext, notice: TopicNoti
   });
 }
 
-// ── §12.1 event 33 / §48.9: a new challenge in a followed campaign ────────────────────────
+// ── §12.1 event 36 / §49.9: a new challenge in a followed campaign ────────────────────────
 
-/** One event-33 trigger, as the dispatch needs it. */
+/** One event-36 trigger, as the dispatch needs it. */
 export interface CampaignNotice {
   challenge: { id: string; number: string; title: string; namespaceSlug: string; /** Masked per §9. */ author: string };
   campaign: { id: string; title: string; scope: CampaignScope; namespaceId: string | null; startsAt: Date; endsAt: Date };
@@ -488,7 +504,7 @@ export interface CampaignNotice {
   previousVisibility?: ChallengeVisibility;
 }
 
-/** Of the candidates, who event 33 reaches: the campaign and the challenge both visible now (and,
+/** Of the candidates, who event 36 reaches: the campaign and the challenge both visible now (and,
  *  for a widening, the challenge not visible before). Pure — the dbtests and the unit tests pin it. */
 export function campaignNoticeAudience(
   candidates: readonly string[],
@@ -507,7 +523,7 @@ export function campaignNoticeAudience(
 }
 
 /**
- * Event 33 delivery (§48.9), the campaign twin of event 18: it shares the `topic_notices` marker,
+ * Event 36 delivery (§49.9), the campaign twin of event 18: it shares the `topic_notices` marker,
  * so at most one of the two ever reaches a person about a challenge. Of the candidate followers, the
  * actor and the authors are dropped, then the deactivated and erased (§12.1), then everyone who
  * cannot see the campaign or the challenge now (invariant 2) — and, for a widening, everyone who
@@ -559,7 +575,7 @@ export async function dispatchCampaignNotices(ctx: NotifyContext, notice: Campai
       rows.map((r) => r.user_id),
       "campaign_challenge",
       payload,
-      { event: 33, facts: { kind: "campaign_challenge", challengeNumber: number, challengeTitle: title, campaignId: campaign.id, campaignTitle: campaign.title } },
+      { event: 36, facts: { kind: "campaign_challenge", challengeNumber: number, challengeTitle: title, campaignId: campaign.id, campaignTitle: campaign.title } },
     );
     return rows.length;
   });
@@ -645,6 +661,50 @@ export async function dispatchCoalescedHype(ctx: NotifyContext, authorIds: reado
     if (rows[0]?.inserted) {
       await writeOutbox(ctx.pool, userId, "hyped", payload, rows[0].id, slots.get(userId), hold);
     }
+  }
+}
+
+// ── §12.1 event 32 / §48.9: coalesced "impact changed" notifications ────────────────────
+
+export interface ImpactChangedNotification {
+  /** The solution — the coalescing key. */
+  solutionId: string;
+  /** The challenge whose page shows it. */
+  challengeId: string;
+  /** The line for this change; it names nobody and carries no figures (§48 decision 8). */
+  message: string;
+  link: string;
+  /** For the digest line — digits only. */
+  challengeNumber: string;
+  challengeTitle: string;
+  solutionNumber: string;
+}
+
+/**
+ * Event 32 delivery: one UNREAD inbox row per recipient per solution, replaced in place by every
+ * further change while unread (the 0067 partial unique index), with ONE outbox row — the e-mail
+ * goes out with the first change and is not re-sent until the row is read. The usual drops apply
+ * (the actor, a deactivated or erased recipient, an item they can no longer see). No per-event
+ * preference; the outbox row is held for a recipient on a digest.
+ */
+export async function dispatchCoalescedImpact(ctx: NotifyContext, candidates: readonly (string | null)[], n: ImpactChangedNotification): Promise<void> {
+  const recipients = await finalRecipients(ctx, { parentType: "solution", parentId: n.solutionId }, candidates);
+  const hold: DigestHold = {
+    event: 32,
+    facts: { kind: "impact", challengeNumber: n.challengeNumber, challengeTitle: n.challengeTitle, solutionNumber: n.solutionNumber },
+  };
+  const slots = await digestSlots(ctx.pool, recipients, hold);
+  const payload = { message: n.message, link: n.link, parentType: "solution" as const, parentId: n.solutionId, challengeId: n.challengeId };
+  for (const userId of recipients) {
+    const { rows } = await ctx.pool.query<{ id: string; inserted: boolean }>(
+      `insert into notifications (user_id, type, payload) values ($1, 'impact_changed', $2::jsonb)
+       on conflict (user_id, (payload->>'parentId'))
+         where read_at is null and type = 'impact_changed'
+       do update set payload = excluded.payload, created_at = now()
+       returning id, (xmax = 0) as inserted`,
+      [userId, JSON.stringify(payload)],
+    );
+    if (rows[0]?.inserted) await writeOutbox(ctx.pool, userId, "impact_changed", payload, rows[0].id, slots.get(userId), hold);
   }
 }
 
@@ -836,7 +896,7 @@ export async function deleteCommentMentionNotifications(db: Db, commentId: strin
 }
 
 /**
- * An in-app-only event (§12.1 event 23, §40.6): the usual drops — the actor, the deactivated and
+ * An in-app-only event (§12.1 events 23 and 31, §40.6, §41.11): the usual drops — the actor, the deactivated and
  * erased, anyone outside the item's visibility — then the inbox rows and NO outbox row, so there is
  * no e-mail and nothing for a digest. No preference gates it. Returns how many rows were written.
  */

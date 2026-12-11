@@ -9,7 +9,7 @@
 // `orgVisibleOnly`, honoured by canSeeChallenge and the SQL predicate), the client name on writes
 // (§25.8), and the response shaping below — people by display name only, an anonymous author as
 // "Anonymous", a `url` back to the browser on every challenge and solution. Item text is returned
-// in plain fields, never merged into a description (§25.4 "content is data"). Campaigns (§48.10)
+// in plain fields, never merged into a description (§25.4 "content is data"). Campaigns (§49.10)
 // ride on the existing tools only — reference data, the submit/edit `campaignId`, the search filter
 // and the `campaign` on hits and details — and a namespace campaign is restricted content: while it
 // is off for agents the viewer's `orgVisibleOnly` hides it from every result and refuses it as unknown.
@@ -23,6 +23,10 @@ import {
   COMMENT_BODY_MAX,
   COST_VS_BENEFITS_MAX,
   DESCRIPTION_MAX,
+  IMPACT_COPY,
+  IMPACT_HOURS_MAX,
+  IMPACT_MONEY_MAX,
+  IMPACT_NOTE_MAX,
   SOLUTION_STATUSES,
   TITLE_MAX,
   TOPIC_SET_ERROR,
@@ -32,6 +36,8 @@ import {
   isChallengeStatus,
   parseAffectedEstimate,
   parseBaseEditedAt,
+  parseBaseUpdatedAt,
+  parseImpactInput,
   parseTopicIds,
   AFFECTED_HEADCOUNT_MAX,
   AFFECTED_HEADCOUNT_MIN,
@@ -59,6 +65,7 @@ import {
   type Viewer,
 } from "../../app/api/challenges/store";
 import { getSolutionByNumber } from "../../app/api/solutions/store";
+import { recordImpact } from "../../app/api/solutions/impact";
 import { createComment, listComments } from "../../app/api/comments/store";
 import { autoFollow, follow, unfollow } from "../../app/api/follows/store";
 import { searchChallengePage } from "../../app/api/search/store";
@@ -74,6 +81,7 @@ import {
   notifyChallengeResubmitted,
   notifyChallengeSubmitted,
   notifyCommentPosted,
+  notifyImpactChanged,
   notifyMentioned,
   notifySolutionProposed,
   notifySolutionResubmitted,
@@ -194,7 +202,7 @@ function uuidArg(args: Record<string, unknown>, key: string, required = false): 
   return value;
 }
 
-/** §48.10: `campaignId` — undefined when absent, null when cleared (an edit only), else an id from
+/** §49.10: `campaignId` — undefined when absent, null when cleared (an edit only), else an id from
  *  innobox_get_reference_data. Whether the campaign is open to the person is the store's check. */
 function campaignIdArg(args: Record<string, unknown>, allowNull: boolean): string | null | undefined {
   if (args.campaignId === undefined) return undefined;
@@ -248,7 +256,7 @@ async function parentId(ctx: ToolContext, args: Record<string, unknown>, key = "
   return { type, id: await resolveVisibleParent(ctx.pool, ctx.viewer, type, number) };
 }
 
-/** §48.10 reference data: the running campaigns the person can see — a namespace campaign only
+/** §49.10 reference data: the running campaigns the person can see — a namespace campaign only
  *  while restricted content is shared with agents (`orgVisibleOnly` hides it otherwise). */
 async function referenceCampaigns(ctx: ToolContext): Promise<Record<string, unknown>[]> {
   const running = await pickableCampaigns(ctx.pool, ctx.viewer);
@@ -311,7 +319,7 @@ export const TOOLS: readonly ToolDef[] = [
           namespaceId: uuidArg(args, "namespaceId"),
           impactAreaId: uuidArg(args, "impactAreaId"),
           topicId: uuidArg(args, "topicId")?.toLowerCase(),
-          // §48.10: a campaign the person cannot see filters to nothing, as an unknown id.
+          // §49.10: a campaign the person cannot see filters to nothing, as an unknown id.
           campaignId: uuidArg(args, "campaign")?.toLowerCase(),
         },
         mine: bool(args, "mine") ?? false,
@@ -331,7 +339,7 @@ export const TOOLS: readonly ToolDef[] = [
             namespace: c.namespaceSlug,
             impactArea: c.impactAreaName,
             topics: c.topics.map((t) => t.name),
-            // §48.10: null unless the person can see the campaign.
+            // §49.10: null unless the person can see the campaign.
             campaign: c.campaign,
             author: person(c.author),
             authors: people(c.authors),
@@ -364,7 +372,7 @@ export const TOOLS: readonly ToolDef[] = [
           visibility: c.visibility,
           impactArea: c.impactAreaName,
           topics: c.topics.map((t) => t.name),
-          // §48.10: null unless the person can see the campaign.
+          // §49.10: null unless the person can see the campaign.
           campaign: c.campaign,
           clientName: c.clientName,
           author: person(c.author),
@@ -408,7 +416,7 @@ export const TOOLS: readonly ToolDef[] = [
     name: "get_solution",
     title: "Get a solution",
     description:
-      "One solution in full: description, cost vs benefits, status, authors, dates (editedAt is what innobox_edit_solution needs), attachments' metadata, canEdit, canResubmit and its parent challenge.",
+      "One solution in full: description, cost vs benefits, status, authors, dates (editedAt is what innobox_edit_solution needs), attachments' metadata, canEdit, canResubmit and its parent challenge. While impact tracking is on, also impact — what the implemented solution delivers each year (its updatedAt is what innobox_record_impact needs) — and canRecordImpact.",
     readOnly: true,
     bucket: "search",
     inputSchema: { type: "object", properties: { number: NUMBER_SCHEMA("Solution") }, required: ["number"], additionalProperties: false },
@@ -433,6 +441,9 @@ export const TOOLS: readonly ToolDef[] = [
           attachments: attachmentMeta(s.attachments),
           canEdit: s.canEdit,
           canResubmit: s.canResubmit,
+          // §48.8: absent while impact tracking is off; `impact` absent when nothing is recorded.
+          ...(s.impact ? { impact: s.impact } : {}),
+          ...(s.canRecordImpact !== undefined ? { canRecordImpact: s.canRecordImpact } : {}),
           challenge: { number: detail.challenge.number, title: detail.challenge.title, status: detail.challenge.status, url: challengeUrl(ctx, detail.challenge.number) },
           url: solutionUrl(ctx, detail.challenge.number, s.number),
         },
@@ -555,6 +566,9 @@ export const TOOLS: readonly ToolDef[] = [
           notifications: inbox.notifications.map((n) => ({
             type: n.type,
             message: n.message,
+            // §12.2: the row's second line, when it has one — the reason an admin gave for removing
+            // the caller's "affects me too" mark (§41.8), or the note on an invitation.
+            ...(n.detail ? { detail: n.detail } : {}),
             read: n.read,
             createdAt: n.createdAt,
             url: n.link.startsWith("/") ? `${ctx.baseUrl}${n.link}` : null,
@@ -648,7 +662,7 @@ export const TOOLS: readonly ToolDef[] = [
           similarAcknowledged: parseSimilarAcknowledged(args.similarAcknowledged),
           topicIds: topicIdsArg(args) ?? [],
           affectedEstimate: affectedEstimateArg(args) ?? null,
-          // §48.4: checked by the store — running, visible to the person (restricted content
+          // §49.4: checked by the store — running, visible to the person (restricted content
           // honoured) and eligible for the namespace, or refused with the same 422 as unknown.
           campaignId: campaignIdArg(args, false) ?? null,
         },
@@ -781,7 +795,7 @@ export const TOOLS: readonly ToolDef[] = [
           ...(args.topicIds !== undefined && args.topicIds !== null ? { topicIds: topicIdsArg(args) } : {}),
           // §41.8: absent keeps the authors' estimate; null clears it.
           ...(args.affectedEstimate !== undefined ? { affectedEstimate: affectedEstimateArg(args) } : {}),
-          // §48.4: absent keeps the campaign; null clears it; an id picks another running one.
+          // §49.4: absent keeps the campaign; null clears it; an id picks another running one.
           ...(args.campaignId !== undefined ? { campaignId: campaignIdArg(args, true) } : {}),
           baseEditedAt,
         },
@@ -879,6 +893,56 @@ export const TOOLS: readonly ToolDef[] = [
           return fail(409, result.reason === "solution_cap" ? MENTION_MESSAGES.solutionCap : MENTION_MESSAGES.dailyCap);
         case "invalid":
           return fail(400, result.error);
+      }
+    },
+  },
+  {
+    name: "record_impact",
+    title: "Record a solution's impact",
+    description:
+      "Records, or replaces, what an implemented solution delivers each year: hours saved, costs avoided and revenue won (whole numbers; money in the platform currency innobox_get_solution names), and a short note. At least one figure is required; a figure left out is empty. Only the challenge's assignee, the solution's authors and admins may record, and only while the solution is implemented. When an impact already exists, pass baseUpdatedAt — impact.updatedAt from innobox_get_solution. It cannot remove an impact.",
+    readOnly: false,
+    bucket: "mutation",
+    inputSchema: {
+      type: "object",
+      properties: {
+        number: NUMBER_SCHEMA("Solution"),
+        hoursSavedPerYear: { type: ["integer", "null"], minimum: 1, maximum: IMPACT_HOURS_MAX },
+        costAvoidedPerYear: { type: ["integer", "null"], minimum: 1, maximum: IMPACT_MONEY_MAX },
+        revenuePerYear: { type: ["integer", "null"], minimum: 1, maximum: IMPACT_MONEY_MAX },
+        note: { type: ["string", "null"], maxLength: IMPACT_NOTE_MAX },
+        baseUpdatedAt: {
+          type: ["string", "null"],
+          description: "impact.updatedAt as innobox_get_solution returned it; leave out when no impact is recorded yet. A stale value is refused: someone changed it since.",
+        },
+      },
+      required: ["number"],
+      additionalProperties: false,
+    },
+    async run(ctx, args) {
+      const number = itemNumber(args, "number", "SOL");
+      const base = parseBaseUpdatedAt(args.baseUpdatedAt);
+      if (!base.ok) throw new ArgError(base.error);
+      const current = await getSolutionByNumber(ctx.pool, ctx.viewer, number);
+      if (!current) return NOT_FOUND("solution");
+      const parsed = parseImpactInput(args);
+      if (!parsed.ok) return fail(422, parsed.error);
+      const result = await recordImpact(ctx.pool, ctx.viewer, number, parsed.value, base.value, via(ctx));
+      switch (result.status) {
+        case "ok":
+          if (result.change !== "unchanged") {
+            await notifyImpactChanged(notifyCtx(ctx), result.solutionId, result.change).catch(logNotifyFailure("impact notification failed"));
+          }
+          return { ok: true, data: { number: current.solution.number, impact: result.impact, url: solutionUrl(ctx, current.challenge.number, number) } };
+        case "trashed": // §10.4: an agent never sees the trash, so it reads as missing
+        case "not_found": // also the answer while impact tracking is off
+          return NOT_FOUND("solution");
+        case "forbidden":
+          return fail(403, IMPACT_COPY.forbidden);
+        case "not_implemented":
+          return fail(409, IMPACT_COPY.notImplemented);
+        case "stale":
+          return fail(409, IMPACT_COPY.stale);
       }
     },
   },
