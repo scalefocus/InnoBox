@@ -1,7 +1,7 @@
-// The campaign sweep (INNOBOX_SPEC.md §49.9): a leader-only, pure-database pass every 60 s that
-// writes the three campaign notices nobody's action causes — event 34 (a campaign started), event
-// 35 (it closes soon) and event 37 (it closed: see the results). No sweep ever changes a campaign's
-// state; the state follows the dates (§49.2), and this job only tells people.
+// The campaign sweep (INNOBOX_SPEC.md §50.9): a leader-only, pure-database pass every 60 s that
+// writes the three campaign notices nobody's action causes — event 35 (a campaign started), event
+// 36 (it closes soon) and event 38 (it closed: see the results). No sweep ever changes a campaign's
+// state; the state follows the dates (§50.2), and this job only tells people.
 //
 // Each notice goes out ONCE per campaign. The campaign's row is locked, the due notices are decided
 // from its current dates, and their stamps (`launch_notified_at`, `closing_notified_at`,
@@ -31,7 +31,7 @@ import {
   type DigestFacts,
 } from "@innobox/shared";
 
-/** Every 60 s (§49.9). */
+/** Every 60 s (§50.9). */
 export const CAMPAIGN_SWEEP_INTERVAL_MS = 60_000;
 
 export interface CampaignSweepSummary {
@@ -84,23 +84,23 @@ export function planCampaignNotices(c: SweepCampaign, now: Date): CampaignNotice
   const state = campaignState(run, now);
   const plan: CampaignNoticePlan = { launched: null, closing: null, results: null };
   if (c.launch_notified_at === null) {
-    // Event 34 at the first pass that finds it running; one that closed before the sweep saw it
+    // Event 35 at the first pass that finds it running; one that closed before the sweep saw it
     // running sends none — its stamp is claimed so it is never looked at again.
     if (state === "running") plan.launched = "send";
     else if (state === "closed") plan.launched = "stamp";
   }
   if (c.closing_notified_at === null) {
-    // Event 35 once, at 72 h or less, for a run of 7 days or more; never after End now. A campaign
+    // Event 36 once, at 72 h or less, for a run of 7 days or more; never after End now. A campaign
     // that closes unsent is stamped, so a later change can never send it.
     if (isClosingSoonDue({ ...run, endedEarly: c.ended_by !== null }, now)) plan.closing = "send";
     else if (state === "closed") plan.closing = "stamp";
   }
-  // Event 37 at the first pass after the end, by date or by End now.
+  // Event 38 at the first pass after the end, by date or by End now.
   if (c.results_notified_at === null && state === "closed") plan.results = "send";
   return plan;
 }
 
-/** The e-mail's lines under the message (§49.9): the summary, the namespace of a namespace
+/** The e-mail's lines under the message (§50.9): the summary, the namespace of a namespace
  *  campaign, and the end in UTC in the platform's date order. Never the description. */
 export function campaignAnnouncementDetail(c: Pick<SweepCampaign, "summary" | "scope" | "namespace_slug" | "ends_at">, us: boolean): string {
   return [
@@ -110,8 +110,8 @@ export function campaignAnnouncementDetail(c: Pick<SweepCampaign, "summary" | "s
   ].join("\n");
 }
 
-/** The inbox and outbox payload of one notice. Events 34 and 35 close with the preference note
- *  (linked to the profile); event 37 carries the title and the link, and no figure. */
+/** The inbox and outbox payload of one notice. Events 35 and 36 close with the preference note
+ *  (linked to the profile); event 38 carries the title and the link, and no figure. */
 export function campaignNoticePayload(c: SweepCampaign, event: CampaignEvent, us: boolean): Record<string, unknown> {
   const link = `${CAMPAIGNS_PATH}/${c.id}`;
   const base = { link, campaignId: c.id, title: c.title };
@@ -139,7 +139,7 @@ const STAMP_COLUMN: Record<CampaignEvent, string> = {
 };
 
 /** Over a user id expression `uid`: may this person see the campaign once it has started — its
- *  audience, or a platform admin (§49.2)? `$scope`, `$ns` and `$bootstrap` are parameter markers. */
+ *  audience, or a platform admin (§50.2)? `$scope`, `$ns` and `$bootstrap` are parameter markers. */
 function inAudienceSql(uid: string, scope: string, ns: string, bootstrap: string): string {
   return `(${scope}::text = 'org' or exists (
       select 1 from group_members gm join groups g on g.id = gm.group_id
@@ -150,8 +150,8 @@ function inAudienceSql(uid: string, scope: string, ns: string, bootstrap: string
               or (${bootstrap}::text is not null and g.external_id = ${bootstrap}::text))))`;
 }
 
-/** Events 34 and 35: the audience at this moment, less anyone with Campaign announcements off,
- *  less the creator for event 34, less the deactivated and erased. */
+/** Events 35 and 36: the audience at this moment, less anyone with Campaign announcements off,
+ *  less the creator for event 35, less the deactivated and erased. */
 async function announcementRecipients(db: PoolClient, c: SweepCampaign, event: "launched" | "closing", bootstrap: string | null): Promise<string[]> {
   const { rows } = await db.query<{ id: string }>(
     `select u.id from users u
@@ -163,7 +163,7 @@ async function announcementRecipients(db: PoolClient, c: SweepCampaign, event: "
   return rows.map((r) => r.id);
 }
 
-/** Event 37: every member of the team of every challenge in the campaign that is not in the trash,
+/** Event 38: every member of the team of every challenge in the campaign that is not in the trash,
  *  and every follower — each only if they can see the campaign now and are active and not erased —
  *  less the manager who ended it early. No preference. */
 async function resultsRecipients(db: PoolClient, c: SweepCampaign, bootstrap: string | null): Promise<string[]> {

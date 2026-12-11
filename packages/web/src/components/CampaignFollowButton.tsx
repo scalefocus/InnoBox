@@ -1,5 +1,5 @@
 "use client";
-// The Follow button for a campaign (INNOBOX_SPEC.md §49.8) — on a started campaign's page and its
+// The Follow button for a campaign (INNOBOX_SPEC.md §50.8) — on a started campaign's page and its
 // row on `/campaigns`. The same button as a topic's (§34.4): *Follow*, or *Following* while followed
 // (and *Unfollow* on hover or focus then), `aria-pressed`, and it sets the wanted state through
 // POST /api/campaigns/:id/follow, so a repeated click is harmless. Following is silent. The flip

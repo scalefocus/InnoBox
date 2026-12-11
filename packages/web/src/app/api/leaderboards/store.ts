@@ -32,7 +32,7 @@
 // given after it. A like by a member of the item's team counts for nobody, as for the points.
 // Solutions implemented keeps its `status_changed_at`, which always follows the join.
 import type { Pool } from "pg";
-import type { LeaderboardMetric, LeaderboardWindow } from "@innobox/shared";
+import { yearBounds, type LeaderboardMetric, type LeaderboardWindow } from "@innobox/shared";
 
 export interface LeaderboardEntry {
   userId: string;
@@ -64,7 +64,20 @@ export async function getLeaderboard(
   window: LeaderboardWindow,
   limit: number = LEADERBOARD_SIZE,
 ): Promise<LeaderboardEntry[]> {
-  const since = windowStart(window);
+  return rankedBoard(pool, metric, windowStart(window), null, limit);
+}
+
+/**
+ * §49.6: a calendar year's board — exactly the §13.3 rule with the year as the window [start, end).
+ * Never served as a board: the year in review reads only the caller's own place from it.
+ */
+export async function getYearLeaderboard(pool: Pool, metric: LeaderboardMetric, year: number, limit: number = LEADERBOARD_SIZE): Promise<LeaderboardEntry[]> {
+  const { start, end } = yearBounds(year);
+  return rankedBoard(pool, metric, start, end, limit);
+}
+
+/** The §13.3 ranking over contributions in [since, until); either bound may be open (null). */
+async function rankedBoard(pool: Pool, metric: LeaderboardMetric, since: Date | null, until: Date | null, limit: number): Promise<LeaderboardEntry[]> {
 
   let sql: string;
   switch (metric) {
@@ -76,7 +89,7 @@ export async function getLeaderboard(
           join challenges c on c.id = s.challenge_id
          where s.status = 'implemented' and s.is_anonymous = false
            and ${CHALLENGE_ORG_VISIBLE}
-           and ($1::timestamptz is null or s.status_changed_at >= $1)
+           and ($1::timestamptz is null or s.status_changed_at >= $1) and ($3::timestamptz is null or s.status_changed_at < $3)
          group by sa.user_id`;
       break;
     case "challenges_submitted":
@@ -85,7 +98,7 @@ export async function getLeaderboard(
           from challenges c
           join challenge_authors ca on ca.challenge_id = c.id
          where c.is_anonymous = false and ${CHALLENGE_ORG_VISIBLE} and c.status not in ('rejected', 'duplicate')
-           and ($1::timestamptz is null or greatest(c.created_at, ca.added_at) >= $1)
+           and ($1::timestamptz is null or greatest(c.created_at, ca.added_at) >= $1) and ($3::timestamptz is null or greatest(c.created_at, ca.added_at) < $3)
          group by ca.user_id`;
       break;
     case "solutions_proposed":
@@ -96,7 +109,7 @@ export async function getLeaderboard(
           join challenges c on c.id = s.challenge_id
          where s.is_anonymous = false and ${SOLUTION_ORG_VISIBLE} and s.status <> 'rejected'
            and ${CHALLENGE_ORG_VISIBLE}
-           and ($1::timestamptz is null or greatest(s.created_at, sa.added_at) >= $1)
+           and ($1::timestamptz is null or greatest(s.created_at, sa.added_at) >= $1) and ($3::timestamptz is null or greatest(s.created_at, sa.added_at) < $3)
          group by sa.user_id`;
       break;
     case "points":
@@ -110,7 +123,7 @@ export async function getLeaderboard(
           left join challenges c on gl.item_type = 'challenge' and c.id = gl.item_id
           left join solutions s on gl.item_type = 'solution' and s.id = gl.item_id
           left join challenges sc on sc.id = s.challenge_id
-         where ($1::timestamptz is null or gl.occurred_at >= $1)
+         where ($1::timestamptz is null or gl.occurred_at >= $1) and ($3::timestamptz is null or gl.occurred_at < $3)
            and (
              gl.item_type is null
              or (gl.item_type = 'challenge' and ${CHALLENGE_ORG_VISIBLE})
@@ -131,7 +144,7 @@ export async function getLeaderboard(
              where l.parent_type = 'challenge'
                and c.is_anonymous = false and ${CHALLENGE_ORG_VISIBLE} and c.status not in ('rejected', 'duplicate')
                and not exists (select 1 from challenge_authors lm where lm.challenge_id = c.id and lm.user_id = l.user_id)
-               and ($1::timestamptz is null or l.created_at >= $1)
+               and ($1::timestamptz is null or l.created_at >= $1) and ($3::timestamptz is null or l.created_at < $3)
             union all
             select sa.user_id, l.created_at as liked_at
               from likes l
@@ -142,7 +155,7 @@ export async function getLeaderboard(
                and s.is_anonymous = false and ${SOLUTION_ORG_VISIBLE} and s.status <> 'rejected'
                and ${CHALLENGE_ORG_VISIBLE}
                and not exists (select 1 from solution_authors lm where lm.solution_id = s.id and lm.user_id = l.user_id)
-               and ($1::timestamptz is null or l.created_at >= $1)
+               and ($1::timestamptz is null or l.created_at >= $1) and ($3::timestamptz is null or l.created_at < $3)
           ) contributions
          group by user_id`;
       break;
@@ -154,7 +167,7 @@ export async function getLeaderboard(
        join users u on u.id = t.user_id
       order by t.cnt desc, t.first_at asc, t.user_id asc
       limit $2`,
-    [since, limit],
+    [since, limit, until],
   );
   return rows.map((r) => ({ userId: r.user_id, displayName: r.display_name, active: r.active, scrubbed: r.scrubbed, count: r.cnt }));
 }
@@ -172,6 +185,17 @@ export function getCachedLeaderboard(pool: Pool, metric: LeaderboardMetric, wind
   const entries = getLeaderboard(pool, metric, window);
   boardCache.set(key, { at: Date.now(), entries });
   entries.catch(() => boardCache.delete(key)); // never cache a failure
+  return entries;
+}
+
+/** §49.6: a year's board, cached as the leaderboard's are (key `metric:year:Y`). */
+export function getCachedYearLeaderboard(pool: Pool, metric: LeaderboardMetric, year: number): Promise<LeaderboardEntry[]> {
+  const key = `${metric}:year:${year}`;
+  const hit = boardCache.get(key);
+  if (hit && Date.now() - hit.at < BOARD_CACHE_MS) return hit.entries;
+  const entries = getYearLeaderboard(pool, metric, year);
+  boardCache.set(key, { at: Date.now(), entries });
+  entries.catch(() => boardCache.delete(key));
   return entries;
 }
 

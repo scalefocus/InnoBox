@@ -619,8 +619,8 @@ export type TopicTrigger =
  * followers who were already told about it (`topic_notices`) are left out up front.
  */
 export async function notifyTopicFollowers(ctx: NotifyContext, challengeId: string, trigger: TopicTrigger): Promise<void> {
-  // §49.9 decision 18: the campaign route (event 36) is evaluated first and writes the shared
-  // marker, so a person who follows both the campaign and a topic hears once — by event 36. A
+  // §50.9 decision 18: the campaign route (event 37) is evaluated first and writes the shared
+  // marker, so a person who follows both the campaign and a topic hears once — by event 37. A
   // re-tag is no campaign trigger. A failure there is logged and the topic route still runs.
   if (trigger.via === "opening" || trigger.via === "widened") {
     await notifyCampaignFollowers(ctx, challengeId, trigger).catch(logNotifyFailure("campaign notification failed"));
@@ -689,18 +689,18 @@ export async function notifyTopicFollowers(ctx: NotifyContext, challengeId: stri
   });
 }
 
-/** What caused an event-36 evaluation (§49.9): the challenge's opening, its visibility widening
+/** What caused an event-37 evaluation (§50.9): the challenge's opening, its visibility widening
  *  while it is `valid`, or an admin putting a `valid` challenge into a campaign. A re-tag
  *  (`topic_added`) is accepted for convenience and sends nothing. */
 export type CampaignTrigger = TopicTrigger | { via: "campaign_added" };
 
 /**
- * §12.1 event 36 (§49.9): tell the followers of the challenge's campaign that it is open for
+ * §12.1 event 37 (§50.9): tell the followers of the challenge's campaign that it is open for
  * solutions. Called after the triggering change committed — by notifyTopicFollowers for an opening
  * or a widening (so every path that fires event 18 fires this first), and by the admin's campaign
  * curation (detail page and bulk) with `campaign_added`. Sends nothing unless the challenge is
  * `valid`, not trashed, its namespace is not archived, and it is in a campaign; followers who were
- * already told about it — by event 18 or 36 (`topic_notices`) — are left out up front.
+ * already told about it — by event 18 or 37 (`topic_notices`) — are left out up front.
  */
 export async function notifyCampaignFollowers(ctx: NotifyContext, challengeId: string, trigger: CampaignTrigger): Promise<void> {
   if (trigger.via === "topic_added") return;

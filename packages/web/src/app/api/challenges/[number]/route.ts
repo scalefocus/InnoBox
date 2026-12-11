@@ -124,7 +124,7 @@ async function handlePUT(req: Request, context: { params: Promise<{ number: stri
   // §41.2: present replaces the authors' estimate (null clears it); absent keeps it.
   const estimate = body.affectedEstimate === undefined ? null : parseAffectedEstimate(body.affectedEstimate);
   if (estimate && !estimate.ok) return Response.json({ error: estimate.error, code: "invalid_headcount" }, { status: 422 });
-  // §49.4: present replaces the campaign (null clears it); absent leaves it as it is.
+  // §50.4: present replaces the campaign (null clears it); absent leaves it as it is.
   const campaignId = parseCampaignIdField(body.campaignId, CAMPAIGN_MESSAGES.notOpen);
   if (!campaignId.ok) return Response.json({ error: campaignId.error }, { status: 422 });
 

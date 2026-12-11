@@ -27,7 +27,7 @@
 // Topics (§34.3): an optional picker of up to three active topics, absent while there are none.
 // A topic change is a form edit like any other — it re-arms the duplicate check.
 //
-// Campaign (§49.4): directly after topics, *No campaign* and the running campaigns open to the
+// Campaign (§50.4): directly after topics, *No campaign* and the running campaigns open to the
 // chosen namespace; absent while there are none. `?campaign=<id>` (a banner's or a campaign page's
 // Submit a challenge) preselects it and, for a namespace campaign, its namespace. A namespace change
 // that leaves the choice ineligible resets it with a muted line. The server checks again.
@@ -115,7 +115,7 @@ export default function NewChallengePage() {
   const [coAuthorNote, setCoAuthorNote] = useState<string | null>(null);
   const [topics, setTopics] = useState<TopicTag[]>([]);
   const topicOptions = useActiveTopics();
-  // §49.4: the running campaigns the author can see; the field offers those the namespace is
+  // §50.4: the running campaigns the author can see; the field offers those the namespace is
   // eligible for, and is absent while there are none.
   const [pickable, setPickable] = useState<PickableCampaign[]>([]);
   const [campaignId, setCampaignId] = useState("");
@@ -155,7 +155,7 @@ export default function NewChallengePage() {
     });
   }, []);
 
-  // §49.4: the campaigns open for challenges, and a banner's or campaign page's `?campaign=<id>` —
+  // §50.4: the campaigns open for challenges, and a banner's or campaign page's `?campaign=<id>` —
   // chosen with, for a namespace campaign, its namespace. An id that is unknown, not visible or
   // not running is simply not among them, and is ignored.
   useEffect(() => {
@@ -183,7 +183,7 @@ export default function NewChallengePage() {
     };
   }, []);
 
-  // §49.4: a namespace change that leaves the chosen campaign ineligible resets the field.
+  // §50.4: a namespace change that leaves the chosen campaign ineligible resets the field.
   const changeNamespace = (next: string) => {
     setNamespaceId(next);
     if (campaignId && !eligiblePickable(pickable, next).some((c) => c.id === campaignId)) {

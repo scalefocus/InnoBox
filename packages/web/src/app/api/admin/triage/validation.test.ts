@@ -112,7 +112,7 @@ test("parseBulkAssignBody: rejects an array over the 500-item cap (DoS guard)", 
   assert.equal(parseBulkAssignBody({ numbers, assigneeUserId: null }).ok, false);
 });
 
-test("parseTriageFilters: the §49.10 campaign filter — a campaign id or 'none'", () => {
+test("parseTriageFilters: the §50.10 campaign filter — a campaign id or 'none'", () => {
   const id = "4b0c8a3e-2f1d-4c6b-9a7e-1d2c3b4a5f60";
   assert.deepEqual(parseTriageFilters(new URLSearchParams(`campaign=${id.toUpperCase()}`)), { ok: true, value: { campaignId: id } });
   assert.deepEqual(parseTriageFilters(new URLSearchParams("campaign=none")), { ok: true, value: { campaignId: "none" } });

@@ -1,4 +1,4 @@
-// Live-DB integration test (gated) for §49 campaigns (INNOBOX_SPEC.md §49.13), the store layer:
+// Live-DB integration test (gated) for §50 campaigns (INNOBOX_SPEC.md §50.13), the store layer:
 //   • create / change / end / delete with RBAC — a platform admin, a namespace admin, a `global`
 //     namespace admin and a member — audited; an archived namespace refused;
 //   • the running cap — three overlapping organization-wide runs, then a fourth refused; a second
@@ -98,7 +98,7 @@ test(
         return r.id;
       };
 
-      // ── Create, RBAC (§49.3) ──────────────────────────────────────────────────────────────
+      // ── Create, RBAC (§50.3) ──────────────────────────────────────────────────────────────
       assert.equal((await campaigns.createCampaign(pool, member, { scope: "org", namespaceId: null, ...input("M", 0, 10) })).status, "forbidden");
       assert.equal((await campaigns.createCampaign(pool, member, { scope: "namespace", namespaceId: nsId, ...input("M", 0, 10) })).status, "forbidden");
       assert.equal((await campaigns.createCampaign(pool, nsAdmin, { scope: "org", namespaceId: null, ...input("N", 0, 10) })).status, "forbidden");
@@ -124,7 +124,7 @@ test(
       assert.ok(creatable.namespaces.some((n) => n.id === nsId) && !creatable.namespaces.some((n) => n.id === globalId), "never global");
       assert.equal((await campaigns.creatableScopes(pool, member)).namespaces.length, 0);
 
-      // ── The cap (§49.3) ───────────────────────────────────────────────────────────────────
+      // ── The cap (§50.3) ───────────────────────────────────────────────────────────────────
       const orgA = created(await campaigns.createCampaign(pool, platform, { scope: "org", namespaceId: null, ...input("OrgA", 0, 30) }));
       created(await campaigns.createCampaign(pool, platform, { scope: "org", namespaceId: null, ...input("OrgB", 5, 35) }));
       created(await campaigns.createCampaign(pool, platform, { scope: "org", namespaceId: null, ...input("OrgC", 10, 40) }));
@@ -147,7 +147,7 @@ test(
       ]);
       assert.deepEqual(race.map((r) => r.status).sort(), ["conflict", "ok"]);
 
-      // ── Change (§49.3) ────────────────────────────────────────────────────────────────────
+      // ── Change (§50.3) ────────────────────────────────────────────────────────────────────
       assert.equal((await campaigns.patchCampaign(pool, member, nsSched, { title: "x" })).status, "not_found", "a scheduled campaign does not exist for its audience");
       assert.equal((await campaigns.patchCampaign(pool, outsider, nsSched, { title: "x" })).status, "not_found");
       assert.equal((await campaigns.patchCampaign(pool, globalAdmin, orgA, { title: "x" })).status, "not_found", "scheduled: managers only");
@@ -159,7 +159,7 @@ test(
       });
       assert.equal((await campaigns.patchCampaign(pool, platform, nsSched, { summary: "Platform admins manage it too" })).status, "ok");
 
-      // ── A scheduled campaign is invisible to its audience (§49.2) ─────────────────────────
+      // ── A scheduled campaign is invisible to its audience (§50.2) ─────────────────────────
       assert.equal(await campaigns.loadVisibleCampaign(pool, member, nsSched), null);
       assert.equal(await campaigns.getCampaignDetail(pool, member, nsSched, 0), null);
       const memberList = await campaigns.listCampaignsForViewer(pool, member, 0);
@@ -192,7 +192,7 @@ test(
       const orgFunnel = await insert("OrgFunnel", "org", null, -30, -22);
       const orgShort = await insert("OrgShort", "org", null, -1, 4);
 
-      // ── A namespace campaign is restricted (§49.1 decision 10) ────────────────────────────
+      // ── A namespace campaign is restricted (§50.1 decision 10) ────────────────────────────
       assert.equal(await campaigns.loadVisibleCampaign(pool, outsider, nsRun), null);
       assert.equal(await campaigns.getCampaignDetail(pool, outsider, nsRun, 0), null);
       assert.ok(await campaigns.getCampaignDetail(pool, member, nsRun, 0));
@@ -202,7 +202,7 @@ test(
       assert.deepEqual(await campaigns.setCampaignFollow(pool, member, nsRun, true), { status: "ok", value: true });
       assert.deepEqual(await campaigns.setCampaignFollow(pool, member, nsRun, true), { status: "ok", value: true }, "a repeated click is harmless");
 
-      // ── The author's pick on submit (§49.4) ───────────────────────────────────────────────
+      // ── The author's pick on submit (§50.4) ───────────────────────────────────────────────
       const create = (title: string, opts: { ns?: string; visibility?: "org" | "namespace"; campaignId?: string | null; anonymous?: boolean; as?: Who } = {}) =>
         store.createChallenge(pool, opts.as ?? author, {
           impactAreaId: internal.id,
@@ -242,7 +242,7 @@ test(
       assert.ok(asOutsider, "the org-visible challenge is readable");
       assert.equal(asOutsider?.campaign, null, "but the namespace campaign's chip is not");
 
-      // ── The author's edit window (§49.4) ──────────────────────────────────────────────────
+      // ── The author's edit window (§50.4) ──────────────────────────────────────────────────
       const chB = await mustCreate("Editable");
       const edit = (campaignId: string | null | undefined) =>
         store.editChallenge(pool, author, chB.num, {
@@ -274,7 +274,7 @@ test(
           baseEditedAt: baseEdited,
         });
 
-      // ── End now (§49.3) ───────────────────────────────────────────────────────────────────
+      // ── End now (§50.3) ───────────────────────────────────────────────────────────────────
       assert.equal((await campaigns.endCampaign(pool, member, orgShort)).status, "forbidden", "a viewer who does not manage it");
       assert.equal((await campaigns.endCampaign(pool, nsAdmin, orgShort)).status, "forbidden", "a namespace admin does not manage an org campaign");
       assert.deepEqual(await campaigns.endCampaign(pool, nsAdmin, nsSched), { status: "conflict", error: CAMPAIGN_MESSAGES.notRunning });
@@ -293,7 +293,7 @@ test(
         assert.equal(keep.challenge.canAuthorChangeCampaign, false);
       }
 
-      // ── Admin curation (§49.4) ────────────────────────────────────────────────────────────
+      // ── Admin curation (§50.4) ────────────────────────────────────────────────────────────
       const chC = await mustCreate("Curated");
       assert.equal((await campaigns.setChallengeCampaign(pool, author, chC.num, nsRun, "detail")).status, "forbidden", "the author is not an admin");
       assert.equal((await campaigns.setChallengeCampaign(pool, outsider, chC.num, nsRun, "detail")).status, "not_found");
@@ -326,7 +326,7 @@ test(
       assert.equal(removed.status, "ok");
       assert.deepEqual((await audited("challenge.campaign_changed", chC.id)).at(-1)?.after, { to: null, via: "detail" });
 
-      // ── Delete (§49.3) ────────────────────────────────────────────────────────────────────
+      // ── Delete (§50.3) ────────────────────────────────────────────────────────────────────
       const chE = await mustCreate("Trashed");
       await pool.query(`update challenges set created_at = (select starts_at + interval '1 day' from campaigns where id = $2) where id = $1`, [chE.id, orgClosed]);
       assert.equal((await campaigns.setChallengeCampaign(pool, platform, chE.num, orgClosed, "detail")).status, "ok");
@@ -343,7 +343,7 @@ test(
       assert.equal((await pool.query(`select 1 from campaign_dismissals where campaign_id = $1`, [doomed])).rows.length, 0);
       assert.deepEqual((await audited("campaign.deleted", doomed))[0]?.after, { followerCount: 1, trigger: "manual" });
 
-      // ── Archiving a namespace (§49.3) ─────────────────────────────────────────────────────
+      // ── Archiving a namespace (§50.3) ─────────────────────────────────────────────────────
       const archRun = await insert("ArchRun", "namespace", archNsId, -1, 5);
       const archSched = await insert("ArchSched", "namespace", archNsId, 2, 9);
       assert.equal((await patchNamespace(pool, archNsId, { archived: true }, nsAdmin.userId)).status, "ok");
@@ -357,7 +357,7 @@ test(
         error: CAMPAIGN_MESSAGES.archivedNamespace,
       });
 
-      // ── Home's banners (§49.5) ────────────────────────────────────────────────────────────
+      // ── Home's banners (§50.5) ────────────────────────────────────────────────────────────
       assert.deepEqual(await campaigns.setCampaignHidden(pool, member, orgRunHidden, true), { status: "ok", value: true });
       const banners = await campaigns.dashboardCampaigns(pool, member);
       assert.ok(banners.length <= HOME_CAMPAIGNS_MAX, "at most three");
@@ -381,7 +381,7 @@ test(
       assert.equal((await campaigns.getCampaignDetail(pool, nsAdmin, nsRun, 0))?.followerCount, 1, "a manager sees a bare count");
       assert.equal((await campaigns.getCampaignDetail(pool, member, nsRun, 0))?.followerCount, undefined);
 
-      // ── Results for two viewers (§49.7) ───────────────────────────────────────────────────
+      // ── Results for two viewers (§50.7) ───────────────────────────────────────────────────
       const f1 = await mustCreate("Funnel named");
       const f2 = await mustCreate("Funnel anonymous", { visibility: "namespace", anonymous: true });
       for (const f of [f1, f2]) {
@@ -404,7 +404,7 @@ test(
       assert.equal(outside?.challenges.length, 1);
       assert.equal((await campaigns.getCampaignDetail(pool, member, nsRun, 0))?.results, null, "no results while running");
 
-      // ── The closing note (§49.7) ──────────────────────────────────────────────────────────
+      // ── The closing note (§50.7) ──────────────────────────────────────────────────────────
       assert.equal((await campaigns.setCampaignNote(pool, nsAdmin, orgFunnel, "x")).status, "forbidden");
       assert.equal((await campaigns.setCampaignNote(pool, platform, orgRun, "x")).status, "conflict", "closed only");
       assert.equal((await campaigns.setCampaignNote(pool, platform, orgFunnel, "Thanks, all.")).status, "ok");

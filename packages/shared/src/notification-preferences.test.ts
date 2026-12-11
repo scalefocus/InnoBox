@@ -18,7 +18,7 @@ test("the column map is fixed and complete", () => {
     followedSolutions: "notify_followed_solutions",
     invitations: "notify_invitations", // §40.6: an actionable event a person can mute…
     mentions: "notify_mentions", // …and §43.6 / §44.6: mentions, in solutions (26) and comments (27)
-    campaigns: "notify_campaigns", // …and §49.9: campaign announcements (34, 35)
+    campaigns: "notify_campaigns", // …and §50.9: campaign announcements (35, 36)
   });
   assert.equal(isNotificationPreference("followedStatus"), true);
   assert.equal(isNotificationPreference("invitations"), true);

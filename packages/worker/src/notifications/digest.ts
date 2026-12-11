@@ -89,8 +89,8 @@ export interface HeldCampaign {
 }
 
 /**
- * §49.9 Digests: whether a held row about a campaign still goes in, as far as the campaign is
- * concerned — the campaign still exists and the recipient can see it now, and a held event 35
+ * §50.9 Digests: whether a held row about a campaign still goes in, as far as the campaign is
+ * concerned — the campaign still exists and the recipient can see it now, and a held event 36
  * ("closes soon") is dropped once the campaign has closed. Rows about no campaign pass. Pure.
  */
 export function campaignHeldRowOk(facts: DigestFacts, campaign: HeldCampaign | null, roles: RoleSet, now: Date): boolean {
@@ -268,8 +268,8 @@ export async function runDigestSweep(
       const dropped: string[] = [];
       for (const row of held) {
         // §38.8 event 20 names no item: there is nothing to re-check, only the read and gone rules.
-        // §49.9: events 34, 35 and 37 name a campaign and no item — the campaign's own check is
-        // the visibility test; event 36 passes both its challenge's and its campaign's.
+        // §50.9: events 35, 36 and 38 name a campaign and no item — the campaign's own check is
+        // the visibility test; event 37 passes both its challenge's and its campaign's.
         const facts = row.payload.digest;
         const aboutCampaign = facts?.kind === "campaign" || facts?.kind === "campaign_challenge";
         const visible =

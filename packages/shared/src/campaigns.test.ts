@@ -1,4 +1,4 @@
-// §49 campaign rules (INNOBOX_SPEC.md §49.2–§49.9, §49.13 unit list).
+// §50 campaign rules (INNOBOX_SPEC.md §50.2–§50.9, §50.13 unit list).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

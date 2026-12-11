@@ -49,6 +49,7 @@ import { startWebhookSweeps } from "./webhooks/deliver.js";
 import { startTriageAssistSweeps } from "./ai/triage.js";
 import { runGamificationBackfill } from "./gamification/backfill.js";
 import { TRASH_PURGE_INTERVAL_MS, runTrashPurgeSweep } from "./trash/purge.js";
+import { YEAR_IN_REVIEW_CHECK_MS, createDailyAnnouncer } from "./year-in-review/announce.js";
 import { runPublicIntakeRetention } from "./public-intake/retention.js";
 import { CAMPAIGN_SWEEP_INTERVAL_MS, runCampaignSweep } from "./campaigns/sweep.js";
 
@@ -174,6 +175,7 @@ let housekeepingInterval: NodeJS.Timeout | null = null;
 let systemLogAlertInterval: NodeJS.Timeout | null = null;
 let trashPurgeInterval: NodeJS.Timeout | null = null;
 let campaignInterval: NodeJS.Timeout | null = null;
+let yearInReviewInterval: NodeJS.Timeout | null = null;
 let stopWebhookSweeps: (() => void) | null = null;
 let stopTriageAssistSweeps: (() => void) | null = null;
 
@@ -314,7 +316,7 @@ const leaderElection = startLeaderElection(dbUrl, {
     void runTrashPurge();
     trashPurgeInterval = setInterval(runTrashPurge, TRASH_PURGE_INTERVAL_MS);
 
-    // §49.9 campaign sweep (every 60 s): events 34, 35 and 37, each once per campaign, claimed by
+    // §50.9 campaign sweep (every 60 s): events 35, 36 and 38, each once per campaign, claimed by
     // its stamp in the transaction that writes the rows. Pure DB work.
     const runCampaigns = async () => {
       try {
@@ -328,6 +330,20 @@ const leaderElection = startLeaderElection(dbUrl, {
     };
     void runCampaigns();
     campaignInterval = setInterval(runCampaigns, CAMPAIGN_SWEEP_INTERVAL_MS);
+
+    // §49.8 the year in review announcement (event 34): checked every 15 minutes, run once per UTC
+    // day at the first pass at or after 06:00, inside the 1 December – 31 January window. Pure DB.
+    const announceYear = createDailyAnnouncer(pool);
+    const runYearInReview = async () => {
+      try {
+        const summary = await announceYear();
+        if (summary?.people) console.log(JSON.stringify({ level: "info", msg: "year in review announced", ...summary }));
+      } catch (err) {
+        console.error(JSON.stringify({ level: "error", msg: "year in review announcement failed", error: String(err) }));
+      }
+    };
+    void runYearInReview();
+    yearInReviewInterval = setInterval(runYearInReview, YEAR_IN_REVIEW_CHECK_MS);
 
     // §12.4 channel-webhook delivery sweep (30 s) + 30-day trim (hourly). Pure DB + outbound HTTPS.
     stopWebhookSweeps = startWebhookSweeps(pool, { onSweep: recordWebhookSweep });
@@ -489,6 +505,10 @@ const leaderElection = startLeaderElection(dbUrl, {
       clearInterval(housekeepingInterval);
       housekeepingInterval = null;
     }
+    if (yearInReviewInterval) {
+      clearInterval(yearInReviewInterval);
+      yearInReviewInterval = null;
+    }
     if (trashPurgeInterval) {
       clearInterval(trashPurgeInterval);
       trashPurgeInterval = null;
@@ -520,6 +540,7 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
     if (systemLogAlertInterval) clearInterval(systemLogAlertInterval);
     if (trashPurgeInterval) clearInterval(trashPurgeInterval);
     if (campaignInterval) clearInterval(campaignInterval);
+    if (yearInReviewInterval) clearInterval(yearInReviewInterval);
     stopWebhookSweeps?.();
     stopTriageAssistSweeps?.();
     await leaderElection.stop();

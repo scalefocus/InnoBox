@@ -138,14 +138,18 @@ export const NOTIFICATION_TYPES = [
   // per removal, in-app only (no outbox row), like invitation_paid_off. Carries the admin's reason
   // and never their name.
   "affected_removed",
-  // §12.1 events 34 / 35 / 37 / §49.9: a campaign launched, closes soon, or closed with results —
-  // written once per campaign by the worker's campaign sweep; follower-type (digestable). 34 and 35
-  // are muted by the Campaign announcements preference; 37 has none. Rows carry the campaign in
+  // §12.1 event 34 / §49.8: your year in review is ready — one per person per year, written by the
+  // worker's daily announcement job. Immediate, never digested, not mutable; names no item and no
+  // number.
+  "year_in_review",
+  // §12.1 events 35 / 36 / 38 / §50.9: a campaign launched, closes soon, or closed with results —
+  // written once per campaign by the worker's campaign sweep; follower-type (digestable). 35 and 36
+  // are muted by the Campaign announcements preference; 38 has none. Rows carry the campaign in
   // `notifications.campaign_id` for the read-time gate.
   "campaign_launched",
   "campaign_closing",
   "campaign_results",
-  // §12.1 event 36 / §49.9: a challenge in a campaign the recipient follows opened for solutions —
+  // §12.1 event 37 / §50.9: a challenge in a campaign the recipient follows opened for solutions —
   // the campaign twin of event 18, sharing its `topic_notices` marker; digestable.
   "campaign_challenge",
 ] as const;

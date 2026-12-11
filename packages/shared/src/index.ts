@@ -112,7 +112,7 @@ export * from "./hype.js";
 // §34 topics: the field limits, the tagging rules, the bulk outcomes and the event-18 copy
 // (client-safe, also at `@innobox/shared/topics`).
 export * from "./topics.js";
-// §49 campaigns: the field and date rules, the state, the cap, visibility, eligibility, the
+// §50 campaigns: the field and date rules, the state, the cap, visibility, eligibility, the
 // results rules, the notice copy and the closing-note prompt (client-safe, also at
 // `@innobox/shared/campaigns`).
 export * from "./campaigns.js";
@@ -180,3 +180,8 @@ export * from "./implementation-board.js";
 // §48 impact tracking: the ranges, the validation, who may record and clear, when a record counts,
 // the formatting and the copy (client-safe, also at `@innobox/shared/impact`).
 export * from "./impact.js";
+
+// §49 the year in review: the calendar, the nothing-at-zero rule, highlights, ranks and copy
+// (client-safe, also at `@innobox/shared/year-in-review`), and the counting SQL both tiers share.
+export * from "./year-in-review.js";
+export * from "./year-in-review-db.js";

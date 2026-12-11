@@ -214,7 +214,7 @@ export async function getOwnProfile(pool: Pool, viewer: Viewer): Promise<OwnProf
       followedSolutions: userRow.notify_followed_solutions,
       invitations: userRow.notify_invitations, // §40.6
       mentions: userRow.notify_mentions, // §43.6
-      campaigns: userRow.notify_campaigns, // §49.9
+      campaigns: userRow.notify_campaigns, // §50.9
     },
     surveysEnabled: userRow.surveys_enabled,
     featureIdeasNamed: userRow.feature_ideas_named,

@@ -59,7 +59,7 @@ export interface TriageRow {
   impactAreaName: string;
   /** §34.6: the challenge's topics, alphabetical — retired ones included (`active: false`). */
   topics: TopicRef[];
-  /** §49.10: the challenge's campaign — null unless the admin can see the campaign. */
+  /** §50.10: the challenge's campaign — null unless the admin can see the campaign. */
   campaign: CampaignRef | null;
   namespaceSlug: string;
   assigneeDisplayName: string | null;
@@ -94,7 +94,7 @@ export interface TriageFilters {
   number?: string;
   /** §34.6: a topic's id, or "none" for challenges with no topic. */
   topicId?: string | "none";
-  /** §49.10: a campaign's id, or "none" for challenges in no campaign the admin can see. */
+  /** §50.10: a campaign's id, or "none" for challenges in no campaign the admin can see. */
   campaignId?: string | "none";
   /** §41.5: absent means newest first. Carried here so the export follows the queue's order. */
   sort?: TriageSort;
@@ -157,7 +157,7 @@ function buildTriageQuery(viewer: Viewer, filters: TriageFilters): { whereClause
   } else if (filters.topicId) {
     conditions.push(`exists (select 1 from challenge_topics ct where ct.challenge_id = c.id and ct.topic_id = ${push(filters.topicId)})`);
   }
-  // §49.10, §49.11: a campaign the admin cannot see reads as none — "No campaign" includes it, and
+  // §50.10, §50.11: a campaign the admin cannot see reads as none — "No campaign" includes it, and
   // filtering by its id matches nothing, exactly as an unknown id.
   if (filters.campaignId === "none") {
     conditions.push(`not exists (select 1 from campaigns k where k.id = c.campaign_id and ${campaignVisibilitySql(viewer, push)})`);

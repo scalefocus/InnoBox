@@ -1,5 +1,5 @@
 "use client";
-// The New campaign and Edit campaign form (INNOBOX_SPEC.md §49.2, §49.3). The scope — a platform
+// The New campaign and Edit campaign form (INNOBOX_SPEC.md §50.2, §50.3). The scope — a platform
 // admin chooses Organization-wide or a namespace, a namespace admin one of their namespaces, and a
 // single choice shows as fixed text — exists on create only: it never changes. The start and the end
 // are each a date and a time in the manager's own time zone, sent as UTC instants (invariant 10);

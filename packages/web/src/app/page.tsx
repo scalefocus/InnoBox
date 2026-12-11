@@ -17,6 +17,7 @@ import { CHALLENGE_STATUS_LABEL, SOLUTION_STATUS_LABEL } from "./challenges/stat
 import { FeaturedChallenges, type FeaturedChallengeCard } from "@/components/FeaturedChallenges";
 import { HypedThisWeek, type HypedBoard } from "@/components/Hype";
 import { CampaignBanners, type HomeCampaign } from "@/components/CampaignBanners";
+import { YIR_COPY, homeCardTitle, yearPath } from "@innobox/shared/year-in-review";
 import { ImpactTotals } from "@/components/Impact";
 import { IMPACT_COPY, type ImpactTotals as ImpactTotalsData } from "@innobox/shared/impact";
 
@@ -32,11 +33,13 @@ interface SpotlightSolution {
 }
 
 interface DashboardData {
-  /** §49.5: the running campaigns the viewer can see and has not hidden — at most three, ordered. */
+  /** §50.5: the running campaigns the viewer can see and has not hidden — at most three, ordered. */
   campaigns?: HomeCampaign[];
   featured: FeaturedChallengeCard[];
   /** §26.5 "Hyped this week" — null while hype is off. */
   hyped?: HypedBoard | null;
+  /** §49.7 the year in review card — set only while it is due. */
+  yearInReview?: { year: number } | null;
   kpis: {
     challenges: Record<string, number>;
     solutions: Record<string, number>;
@@ -90,7 +93,8 @@ export default function HomePage() {
 function Dashboard({ data }: { data: DashboardData | null }) {
   return (
     <>
-      {/* §49.5: the first section of the dashboard, above Featured; absent with no banner. */}
+      {data?.yearInReview && <YearInReviewCard year={data.yearInReview.year} />}
+      {/* §50.5: the first section of the dashboard, above Featured; absent with no banner. */}
       <CampaignBanners items={data?.campaigns ?? []} />
       <FeaturedChallenges items={data?.featured ?? []} />
       <HypedThisWeek board={data?.hyped} />
@@ -276,6 +280,23 @@ function DevSignInPanel() {
         Dev sign-in
       </button>
     </form>
+  );
+}
+
+/** §49.7: above Featured while the year in review is due; opening the page removes it. */
+function YearInReviewCard({ year }: { year: number }) {
+  return (
+    <div className="card card-pad reveal yir-home" data-testid="yir-home-card">
+      <div>
+        <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, margin: "0 0 4px" }}>{homeCardTitle(year)}</h3>
+        <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+          {YIR_COPY.homeLine}
+        </p>
+      </div>
+      <Link href={yearPath(year)} className="btn btn-primary">
+        {YIR_COPY.homeButton}
+      </Link>
+    </div>
   );
 }
 

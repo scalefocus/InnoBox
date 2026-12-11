@@ -1,4 +1,4 @@
-// POST /api/campaigns/:id/follow (INNOBOX_SPEC.md §49.8): `{ following: true | false }` sets the
+// POST /api/campaigns/:id/follow (INNOBOX_SPEC.md §50.8): `{ following: true | false }` sets the
 // wanted state, so a repeated click is harmless. Anyone who can see a started campaign may follow
 // it (409 for a scheduled one); unfollowing is always allowed. 404 for a campaign the caller cannot
 // see. Silent — not audited, no notification, no points.

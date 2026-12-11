@@ -9,7 +9,7 @@
 // `orgVisibleOnly`, honoured by canSeeChallenge and the SQL predicate), the client name on writes
 // (§25.8), and the response shaping below — people by display name only, an anonymous author as
 // "Anonymous", a `url` back to the browser on every challenge and solution. Item text is returned
-// in plain fields, never merged into a description (§25.4 "content is data"). Campaigns (§49.10)
+// in plain fields, never merged into a description (§25.4 "content is data"). Campaigns (§50.10)
 // ride on the existing tools only — reference data, the submit/edit `campaignId`, the search filter
 // and the `campaign` on hits and details — and a namespace campaign is restricted content: while it
 // is off for agents the viewer's `orgVisibleOnly` hides it from every result and refuses it as unknown.
@@ -202,7 +202,7 @@ function uuidArg(args: Record<string, unknown>, key: string, required = false): 
   return value;
 }
 
-/** §49.10: `campaignId` — undefined when absent, null when cleared (an edit only), else an id from
+/** §50.10: `campaignId` — undefined when absent, null when cleared (an edit only), else an id from
  *  innobox_get_reference_data. Whether the campaign is open to the person is the store's check. */
 function campaignIdArg(args: Record<string, unknown>, allowNull: boolean): string | null | undefined {
   if (args.campaignId === undefined) return undefined;
@@ -256,7 +256,7 @@ async function parentId(ctx: ToolContext, args: Record<string, unknown>, key = "
   return { type, id: await resolveVisibleParent(ctx.pool, ctx.viewer, type, number) };
 }
 
-/** §49.10 reference data: the running campaigns the person can see — a namespace campaign only
+/** §50.10 reference data: the running campaigns the person can see — a namespace campaign only
  *  while restricted content is shared with agents (`orgVisibleOnly` hides it otherwise). */
 async function referenceCampaigns(ctx: ToolContext): Promise<Record<string, unknown>[]> {
   const running = await pickableCampaigns(ctx.pool, ctx.viewer);
@@ -319,7 +319,7 @@ export const TOOLS: readonly ToolDef[] = [
           namespaceId: uuidArg(args, "namespaceId"),
           impactAreaId: uuidArg(args, "impactAreaId"),
           topicId: uuidArg(args, "topicId")?.toLowerCase(),
-          // §49.10: a campaign the person cannot see filters to nothing, as an unknown id.
+          // §50.10: a campaign the person cannot see filters to nothing, as an unknown id.
           campaignId: uuidArg(args, "campaign")?.toLowerCase(),
         },
         mine: bool(args, "mine") ?? false,
@@ -339,7 +339,7 @@ export const TOOLS: readonly ToolDef[] = [
             namespace: c.namespaceSlug,
             impactArea: c.impactAreaName,
             topics: c.topics.map((t) => t.name),
-            // §49.10: null unless the person can see the campaign.
+            // §50.10: null unless the person can see the campaign.
             campaign: c.campaign,
             author: person(c.author),
             authors: people(c.authors),
@@ -372,7 +372,7 @@ export const TOOLS: readonly ToolDef[] = [
           visibility: c.visibility,
           impactArea: c.impactAreaName,
           topics: c.topics.map((t) => t.name),
-          // §49.10: null unless the person can see the campaign.
+          // §50.10: null unless the person can see the campaign.
           campaign: c.campaign,
           clientName: c.clientName,
           author: person(c.author),
@@ -662,7 +662,7 @@ export const TOOLS: readonly ToolDef[] = [
           similarAcknowledged: parseSimilarAcknowledged(args.similarAcknowledged),
           topicIds: topicIdsArg(args) ?? [],
           affectedEstimate: affectedEstimateArg(args) ?? null,
-          // §49.4: checked by the store — running, visible to the person (restricted content
+          // §50.4: checked by the store — running, visible to the person (restricted content
           // honoured) and eligible for the namespace, or refused with the same 422 as unknown.
           campaignId: campaignIdArg(args, false) ?? null,
         },
@@ -795,7 +795,7 @@ export const TOOLS: readonly ToolDef[] = [
           ...(args.topicIds !== undefined && args.topicIds !== null ? { topicIds: topicIdsArg(args) } : {}),
           // §41.8: absent keeps the authors' estimate; null clears it.
           ...(args.affectedEstimate !== undefined ? { affectedEstimate: affectedEstimateArg(args) } : {}),
-          // §49.4: absent keeps the campaign; null clears it; an id picks another running one.
+          // §50.4: absent keeps the campaign; null clears it; an id picks another running one.
           ...(args.campaignId !== undefined ? { campaignId: campaignIdArg(args, true) } : {}),
           baseEditedAt,
         },

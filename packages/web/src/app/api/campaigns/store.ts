@@ -1,8 +1,8 @@
-// Data layer for campaigns (INNOBOX_SPEC.md §49): the per-viewer lists behind `/campaigns`, a
-// campaign's page and its live results (§49.6, §49.7), Home's banners (§49.5), create / change /
-// end / delete under the running cap (§49.3), following and hiding (§49.5, §49.8), the closing
-// note (§49.7), and putting a challenge into a campaign — the author's pick and the admins'
-// curation (§49.4). Every figure derived from challenges is the viewer's own (invariant 2) except
+// Data layer for campaigns (INNOBOX_SPEC.md §50): the per-viewer lists behind `/campaigns`, a
+// campaign's page and its live results (§50.6, §50.7), Home's banners (§50.5), create / change /
+// end / delete under the running cap (§50.3), following and hiding (§50.5, §50.8), the closing
+// note (§50.7), and putting a challenge into a campaign — the author's pick and the admins'
+// curation (§50.4). Every figure derived from challenges is the viewer's own (invariant 2) except
 // top contributors, built only from challenges the whole audience can see. Every write is audited
 // except a follow and a hide. Imports stay relative (not @/) so the gated dbtest can run under the
 // plain node test runner.
@@ -83,7 +83,7 @@ export interface CampaignNamespace {
   name: string;
 }
 
-/** One campaign as every list and page shows it (§49.13). */
+/** One campaign as every list and page shows it (§50.13). */
 export interface CampaignView {
   id: string;
   title: string;
@@ -98,7 +98,7 @@ export interface CampaignView {
   following: boolean;
   hidden: boolean;
   canManage: boolean;
-  /** §49.4: running, and the viewer may submit into its namespace. */
+  /** §50.4: running, and the viewer may submit into its namespace. */
   canSubmit: boolean;
 }
 
@@ -186,7 +186,7 @@ export async function loadVisibleCampaign(db: Db, viewer: Viewer, id: string): P
   return r;
 }
 
-// ── /campaigns (§49.6) ───────────────────────────────────────────────────────────────────
+// ── /campaigns (§50.6) ───────────────────────────────────────────────────────────────────
 
 export const CLOSED_PAGE = 20;
 
@@ -195,7 +195,7 @@ export interface CampaignCreateScopes {
   namespaces: CampaignNamespace[];
 }
 
-/** Where the viewer may create a campaign (§49.3): org for platform admins, and every namespace they
+/** Where the viewer may create a campaign (§50.3): org for platform admins, and every namespace they
  *  administer that is neither `global` nor archived. */
 export async function creatableScopes(db: Db, viewer: Viewer): Promise<CampaignCreateScopes> {
   const { rows } = await db.query<{ id: string; slug: string; display_name: string }>(
@@ -228,7 +228,7 @@ export async function listCampaignsForViewer(
   };
 }
 
-/** §49.5 Home: the running campaigns the viewer can see and has not hidden, at most three. */
+/** §50.5 Home: the running campaigns the viewer can see and has not hidden, at most three. */
 export async function dashboardCampaigns(
   pool: Pool,
   viewer: Viewer,
@@ -256,8 +256,8 @@ export async function dashboardCampaigns(
   }));
 }
 
-/** §49.10: the campaigns a filter offers — running ones, then closed ones most recently closed
- *  first — at most 50. With `pickable`, the running campaigns an author may pick (§49.4). */
+/** §50.10: the campaigns a filter offers — running ones, then closed ones most recently closed
+ *  first — at most 50. With `pickable`, the running campaigns an author may pick (§50.4). */
 export async function campaignFilterOptions(pool: Pool, viewer: Viewer): Promise<CampaignRef[]> {
   const now = new Date();
   const rows = await visibleCampaignRecords(pool, viewer, `k.starts_at <= now()`, [], `(k.ends_at > now()) desc, k.ends_at desc`, CAMPAIGN_FILTER_OPTIONS_MAX * 2);
@@ -268,7 +268,7 @@ export async function campaignFilterOptions(pool: Pool, viewer: Viewer): Promise
   return [...running, ...closed].slice(0, CAMPAIGN_FILTER_OPTIONS_MAX).map((r) => ({ id: r.id, title: r.title, state: campaignState(asScope(r), now) }));
 }
 
-/** §49.4 the submit form's choices: the running campaigns the viewer can see, each with the
+/** §50.4 the submit form's choices: the running campaigns the viewer can see, each with the
  *  namespace it is for (null = any). The form narrows by the chosen namespace. */
 export async function pickableCampaigns(pool: Pool, viewer: Viewer): Promise<{ id: string; title: string; scope: CampaignScope; namespace: CampaignNamespace | null; endsAt: string }[]> {
   const rows = await visibleCampaignRecords(pool, viewer, `k.starts_at <= now() and k.ends_at > now()`, [], `k.ends_at`);
@@ -277,14 +277,14 @@ export async function pickableCampaigns(pool: Pool, viewer: Viewer): Promise<{ i
     .map((r) => ({ id: r.id, title: r.title, scope: r.scope, namespace: namespaceOf(r), endsAt: r.ends_at.toISOString() }));
 }
 
-/** §49.10 triage: every started campaign the admin can see, closed ones marked. */
+/** §50.10 triage: every started campaign the admin can see, closed ones marked. */
 export async function startedCampaignsForAdmin(pool: Pool, viewer: Viewer): Promise<CampaignRef[]> {
   const now = new Date();
   const rows = await visibleCampaignRecords(pool, viewer, `k.starts_at <= now()`, [], `k.ends_at desc`);
   return rows.map((r) => ({ id: r.id, title: r.title, state: campaignState(asScope(r), now) }));
 }
 
-// ── A campaign's page (§49.6, §49.7) ─────────────────────────────────────────────────────
+// ── A campaign's page (§50.6, §50.7) ─────────────────────────────────────────────────────
 
 export interface CampaignResults {
   raised: number;
@@ -309,7 +309,7 @@ export interface CampaignDetail extends CampaignView {
 
 const CHALLENGES_PAGE = 20;
 
-/** The campaign's challenges the viewer can see, newest first, 20 at a time (§49.6). */
+/** The campaign's challenges the viewer can see, newest first, 20 at a time (§50.6). */
 async function campaignChallenges(pool: Pool, viewer: Viewer, campaignId: string, offset: number): Promise<{ items: GalleryListItem[]; nextCursor: number | null }> {
   const params: unknown[] = [];
   const push = (v: unknown): string => {
@@ -334,7 +334,7 @@ async function campaignChallenges(pool: Pool, viewer: Viewer, campaignId: string
   return { items, nextCursor: rows.length > CHALLENGES_PAGE ? offset + CHALLENGES_PAGE : null };
 }
 
-/** §49.7 results, live: per viewer except top contributors. */
+/** §50.7 results, live: per viewer except top contributors. */
 export async function campaignResults(pool: Pool, viewer: Viewer, r: CampaignRecord): Promise<CampaignResults> {
   const params: unknown[] = [];
   const push = (v: unknown): string => {
@@ -403,7 +403,7 @@ export async function campaignResults(pool: Pool, viewer: Viewer, r: CampaignRec
   };
 }
 
-/** §49.7 top contributors — the same list for every viewer: the audience test, each current team
+/** §50.7 top contributors — the same list for every viewer: the audience test, each current team
  *  member once per challenge, erased people left out. */
 export async function topContributors(db: Db, r: { id: string; scope: CampaignScope }): Promise<{ user: { id: string; displayName: string }; count: number }[]> {
   const { rows } = await db.query<{
@@ -452,7 +452,7 @@ export async function getCampaignDetail(pool: Pool, viewer: Viewer, id: string, 
   };
 }
 
-/** §49.6: opening the page reads the viewer's event 34, 35 and 37 rows about it. */
+/** §50.6: opening the page reads the viewer's event 35, 36 and 38 rows about it. */
 export async function markCampaignNoticesRead(db: Db, userId: string, campaignId: string): Promise<void> {
   await db.query(
     `update notifications set read_at = now()
@@ -461,7 +461,7 @@ export async function markCampaignNoticesRead(db: Db, userId: string, campaignId
   );
 }
 
-// ── Create, change, end, delete (§49.3) ──────────────────────────────────────────────────
+// ── Create, change, end, delete (§50.3) ──────────────────────────────────────────────────
 
 export interface CampaignInput {
   title: string;
@@ -478,7 +478,7 @@ export type CampaignWriteResult =
   | { status: "invalid"; error: string }
   | { status: "conflict"; error: string };
 
-/** Lock the scope, then refuse if the run would pass the cap at some moment (§49.3). */
+/** Lock the scope, then refuse if the run would pass the cap at some moment (§50.3). */
 async function checkCap(client: PoolClient, scope: CampaignScope, namespaceId: string | null, run: { startsAt: Date; endsAt: Date }, excludeId: string | null): Promise<string | null> {
   await client.query(`select pg_advisory_xact_lock(hashtext($1))`, [`innobox.campaigns.${scope}.${namespaceId ?? "org"}`]);
   const { rows } = await client.query<{ starts_at: Date; ends_at: Date }>(
@@ -583,7 +583,7 @@ export async function patchCampaign(
     if (Object.keys(after).length === 0 && !descriptionChanged) return { status: "ok" as const, id };
 
     await client.query(
-      // A moved end re-arms nothing: the closing-soon stamp stays as it is (§49.9).
+      // A moved end re-arms nothing: the closing-soon stamp stays as it is (§50.9).
       `update campaigns set title = $2, summary = $3, description = $4, starts_at = $5, ends_at = $6, updated_at = now() where id = $1`,
       [id, title, summary, description, startsAt, endsAt],
     );
@@ -599,7 +599,7 @@ export async function patchCampaign(
   });
 }
 
-/** End now (§49.3): a running campaign's end becomes this moment. */
+/** End now (§50.3): a running campaign's end becomes this moment. */
 export async function endCampaign(pool: Pool, viewer: Viewer, id: string): Promise<CampaignWriteResult> {
   return inTransaction(pool, async (client) => {
     const loaded = await loadForWrite(client, viewer, id);
@@ -640,7 +640,7 @@ async function deleteRow(client: PoolClient, r: CampaignRecord, actorUserId: str
   return followerCount;
 }
 
-/** Delete (§49.3): only while no challenge — a trashed one counts — is in it. */
+/** Delete (§50.3): only while no challenge — a trashed one counts — is in it. */
 export async function deleteCampaign(pool: Pool, viewer: Viewer, id: string): Promise<CampaignWriteResult> {
   return inTransaction(pool, async (client) => {
     const loaded = await loadForWrite(client, viewer, id);
@@ -652,7 +652,7 @@ export async function deleteCampaign(pool: Pool, viewer: Viewer, id: string): Pr
   });
 }
 
-/** §49.3 archiving a namespace, inside the archive's transaction: its running campaign ends now,
+/** §50.3 archiving a namespace, inside the archive's transaction: its running campaign ends now,
  *  its scheduled ones (which hold no challenge) are deleted. */
 export async function settleCampaignsOnArchive(client: PoolClient, namespaceId: string, actorUserId: string): Promise<void> {
   const { rows } = await client.query<CampaignRecord>(
@@ -670,7 +670,7 @@ export async function settleCampaignsOnArchive(client: PoolClient, namespaceId: 
   }
 }
 
-// ── The closing note (§49.7) ─────────────────────────────────────────────────────────────
+// ── The closing note (§50.7) ─────────────────────────────────────────────────────────────
 
 export async function setCampaignNote(pool: Pool, viewer: Viewer, id: string, text: string | null): Promise<CampaignWriteResult> {
   return inTransaction(pool, async (client) => {
@@ -690,7 +690,7 @@ export async function setCampaignNote(pool: Pool, viewer: Viewer, id: string, te
   });
 }
 
-/** §49.7 the AI draft's input, for a manager of a closed campaign. */
+/** §50.7 the AI draft's input, for a manager of a closed campaign. */
 export async function campaignNoteDraftInput(
   pool: Pool,
   viewer: Viewer,
@@ -723,7 +723,7 @@ export async function campaignNoteDraftInput(
   };
 }
 
-// ── Following and hiding (§49.5, §49.8) ──────────────────────────────────────────────────
+// ── Following and hiding (§50.5, §50.8) ──────────────────────────────────────────────────
 
 export type ToggleResult = { status: "ok"; value: boolean } | { status: "not_found" } | { status: "scheduled" };
 
@@ -747,9 +747,9 @@ export async function setCampaignHidden(pool: Pool, viewer: Viewer, id: string, 
   return { status: "ok", value: hidden };
 }
 
-// ── A challenge's campaign (§49.4) ───────────────────────────────────────────────────────
+// ── A challenge's campaign (§50.4) ───────────────────────────────────────────────────────
 
-/** §49.4 the author's pick at submission or in the edit window: the campaign must be running,
+/** §50.4 the author's pick at submission or in the edit window: the campaign must be running,
  *  visible to the author and eligible for the namespace. Null = fine; the 422 message otherwise. */
 export async function checkAuthorCampaign(db: Db, viewer: Viewer, campaignId: string, namespaceId: string): Promise<string | null> {
   const { rows } = await db.query<CampaignRecord>(`select ${CAMPAIGN_COLS} ${CAMPAIGN_FROM} where k.id = $1`, [campaignId]);
@@ -768,7 +768,7 @@ export type SetChallengeCampaignResult =
   | { status: "not_found" | "trashed" | "forbidden" }
   | { status: "ineligible"; reason: Exclude<CampaignEligibility, "ok"> };
 
-/** An admin's curation (§49.4): replace one challenge's campaign. Not a content edit — neither
+/** An admin's curation (§50.4): replace one challenge's campaign. Not a content edit — neither
  *  `updated_at` nor `edited_at` moves. Audited `challenge.campaign_changed`. */
 export async function setChallengeCampaign(
   pool: Pool,
@@ -824,9 +824,9 @@ export async function setChallengeCampaign(
 
 export type BulkCampaignOutcome = "ok" | "unchanged" | "not_eligible" | "not_found" | "forbidden";
 
-/** §49.10 bulk Add to / Remove from campaign (remove takes each challenge out of whatever campaign
+/** §50.10 bulk Add to / Remove from campaign (remove takes each challenge out of whatever campaign
  *  it is in): each changed item audited on its own (`via: "bulk"`);
- *  `onAdded` fires event 36 for each challenge put into the campaign, as the single control does. */
+ *  `onAdded` fires event 37 for each challenge put into the campaign, as the single control does. */
 export async function bulkChangeCampaign(
   pool: Pool,
   admin: Viewer,

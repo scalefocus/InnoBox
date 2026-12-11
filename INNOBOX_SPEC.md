@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.38 — draft for review** (2026-12-11; v0.2 added the UI and CI/CD
+> Status: **v0.39 — draft for review** (2026-12-11; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -179,6 +179,16 @@
 > counts one per author** instead of 1 for the whole team — while marks stay closed
 > before triage, stay named, and are still told to the authors alone (§41, §14.1,
 > §42.4); v0.38
+> (2026-12-11) specified the **year in review** as a new-feature gap — a private page
+> per calendar year, on UTC boundaries, that opens on 1 December and stays available
+> afterwards, showing what a person raised and solved, their likes, hypes and comments,
+> up to four named highlights, the points, level and badges they earned, and their place
+> in the year's top 10 by the leaderboard's own rule; it counts the person's anonymous
+> and restricted work because nobody else can open it, is computed live with nothing
+> stored, is announced once a year in-app, by one e-mail that carries only a link (event
+> 34) and by a card on Home until 31 January, to people with something to show, and has
+> its own platform switch, on by default — with no sharing, no reviewer tallies and
+> nothing through MCP (§49; the retired §36 stays unused); v0.39
 > (2026-12-11) specified **campaigns** as a new-feature gap — time-boxed calls for
 > challenges on one theme, run by platform admins for the whole organization (at most 3
 > at once) and by a namespace's admins for their namespace (1 at once, never `global`);
@@ -189,10 +199,10 @@
 > and a closing note a manager writes and AI can draft; launch and closing-soon notices
 > to the whole audience under a new *Campaign announcements* preference, a notice to a
 > campaign's followers when a challenge in it opens for solutions, and a results notice
-> to its authors and followers (events 34–37); a chip and a filter in the gallery,
+> to its authors and followers (events 35–38); a chip and a filter in the gallery,
 > search and the triage queue, and campaigns in the existing agent tools — with no
 > points, badge, webhook or platform switch, lifting the "no campaigns" non-goal while
-> challenge deadlines stay one (§49, §19; the retired §35 stays unused)).
+> challenge deadlines stay one (§50, §19; the retired §35 stays unused)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
 > and a requirements interview with the product owner. This is a **brand-new
@@ -255,8 +265,10 @@ TypeScript monorepo (pnpm workspaces — `@innobox/shared`, `@innobox/web`,
   delivery (§12.4). **Singleton, leader-locked** via Postgres advisory lock. Its
   leader-only sweeps include the notification and webhook-delivery sweeps (every 30 s),
   the first directory sync for new users (every 30 s, §3),
-  the campaign sweep (every 60 s, §49.9),
+  the campaign sweep (every 60 s, §50.9),
   the system-log alert (every 5 min, §14.7), and the **hourly housekeeping sweep**
+  the system-log alert (every 5 min, §14.7), the year-in-review announcement (daily at
+  06:00 UTC from 1 December to 31 January, pure-DB, §49.8), and the **hourly housekeeping sweep**
   (presence rollup and daily snapshot §14.5, system-log trim §14.7, webhook-delivery trim §12.4, stale
   upload sessions §11, the real-user-monitoring rollup and trims §14.12). Pure-DB sweeps are scheduled before the Entra-credential check,
   so a missing Graph/S3 configuration never skips them. Only work that calls Microsoft
@@ -432,12 +444,13 @@ including theme-aware scrollbars and form controls. Pinned values:
   three states keyed on the session:
   - **Authenticated** — unchanged from the signed-in experience: full nav (Home,
     **Submit a Challenge**, Challenges, **Implementation** (§46), **Topics** (§34.6),
-    **Campaigns** (§49.6), Leaderboard, plus **Triage** and
+    **Campaigns** (§50.6), Leaderboard, plus **Triage** and
     Administration for admins — both carrying the §14.4 attention bubble),
     the account menu
     (display name + initials avatar, with My profile / Quick start / What's new /
     Sign out / **Sign out everywhere** (§3; the last item, below Sign out) — plus the
-    §25.9 **AI agents** item above What's new while agent access is
+    §49.7 **Year in review** item directly below My profile while that feature is on,
+    plus the §25.9 **AI agents** item above What's new while agent access is
     on or the user still holds a connection, plus the §13.10 **Take the survey** as the first item while a survey
     offer is open, and **Give feedback** above Sign out when an on-demand survey can
     start) in the sidebar foot, and the topbar search + notification bell +
@@ -1222,9 +1235,11 @@ Entra runbook); on conflict this document wins.
   solution or comment text is rewritten: a mention of them reads *"@Deleted User"* from
   then on, §43.8, §44.8), deletes the user's §45
   `innovation_board_members` row and nulls `added_by` on the rows they added (§45.8),
-  deletes the user's §49 `campaign_follows` and `campaign_dismissals` rows and nulls
+  deletes the user's §50 `campaign_follows` and `campaign_dismissals` rows and nulls
   `created_by`, `ended_by` and `closing_note_by` on the campaigns that name them (the
-  campaign and the note's text stay, §49.11),
+  campaign and the note's text stay, §50.11),
+  nulls the two §49 year-in-review markers (`year_in_review_announced`,
+  `year_in_review_seen`),
   and resets the notification
   preferences (`email_notifications_enabled` to false, since no address is left; the
   three `notify_followed_*` columns, `notify_invitations`, `notify_mentions` and
@@ -1347,7 +1362,7 @@ shown (§13.6).
   The UI never invites the refused action: the submit form lists only non-archived
   namespaces (§6.1), and a challenge's **Propose a solution** button is disabled with
   its own hint (§13.1). Archiving also ends the namespace's running campaign and
-  deletes its scheduled ones, in the same transaction (§49.3).
+  deletes its scheduled ones, in the same transaction (§50.3).
 - A built-in **`global`** namespace always exists; **every authenticated user is an
   implicit member** of `global`.
 - Namespace membership and roles come from Entra groups mapped in `role_mappings`
@@ -1357,8 +1372,8 @@ shown (§13.6).
 
 | Role | Scope | Powers |
 |---|---|---|
-| **Platform Admin** | global | Everything below in every namespace + platform settings (§14.3), namespace CRUD, role mappings, impact-area and **topic** management (§34.2); **feature/unfeature challenges on Home** (§13.2); **organization-wide campaigns**, and every namespace's (§49.3); **channel webhooks** (§12.4); GDPR erasure with assignment hand-over (§3); identity-sync diagnostics (§14.10); real user monitoring (§14.12); audit integrity verification (§15) |
-| **Namespace Admin** | per-namespace | Triage queue; assign/unassign; **free any→any status set** (audited override); anonymity reveal (audited); comment deletion; removing someone's "affects me too" mark (§41.11); **re-tagging topics** (§34.3); **running the namespace's campaign** (never in `global`, §49.3) and **putting a challenge into a campaign or taking it out** (§49.4); bulk actions; CSV export |
+| **Platform Admin** | global | Everything below in every namespace + platform settings (§14.3), namespace CRUD, role mappings, impact-area and **topic** management (§34.2); **feature/unfeature challenges on Home** (§13.2); **organization-wide campaigns**, and every namespace's (§50.3); **channel webhooks** (§12.4); GDPR erasure with assignment hand-over (§3); identity-sync diagnostics (§14.10); real user monitoring (§14.12); audit integrity verification (§15) |
+| **Namespace Admin** | per-namespace | Triage queue; assign/unassign; **free any→any status set** (audited override); anonymity reveal (audited); comment deletion; removing someone's "affects me too" mark (§41.11); **re-tagging topics** (§34.3); **running the namespace's campaign** (never in `global`, §50.3) and **putting a challenge into a campaign or taking it out** (§50.4); bulk actions; CSV export |
 | **Committee Member** | per-namespace | Move challenges/solutions of the namespace through the **enforced** state machines (§7.2, §8.2) — never one they are an author of (§39.5); comment with a committee badge. No assignment, no reveal, no bulk/config |
 | **Member** | per-namespace | Namespace membership only: read the namespace's restricted content and submit into it (§4.3). No powers beyond the authenticated-user baseline. Every user is an implicit member of `global` |
 | **Assignee** | per-challenge | Enforced transitions on the assigned challenge and its solutions; request improvements; comment. Granted by assignment, revoked by unassignment |
@@ -1514,11 +1529,13 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   default true — the §12.1 per-event preferences), **notify_invitations** (boolean,
   not null, default true — the §40.6 invitation preference), **notify_mentions** (boolean,
   not null, default true — the *Mentions* preference of §43.6 and §44.6), **notify_campaigns**
-  (boolean, not null, default true — the *Campaign announcements* preference of §49.9), **email_delivery** (`immediate |
+  (boolean, not null, default true — the *Campaign announcements* preference of §50.9), **email_delivery** (`immediate |
   daily | weekly`, not null, default `immediate` — the §12.1 digest choice),
   **gamification_public** /
   **notify_achievements** / **achievements_seen_at** (the §23 opt-out, achievement
-  notification preference and toast marker), deactivated_at.
+  notification preference and toast marker), **year_in_review_announced** /
+  **year_in_review_seen** (nullable smallint each — the latest year the person was told
+  about and the latest whose page they opened, §49.11), deactivated_at.
 - **`groups`** — id, external_id (Entra group object id), display_name,
   **scim_synced** (boolean, not null, default false; set true by every SCIM group
   create/replace/patch and left untouched by reconciliation's mirroring of mapped
@@ -1548,12 +1565,12 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   the §34 curated topics (id, name, description, active; platform-admin managed, no
   seed), the up-to-three topics of each challenge, who follows which topic, and the
   one-notice-per-person-per-challenge marker behind §12.1 event 18 (§34.8), which
-  event 36 shares (§49.9).
-- **`campaigns`**, **`campaign_follows`** and **`campaign_dismissals`** — the §49
+  event 37 shares (§50.9).
+- **`campaigns`**, **`campaign_follows`** and **`campaign_dismissals`** — the §50
   time-boxed calls for challenges (scope, namespace, title, summary, description, start
   and end, the sweep's three notice stamps and the closing note; the state is computed
   from the dates, never stored), who follows which campaign, and who has hidden which
-  campaign's banner from their Home (§49.12).
+  campaign's banner from their Home (§50.12).
 - **`challenges`** — id (uuid), **number** (global sequence, displayed `CH-<n>`),
   namespace_id, visibility (`org | namespace | people`, §4.3), title (≤ 120 chars), description (plain text, ≤ 10 000
   chars), impact_area_id, client_name (**required iff impact area = Client**, hidden
@@ -1584,7 +1601,7 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   unless the status is `duplicate` (DB-checked); not content, so writing them bumps
   neither `updated_at` nor `edited_at`.
   **campaign_id** (nullable FK → `campaigns`, `ON DELETE RESTRICT` — the one campaign
-  the challenge is in, §49.4; an admin's change of it is curation and bumps neither
+  the challenge is in, §50.4; an admin's change of it is curation and bumps neither
   `updated_at` nor `edited_at`, while an author's change in the edit window is an edit).
   A platform admin may **hard-delete** a challenge, cascading to every child row
   (§10.3); that is the only path that removes the row.
@@ -1692,8 +1709,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   attachment sets them from the attachment's parent. Rows that name no item
   (achievements, a staged attachment's scan failure, `system.error`,
   `assignments_transferred`) leave both null. A third nullable column, `campaign_id` —
-  a real foreign key, `ON DELETE CASCADE` — names the §49 campaign a row is about and
-  feeds the campaign's own read-time gate (§49.9, §49.12). A database trigger derives both columns from
+  a real foreign key, `ON DELETE CASCADE` — names the §50 campaign a row is about and
+  feeds the campaign's own read-time gate (§50.9, §50.12). A database trigger derives both columns from
   the row's payload target on every insert (and on a payload update, as coalescing does),
   so no writer can forget them. They are lookup keys, not foreign keys: the §10.3 cascade deletes the rows
   explicitly, as it always has. Migration 0051 backfills existing rows once, from the
@@ -1771,7 +1788,7 @@ Validation is enforced server-side (shared package), mirrored client-side for UX
 title required ≤ 120; description required ≤ 10 000; client_name required iff
 impact = Client; impact area required and must be active at submission time; topics
 optional, at most 3, each active when added (§34.3); a campaign optional, running and
-eligible when the author picks it (§49.4).
+eligible when the author picks it (§50.4).
 
 ---
 
@@ -1795,7 +1812,7 @@ authenticated user. The page learns the state from `GET /api/public-submissions/
 
 Form: title, description, impact area (active areas), **topics** (optional, at most 3
 active topics, §34.3 — absent while there are none), a **campaign** (optional, one
-running campaign the author can see and the chosen namespace is eligible for, §49.4 —
+running campaign the author can see and the chosen namespace is eligible for, §50.4 —
 absent while there is none; preselected when the form is opened from a campaign's
 **Submit a challenge** button), client name (only when
 impact = Client; at most 200 characters, §2.4), namespace (memberships, archived ones excluded; default `global`), visibility (default
@@ -2198,6 +2215,10 @@ people its text mentions once they can see it.
 - **Gamification exclusion:** the same holds for §23 points, levels and badges — no
   award exists for an anonymous item's author, and a self-reveal replays the item's
   awards in its own transaction (§23.2).
+- **The author's own year in review (§49)** counts their anonymous items and may name
+  one, tagged *Anonymous*. Nobody else can request that page, so the masking above is
+  untouched; the year's rankings on it leave anonymous work out, as the leaderboard does
+  (§49.6).
 
 *Implementation note:* the §13.1 Challenges page ships full masking — anonymous items
 always show "Anonymous" to every viewer, no exceptions. Both the audited admin
@@ -2233,11 +2254,11 @@ check, which refuses a save made from a stale copy (§39.5).
   admins moderate via status override + comment deletion, not content edits.
   - **Editable fields** — challenge: title, description, impact area (the §5
     Client↔client-name pairing is re-validated), topics (§34.3), the campaign, while
-    the challenge has none or its campaign is still running (§49.4), the authors' estimate
+    the challenge has none or its campaign is still running (§50.4), the authors' estimate
     of how many people it affects (§41.2); solution: description,
     cost vs benefits. (Namespace and platform admins may also change a challenge's
     topics and its campaign at any time; that is curation, not a content edit, §34.3,
-    §49.4.) **Not** editable here: `visibility` (namespace/platform-admin only,
+    §50.4.) **Not** editable here: `visibility` (namespace/platform-admin only,
     §4.3), anonymity (removed only via one-way self-reveal, §9), and namespace.
   - Every edit stamps `edited_at` and writes an audit row carrying a **field-level
     diff** (only the changed fields, before → after). Edits fire no notification, with
@@ -3000,10 +3021,11 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 31 | Asked to record impact (§48.9) | The challenge's assignee and the implemented solution's authors — never the person who made the status change. Once per solution, at its entry into `implemented`, only while impact tracking is on and no impact is recorded. Actionable: immediate, never digested, not mutable |
 | 32 | Impact recorded, changed or cleared (§48.9) | The challenge's assignee and the admins of its namespace — never the actor, the solution's authors or platform admins as such. Names nobody and carries no figures. Follower-type: honors the e-mail opt-out and the digest choice; coalesced per solution in the inbox like events 6 and 16 |
 | 33 | "Affects me too" mark removed by an admin (§41.11) | The marker only — never the admin, the challenge's authors or its followers. **In-app only**: no outbox row, so no e-mail; no preference. Carries the admin's reason and never their name; one row per removal, never coalesced |
-| 34 | New campaign (§49.9) | The campaign's audience when it starts — everyone for an organization-wide campaign, the namespace's members for a namespace one — less its creator; not written while a person's *Campaign announcements* preference is off. Once per campaign, written by the campaign sweep. Follower-type for the digest |
-| 35 | Campaign closing soon (§49.9) | The same audience, once, when a running campaign of 7 days or more has 72 hours or less left — never after an early end; gated by *Campaign announcements*. Follower-type for the digest |
-| 36 | New challenge in a campaign you follow (§49.9) | Followers of the challenge's campaign who can see both and have not been told about the challenge before — on its first entry into `valid`, on an admin adding it to the campaign while it is `valid`, or on a widening of its visibility while it is `valid`. Never its author (any member of its team, §39.12) or the person who caused it; at most once per person per challenge, sharing event 18's marker and written **instead of** event 18 for a person on both routes; never coalesced |
-| 37 | Campaign results (§49.9) | When a campaign closes: the authors of the challenges in it, an anonymous one's included, and its followers — each only if they can still see the campaign; never the manager who ended it early. Once per campaign; no preference. Follower-type for the digest |
+| 34 | Year in review ready (§49.8) | Each active person with something to show for the year, once per person per year, at the first daily run from 1 December to 31 January while the feature is on. Names no item and carries no number; immediate, never digested, not mutable |
+| 35 | New campaign (§50.9) | The campaign's audience when it starts — everyone for an organization-wide campaign, the namespace's members for a namespace one — less its creator; not written while a person's *Campaign announcements* preference is off. Once per campaign, written by the campaign sweep. Follower-type for the digest |
+| 36 | Campaign closing soon (§50.9) | The same audience, once, when a running campaign of 7 days or more has 72 hours or less left — never after an early end; gated by *Campaign announcements*. Follower-type for the digest |
+| 37 | New challenge in a campaign you follow (§50.9) | Followers of the challenge's campaign who can see both and have not been told about the challenge before — on its first entry into `valid`, on an admin adding it to the campaign while it is `valid`, or on a widening of its visibility while it is `valid`. Never its author (any member of its team, §39.12) or the person who caused it; at most once per person per challenge, sharing event 18's marker and written **instead of** event 18 for a person on both routes; never coalesced |
+| 38 | Campaign results (§50.9) | When a campaign closes: the authors of the challenges in it, an anonymous one's included, and its followers — each only if they can still see the campaign; never the manager who ended it early. Once per campaign; no preference. Follower-type for the digest |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
@@ -3034,8 +3056,9 @@ comes back if access returns, exactly as rows about the trash are kept but hidde
 row is about — the row's `challenge_id` column (§5), joined to `challenges` by primary
 key — and the trash filter looks up `challenge_id` and `solution_id` the same way; rows
 that name no item (both columns null — achievements, scan failures, the §38 feature-idea
-events) are unaffected. A row about a campaign (events 34–37) passes one more gate, on
-its `campaign_id`: it is hidden while the recipient cannot see that campaign (§49.9).
+events, the §49 year-in-review notice) are unaffected. A row about a campaign (events 35–38)
+passes one more gate, on its `campaign_id`: it is hidden while the recipient cannot see
+that campaign (§50.9).
 **Since v1.18 neither gate matches on payload keys or the deep link**, so each costs one
 index lookup per row rather than a scan of the challenges table. The web inbox list,
 the §12.2 pulse count and the §25.6 agent view share this one predicate, so they can
@@ -3075,11 +3098,11 @@ a day or a week.
   changed), 6 (comments, including replies), 8 (solution implemented), 16 (hyped,
   §26.6), 18 (new challenge in a topic you follow, §34.5), 20 (feature now
   available, §38.8), 24 (affects them too, §41.6), 25 (closed as a duplicate, §42.6
-  — for the assignee and followers) and 34–37 (the campaign events, §49.9). Everything
+  — for the assignee and followers) and 35–38 (the campaign events, §50.9). Everything
   else stays **immediate** whatever the choice: the admin attention events (1, 2, 9,
   10, 14 and 29 to admins), and the actionable author and assignee events (4, 5, 7, 11,
-  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer). Events 13, 23
-  and 31 have no e-mail at all.
+  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer), and the yearly
+  event 34 (§49.8). Events 13, 23 and 31 have no e-mail at all.
 - **Hold, don't send.** When a covered event's outbox row is written for a recipient
   on `daily` or `weekly`, it gets `digest_due_at` = the recipient's next send slot,
   and the dispatcher skips it until then. The inbox row is written and shown exactly as
@@ -3106,8 +3129,8 @@ a day or a week.
   solution"*, *"Solution SOL-17 was implemented"*, *"New in a topic you follow — AI"*,
   *"New challenge"* (event 1 to the innovation board, §45.5). A campaign is an item of
   its own here — its title, linked to its page — with *"New campaign"*, *"Closes
-  soon"* or *"Results are up"*, and event 36 sits under its challenge as *"New in a
-  campaign you follow — Cut cloud costs"* (§49.9).
+  soon"* or *"Results are up"*, and event 37 sits under its challenge as *"New in a
+  campaign you follow — Cut cloud costs"* (§50.9).
   It shows at most **25 items**, then
   *"and K more — open InnoBox to see everything"*. It never quotes comment bodies or
   descriptions. Authors are masked per §9, and the §12.1 e-mail content-safety rules
@@ -3146,8 +3169,8 @@ A fourth toggle, *Invitations to propose a solution* (`notify_invitations`, defa
 (`notify_mentions`, default **on**, §43.6, §44.6), gates **events 26 and 27**. These
 three are the only actionable events a person can mute, because anyone who can see a
 challenge may send one. A sixth, *Campaign announcements* (`notify_campaigns`, default
-**on**, §49.9), gates **events 34 and 35** — the two a person receives without having
-asked — and leaves events 36 and 37 alone.
+**on**, §50.9), gates **events 35 and 36** — the two a person receives without having
+asked — and leaves events 37 and 38 alone.
 
 These are **row-level, applied at insert time**: an opted-out recipient is removed
 from the recipient set before either the inbox row or the outbox row is written — no
@@ -3176,8 +3199,8 @@ remains one row per occurrence.
 Opening a challenge's detail page also reads its event-18 row (§34.5), the viewer's
 event-22 rows about it (§40.6), their event-26 rows about its solutions (§43.6), their
 event-27 rows about it and its solutions (§44.6) and their event-31 rows about it
-(§41.11), and its event-36 row (§49.9). Opening a campaign's page reads the viewer's
-event 34, 35 and 37 rows about that campaign (§49.6).
+(§41.11), and its event-37 row (§50.9). Opening a campaign's page reads the viewer's
+event 35, 36 and 38 rows about that campaign (§50.6).
 
 **Event 12 (assignments transferred)** replaces event 7 for the moves an erasure makes
 (§3): one item, not one per challenge. Message: *"N challenges were reassigned to you
@@ -3294,9 +3317,9 @@ gallery or their profile. A topic follow is not a follow of any item. It deliver
 event 18 — one notice when a challenge in the topic opens for solutions (§34.5) — and
 never subscribes the person to that challenge's comments or status changes.
 
-A user may likewise follow a **campaign** (§49.8) that has started and that they can
-see, from its page or from `/campaigns`. It delivers event 36 — the same one notice,
-for a challenge in the campaign — and event 37 when the campaign closes (§49.9), and
+A user may likewise follow a **campaign** (§50.8) that has started and that they can
+see, from its page or from `/campaigns`. It delivers event 37 — the same one notice,
+for a challenge in the campaign — and event 38 when the campaign closes (§50.9), and
 it is not a follow of any item either.
 
 ### §12.4 Channel webhooks
@@ -3585,7 +3608,7 @@ A dedicated **`/challenges`** page (own app-shell nav item, separate from Home).
   and is never passed to `GET /api/challenges`, whose own `tab` still refuses one with
   400. A link can therefore open a tab: the implementation board's link to older
   implemented solutions opens `tab=completed` (§46.3). Filters: status, impact area,
-  **topic** (§34.6 — with its filtered header and Follow button), **campaign** (§49.10
+  **topic** (§34.6 — with its filtered header and Follow button), **campaign** (§50.10
   — the running and closed campaigns the viewer can see), namespace, author
   name (matching any member of a co-author team, §39); sort: newest
   (default), most liked, most solutions, most hyped (while hype is on, §26.5) and
@@ -3594,7 +3617,7 @@ A dedicated **`/challenges`** page (own app-shell nav item, separate from Home).
   team in its compact form, §39.7), created
   date, impact area, **topic chips** (each a link that filters by the topic, §34.6),
   a **campaign chip** (a link to the campaign's page, shown only to a viewer who can
-  see the campaign, §49.10),
+  see the campaign, §50.10),
   status, like count, the hype number while hype is on (§26.5), the reach (*about N
   people affected*, §41.5), and
   a solution count that excludes `rejected`/`not_selected`/`withdrawn`/`proposed`. A
@@ -3658,7 +3681,7 @@ whole visit, and the next visit flags only genuinely newer items.
   the filtered gallery, plus **Edit topics** for the challenge's namespace admins and
   platform admins, §34.3), the **campaign** (a chip linking to the campaign's page,
   for a viewer who can see the campaign, plus **Edit campaign** for the same admins,
-  §49.4), client name (if
+  §50.4), client name (if
   applicable), namespace, visibility, author (masked/anonymous per §9; every member of
   a co-author team, with the **Team** panel for members, §39.7), status,
   assignee (if any), created/updated/edited dates.
@@ -3751,9 +3774,12 @@ The Home route (`/`) is the landing for **both** authenticated and unauthenticat
 visitors — it is the app's only public page (§2.1 invariant 2, §2.2).
 
 **Authenticated** — the dashboard:
-- **Campaigns** (§49.5): a banner for each running campaign the viewer can see and has
+- **Year in review** (§49.7), first, only from the day a person is told their recap is
+  ready until they open it or the window closes on 31 January: one card with **See your
+  year**. Absent for everyone else, with no heading and no empty state.
+- **Campaigns** (§50.5): a banner for each running campaign the viewer can see and has
   not hidden, at most 3, with the time left, a per-viewer count and a **Submit a
-  challenge** button. The first section on the page, and omitted entirely when it
+  challenge** button. The first section after the year-in-review card, and omitted entirely when it
   would show no banner.
 - **Featured** (*Featured challenges*, below): the challenges a platform admin has
   pinned, newest pin first, filtered per viewer. A viewer who can see none of them gets
@@ -3891,6 +3917,10 @@ board, so it is not the per-viewer §4.3 predicate.
 metric. A member's contribution time is the later of the event's time and the moment
 they joined, so a late joiner is never backdated into a window (§39.9).
 
+**A calendar year** is not a window of this page. The year in review (§49.6) computes a
+year's boards by this same rule only to show each person their own place, from 1 to 10;
+nobody sees a year's board.
+
 ### §13.4 Search
 
 Postgres `tsvector` full-text search over challenge
@@ -3978,7 +4008,7 @@ in the viewer's local time, through `useDateFmt()`), disabled while the e-mail s
 I follow*, *Status changes on items I follow*, *New solutions on challenges I
 follow* — the §40.6 *Invitations to propose a solution* toggle, the *Mentions*
 toggle (§43.6, §44.6: mentions in solutions and in comments) and the *Campaign
-announcements* toggle (§49.9: a campaign's launch and its closing-soon reminder), all rendered as the
+announcements* toggle (§50.9: a campaign's launch and its closing-soon reminder), all rendered as the
 same pill switch with the same on-left travel, optimistic flip and inline-error
 revert), then the §34.6 **Topics** section (a pill switch of the
 same kind per active topic: follow or unfollow it), followed by the §13.10 **Feedback** section (*Ask me for
@@ -4097,7 +4127,7 @@ photo per §3.1, sourced exclusively through `GET /api/users/:id/photo`.
 A dedicated **`/quick-start`** page: one generic walkthrough for every
 authenticated user regardless of role, covering the common flows — submitting a
 challenge, proposing a solution on a `valid` challenge, commenting/liking/
-following, following topics (§34.6, with a link to `/topics`), campaigns (§49.10 — one
+following, following topics (§34.6, with a link to `/topics`), campaigns (§50.10 — one
 sentence and a link to `/campaigns`, no mockup of its own), and where to find the
 dashboard, the implementation board (§46.3 — one sentence and a link to
 `/implementation`, no mockup of its own), the leaderboard, and search — each
@@ -5189,7 +5219,7 @@ the existing brand link tokens; the separator is a `›` glyph.
 
 A filterable queue of the namespace's challenges: columns number, title, author
 (masked when anonymous until revealed §9; a co-author team in its compact form,
-§39.7), status, impact area, **topics** (§34.6), **campaign** (§49.10), assignee, hype (the
+§39.7), status, impact area, **topics** (§34.6), **campaign** (§50.10), assignee, hype (the
 §26 number, while hype is on), **reach** (the §41.4 number), **people** (the §41.4
 people count), created.
 **Sort:** newest first by default; the **Reach** and **People** column headers each
@@ -5200,7 +5230,7 @@ Filters: author name (matches non-anonymous items only, and any member of a co-a
 team, §39), **assignee — Any,
 "Unassigned", "Assigned to me", or a specific person (searchable)**, status, number,
 **topic — Any, "No topic", or a topic** (retired ones included and marked, §34.6),
-**campaign — Any, "No campaign", or a started campaign** (closed ones marked, §49.10).
+**campaign — Any, "No campaign", or a started campaign** (closed ones marked, §50.10).
 
 **Row interaction — the whole row opens the item.** Clicking anywhere on a row
 navigates to the item exactly as its title link does (a challenge's detail page here;
@@ -5237,8 +5267,8 @@ item firing exactly the §12.1 notifications its single-item equivalent fires �
 `valid` — one per item, after commit), and **Add topic** / **Remove topic** (§34.6 —
 per-item outcomes `ok`, `unchanged` or `topic_limit`, each changed item audited on its
 own and firing event 18 as its single-item equivalent would), and **Add to campaign** /
-**Remove from campaign** (§49.10 — per-item outcomes `ok`, `unchanged` or
-`not_eligible`, each changed item audited on its own and firing event 36 as its
+**Remove from campaign** (§50.10 — per-item outcomes `ok`, `unchanged` or
+`not_eligible`, each changed item audited on its own and firing event 37 as its
 single-item equivalent would).
 
 Permanent
@@ -5247,7 +5277,7 @@ the detail page. **CSV
 export** of the current filtered view — identities of anonymous authors are masked in
 the export, and a co-author team fills the author cell with every member in order,
 separated by `; ` (§39.7); a **Topics** column carries the topic names joined by `; `
-(§34.6); a **Campaign** column after it carries the campaign's title (§49.10); a **Reach**
+(§34.6); a **Campaign** column after it carries the campaign's title (§50.10); a **Reach**
 column after that carries the reach and a **People** column after
 that the people count (§41.5); a **Duplicate of**
 column after those carries a duplicate's original, when the exporter can see it (§42.5);
@@ -5376,6 +5406,9 @@ delegated per namespace.**
 - **Hype** — one switch, *Weekly hype*, **off by default** (§26.8): shows or hides
   every §26 surface and closes the hype route; existing hypes, awards and badges are
   kept. Audited as `settings.hype_enabled_changed`.
+- **Year in review** — one switch, *Year in review*, **on by default** (§49.9): shows or
+  hides the recap page, its account-menu item and Home card, and starts or stops the
+  yearly announcement (event 34). Audited as `settings.year_in_review_enabled_changed`.
 - **Real user monitoring** — the `rum_enabled` switch (**off** by default) and the
   `rum_sample_rate` (100 / 50 / 25 / 10 / 1 %, default 100). Both are edited on the
   monitoring page itself (`/admin/monitoring`, §14.12), not here; the settings page
@@ -6388,11 +6421,11 @@ anomalies. Since v0.10 also:
 - **campaigns** — `campaign.created`, `campaign.updated` (a diff of the title, the
   summary and the dates, and `descriptionChanged` — never the description),
   `campaign.ended` and `campaign.deleted` (each with `trigger: "manual" |
-  "namespace_archived"`, §49.3) and `campaign.note_changed` (`hadNote`, `hasNote` —
-  **never the note**, §49.7), under Admin; and `challenge.campaign_changed` for an
-  admin's curation (`from`, `to`, `via: "detail" | "bulk"`, §49.4). An author's choice
+  "namespace_archived"`, §50.3) and `campaign.note_changed` (`hadNote`, `hasNote` —
+  **never the note**, §50.7), under Admin; and `challenge.campaign_changed` for an
+  admin's curation (`from`, `to`, `via: "detail" | "bulk"`, §50.4). An author's choice
   of campaign is part of `challenge.created` and `challenge.edited`. Campaign follows,
-  hides, the sweep's notices, events 34–37 and AI drafts of a note are not audited;
+  hides, the sweep's notices, events 35–38 and AI drafts of a note are not audited;
 - **feature ideas** — `feature_idea.proposed` and `feature_idea.withdrawn` (actor the
   proposer); `feature_idea.voted` and `feature_idea.unvoted` (under All only, as
   `like.*`); `feature_idea.approved`, `feature_idea.declined`, `feature_idea.merged`,
@@ -6603,7 +6636,7 @@ optional and composable (each an additional `AND`):
   (`user.*`, `scim.*`, `role_mapping.*`, `recon.*`) / Admin (`settings.*`,
   `namespace.*`, `impact_area.*`, `topic.*`, `system_banner.*`, `presence.*`, `email.*`,
   `audit.*`, `webhook.*`, `survey.*`, `ai.*`, `public_submission.*`,
-  `innovation_board.*`, every
+  `innovation_board.*`, `year_in_review.*`, every
   `*.exported`) / **Anonymity** (`anonymity.*` — admin
   reveals and self-reveals, the most sensitive reads to review). The curation events (`challenge.featured` /
   `challenge.unfeatured`) fall under Challenges by prefix; `like.*` rows appear under
@@ -6741,7 +6774,7 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   and edit accept `topicIds`; `challenges`, `search`, `implementation-board` and the
   triage queue accept `topic` (the queue also `topic=none`); challenge payloads and
   search hits carry `topics` and the detail `canEditTopics` (§34.9)
-- `campaigns` (§49.13): `campaigns` (`GET` the scheduled, running and closed campaigns
+- `campaigns` (§50.13): `campaigns` (`GET` the scheduled, running and closed campaigns
   the caller can see, each with its per-viewer `challengeCount`, `following`, `hidden`,
   `canManage` and `canSubmit`, plus `canCreate`; `POST` creates one — 403 for a caller
   who does not manage that scope, 422 for the field and date rules, 409 at the cap),
@@ -6753,7 +6786,7 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   hidden }`) — every one 404 for a campaign the caller cannot see;
   `challenges/:number/campaign` (`PUT { campaignId | null }` — the challenge's
   namespace admins and platform admins; 404 when the item is invisible, 409 on a
-  trashed one, 403 for other viewers, 422 for the §49.4 rules); challenge create and
+  trashed one, 403 for other viewers, 422 for the §50.4 rules); challenge create and
   edit accept `campaignId`; `challenges`, `search` and the triage queue accept
   `campaign` (the queue also `campaign=none`); challenge payloads and search hits carry
   `campaign`, `null` for a viewer who cannot see it, and the detail `canEditCampaign`
@@ -6769,14 +6802,17 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   `me/survey/start`, `me/survey/close`, `me/survey/responses` and `me/survey/bug` drive
   the §13.10 feedback survey and bug reports, and `GET` carries `openSurvey`,
   `selfSurvey` and `bugReports`, plus the §23
-  `gamification` block and `newAchievements`, the §14.12 `rum: { enabled, sampleRate }`
-  and the §45.10 `innovationBoard: { member, active }`;
+  `gamification` block and `newAchievements`, the §14.12 `rum: { enabled, sampleRate }`,
+  the §45.10 `innovationBoard: { member, active }` and the §49.12 `yearInReview: { year }
+  | null`; `me/year-in-review/:year` `GET` is the caller's own recap and
+  `me/year-in-review/:year/seen` `POST` records it as opened (404 while the feature is
+  off or for a year that is not one of the caller's, §49.12);
   `me/achievements-seen` `POST` advances the
   §23.7 toast marker), `rum` (`POST` — the §14.12 beacon: any signed-in user, `text/plain`
   JSON, **204**, never a row with a user id), `profile` (own and other users'
   profiles, §13.5, each with its §23 gamification block; `PATCH` carries the e-mail switch, the §12.1
   `emailDelivery` choice, the three §12.1 per-event
-  toggles, the §40.6 `notifyInvitations` toggle, the §43.6 `mentions` toggle, the §49.9
+  toggles, the §40.6 `notifyInvitations` toggle, the §43.6 `mentions` toggle, the §50.9
   `notifyCampaigns` toggle, the §13.10
   `surveysEnabled` switch and
   the §23 `gamificationPublic` and `notifyAchievements` switches)
@@ -6785,9 +6821,10 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   malformed id, §13.8)
 - `leaderboards` (incl. `metric=points` and each row's level, §23.12), `dashboard` (KPIs, spotlights, **featured** — visibility-filtered
   pins, §13.2 — **`hyped`**, the per-viewer "Hyped this week" board with the
-  viewer's budget, `null` while hype is off, §26.5 — and **`campaigns`**, at most 3
-  banners for running campaigns the viewer can see and has not hidden, §49.5)
-- `admin/*` (queue incl. proposed-solutions tab, bulk — including the §34.6 `triage/bulk-topic` and the §49.10 `triage/bulk-campaign` — export, settings, namespaces, role-mappings, audit; **triage mark-seen**, §14.4 — the attention count rides on `me/pulse`;
+  viewer's budget, `null` while hype is off, §26.5 — **`campaigns`**, at most 3
+  banners for running campaigns the viewer can see and has not hidden, §50.5 — and **`yearInReview`**, set only
+  while the caller's Home card is due, §49.7)
+- `admin/*` (queue incl. proposed-solutions tab, bulk — including the §34.6 `triage/bulk-topic` and the §50.10 `triage/bulk-campaign` — export, settings, namespaces, role-mappings, audit; **triage mark-seen**, §14.4 — the attention count rides on `me/pulse`;
   **`admin/presence?window=5m|1h|8h|24h|30d` → `{ asOf, dau, wau, mau, total, users[] }`
   and `admin/presence/history?range=7d|30d|90d|all` → `{ range, enoughHistory,
   points[{ day, activeUsers, wau, mau }] }`** (one point per UTC day, contiguous;
@@ -6923,7 +6960,7 @@ error messages carry no `§` references (§21.9).
 
 No data migration from SharePoint; no Power Apps/old-link compatibility; no links to
 the legacy SharePoint site; no challenge deadlines (a campaign's end closes entry to
-the campaign and nothing else, §49); for §49 campaigns: no winners, prizes or voting,
+the campaign and nothing else, §50); for §50 campaigns: no winners, prizes or voting,
 no reopening of a closed campaign, no deadline on triage or on solutions, no namespace
 campaign in `global`, no second campaign for a challenge and no campaign for a
 solution, no image, colour, sponsor or suggested topics, no recurring or templated
@@ -7004,6 +7041,14 @@ estimates, no colour, target or alert on the time in stage, no liking, hyping,
 following or commenting from a card, no saved filters, no export, no dragging on
 touch, no tile on Home, nothing through MCP, and no new notification, points, badge,
 webhook event or platform switch;
+for the year in review (§49): no view of anyone else's recap, for any role, and no
+organization-wide recap; no share card, image, export, download or public link; no
+slideshow or animation; no stored or frozen numbers; no tallies of reviewer work by
+committee members or admins; no percentile, no place below 10 and no year window on
+`/leaderboard`; no comparison with an earlier year; no AI-written summary; no per-user
+time zone or year boundary; no announcement outside 1 December to 31 January, and none
+to a person with nothing to show; no numbers or item names in its e-mail; no preference,
+points or badge; and nothing through MCP;
 no i18n;
 no Kubernetes/Helm, HA, or SAML; no mobile app; no audit-log trim or retention window (considered and rejected: deleting audit rows violates
 invariant 5 and would sever the hash chain's anchor, §15); no external anchoring of the
@@ -7521,7 +7566,7 @@ encrypted-token pattern. Platform admins only.
   call; `test` is reserved. Output-token ceiling 8 192 by default (a task may register up
   to 32 768); default timeout 60 s (registered up to 900 s). Registered by §22.10–§22.13:
   `submit_draft`, `triage_assist`, `duplicate_explain`, `discussion_summary`; and by
-  §49.7: `campaign_note`, the draft of a closed campaign's closing note.
+  §50.7: `campaign_note`, the draft of a closed campaign's closing note.
 - **Recording:** every call that reaches the provider writes **one** `ai_usage` row (a
   retried call is still one row) and updates `last_call_*`; calls refused before the
   network write nothing (`ai_token_undecryptable` updates `last_call_*` only).
@@ -7984,6 +8029,10 @@ When the feature is **off** (§23.10) none of this renders and the payloads belo
   scrubbed bubble, nor for a hidden user when someone else is looking. The ring is
   decorative; the bubble's `aria-label` gains *", level 4"*. It does not animate under
   `prefers-reduced-motion: reduce`.
+- **Year in review (§49.4).** The person's own recap shows the points earned in a year,
+  the level at its start and end, and the badges earned in it — to them alone, whatever
+  their opt-out, and only while gamification is on. Like the profile it names no item
+  behind an award; its named highlights come from the items themselves (§49.5).
 - **Nothing ever names the item behind an award** — not the profile, the card, the
   ledger API or a notification. That is what lets restricted work count (decision 5).
 
@@ -8821,22 +8870,22 @@ carry `readOnlyHint: false`, so clients ask the person before running them.
 
 | Tool | Behavior |
 |---|---|
-| `search_challenges` | The §13.4 full-text search plus the §13.1 filters (status, namespace, impact area, topic, campaign, mine, following). Paginated (≤ 25 per page). Each hit: number, title, status, namespace, impact area, topic names, `campaign` (§49.10), author (masked), like and solution counts, `url`. |
-| `get_challenge` | The §13.1 detail: title, description, status, namespace, visibility, impact area, topics, `campaign` (§49.10), client name, author (masked) and `authors` (§39.10), assignee, dates (including `editedAt`), like count, `reach` and `affectedPeople` (§41.8), `duplicateOf`, `duplicateNote` and `duplicates` (§42.8), whether the caller follows it, attachment metadata (§25.7), its solutions as summaries (number, status, author masked, first 280 characters), `canPropose`, `canEdit`, `canResubmit`, `url`. |
+| `search_challenges` | The §13.4 full-text search plus the §13.1 filters (status, namespace, impact area, topic, campaign, mine, following). Paginated (≤ 25 per page). Each hit: number, title, status, namespace, impact area, topic names, `campaign` (§50.10), author (masked), like and solution counts, `url`. |
+| `get_challenge` | The §13.1 detail: title, description, status, namespace, visibility, impact area, topics, `campaign` (§50.10), client name, author (masked) and `authors` (§39.10), assignee, dates (including `editedAt`), like count, `reach` and `affectedPeople` (§41.8), `duplicateOf`, `duplicateNote` and `duplicates` (§42.8), whether the caller follows it, attachment metadata (§25.7), its solutions as summaries (number, status, author masked, first 280 characters), `canPropose`, `canEdit`, `canResubmit`, `url`. |
 | `get_solution` | One solution in full: description, cost vs benefits, status, author (masked) and `authors` (§39.10), dates (including `editedAt`), attachment metadata, `canEdit`, `canResubmit`, `url`; while impact tracking is on, `impact` and `canRecordImpact` (§48.8). |
 | `list_comments` | Comments on a challenge or a solution, oldest first, paginated; each row carries its §10.2 thread fields. Deleted comments appear as the web shows them. The text is the comment's Markdown as written, with each mention as `@` and the person's name (§44.7). |
 | `find_similar_challenges` | The §6.1 duplicate check: up to 5 visible matches for a title and description. |
 | `list_my_items` | The caller's own challenges and solutions (every item they are a co-author of, §39.10) with status and `canEdit` / `canResubmit` — including their `awaiting_triage` items, but never an item in the trash (§10.4), neither a trashed challenge nor a solution trashed on its own under a live one: the trash does not exist to an agent, the caller's own items included. |
 | `list_my_notifications` | The caller's §12.2 inbox, newest first, paginated, with read state. Read-only: nothing is marked read. |
-| `get_reference_data` | What a submission needs: the namespaces the caller can submit to, active impact areas, the active topics (id, name, description, §34.2), the running campaigns the caller can see (§49.10), the statuses, field length limits, whether anonymous submission is available, and whether restricted content is available over MCP. |
+| `get_reference_data` | What a submission needs: the namespaces the caller can submit to, active impact areas, the active topics (id, name, description, §34.2), the running campaigns the caller can see (§50.10), the statuses, field length limits, whether anonymous submission is available, and whether restricted content is available over MCP. |
 
 **Contribute (8)**
 
 | Tool | Behavior |
 |---|---|
-| `submit_challenge` | §6.1: title, description, impact area, topics (optional, at most 3 active topic ids, §34.3), `campaignId` (optional, a running campaign, §49.4), client name (only for Client), namespace, visibility (§25.5), `anonymous`, `affectedEstimate` (optional, 1–1,000, §41.2). Created in `awaiting_triage`; the author follows it; event 1 fires. Optional `similarAcknowledged: [numbers]` lands in the audit payload as on the web. No attachments. |
+| `submit_challenge` | §6.1: title, description, impact area, topics (optional, at most 3 active topic ids, §34.3), `campaignId` (optional, a running campaign, §50.4), client name (only for Client), namespace, visibility (§25.5), `anonymous`, `affectedEstimate` (optional, 1–1,000, §41.2). Created in `awaiting_triage`; the author follows it; event 1 fires. Optional `similarAcknowledged: [numbers]` lands in the audit payload as on the web. No attachments. |
 | `propose_solution` | §6.2: challenge number, description, cost vs benefits, `anonymous`. Only while the challenge is `valid`. Created `proposed`; event 2 fires. |
-| `edit_challenge` | §10.1 author edit — title, description, impact area, topics, `campaignId` (§49.4), `affectedEstimate` (§41.2) — inside the author's edit window only. Requires `baseEditedAt` from `get_challenge`; a stale copy is refused (§39.5). |
+| `edit_challenge` | §10.1 author edit — title, description, impact area, topics, `campaignId` (§50.4), `affectedEstimate` (§41.2) — inside the author's edit window only. Requires `baseEditedAt` from `get_challenge`; a stale copy is refused (§39.5). |
 | `edit_solution` | §10.1 author edit — description, cost vs benefits — inside the edit window only. Requires `baseEditedAt` from `get_solution`; a stale copy is refused (§39.5). |
 | `resubmit` | §10.1 resubmit of the caller's own challenge or solution from `needs_improvement` to `in_review`. |
 | `post_comment` | §10.2 comment on a challenge or a solution the caller can see (with an optional `replyTo`). Never anonymous, as on the web. The text is Markdown (§44.3); an `@` in it is plain text and mentions nobody (§44.7). |
@@ -8856,7 +8905,7 @@ Errors are MCP tool errors carrying the same plain message the API returns (§21
 - **Reveal and self-reveal** (§9), **visibility changes**, **featuring**.
 - **Following a topic and an admin's re-tagging** (§34). Topics are read, and set by the
   author on submit and edit, only.
-- **Everything about a campaign but a challenge's own** (§49.10): creating, changing,
+- **Everything about a campaign but a challenge's own** (§50.10): creating, changing,
   ending or deleting one, following or hiding one, its results and closing note, and an
   admin's curation. A campaign is read, and set by the author on submit and edit, only;
   a namespace campaign is withheld while restricted content is off (§25.5).
@@ -9581,8 +9630,8 @@ A new row of the §12.1 matrix, **"New challenge in a topic you follow"**.
   told about a challenge. It is written in the same transaction as the event's inbox
   row, and also with every **event 15** row (§12.1, *"shared with you"*), which counts as
   being told. A person with a marker never receives event 18 for that challenge again.
-  Event 36 — the campaign twin of this event — writes and honours the same marker, and
-  is evaluated first, so a person on both routes hears once (§49.9).
+  Event 37 — the campaign twin of this event — writes and honours the same marker, and
+  is evaluated first, so a person on both routes hears once (§50.9).
 - **Triggers — exactly three,** each evaluated in the transaction that causes it, with
   dispatch after commit as for every event:
   1. **Opening.** The challenge's **first** entry into `valid` — the transition that
@@ -14940,7 +14989,393 @@ same figures at once.
 
 ---
 
-## §49 Campaigns
+## §49 Year in review
+
+Once a year InnoBox gives each person a **private recap** of their calendar year: what
+they raised, what they solved, the recognition they earned and where they finished among
+colleagues. It opens on 1 December, keeps counting until the year ends, and stays
+available afterwards as a past year. Only the person themself ever reads it, which is
+what lets it count everything they did — their anonymous and restricted-namespace work
+included. It is recognition and nothing else: it stores no numbers and decides no
+ranking, status or permission.
+
+### §49.1 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **A calendar year, on UTC boundaries.** | The leaderboard windows, the daily caps and the digest slots are all UTC (§13.3, §23.2, §12.1), and the platform has no per-user time zone (§19). One boundary for everyone also keeps the year's rankings comparable. |
+| 2 | **It opens on 1 December**, keeps updating until the year ends, then stays available as a past year. | A fixed date makes it an occasion and gives the announcement something to announce. Opening before the year ends means December still counts. |
+| 3 | **Private.** Only the person themself; no public view, no admin view, no view of anyone else's. | One set of numbers, and no second "public-safe" set to keep in step with it. It is also what makes decision 4 safe. |
+| 4 | **The person's own anonymous items count, and can be named, tagged *Anonymous*.** Points and badges still exclude them until a self-reveal (§23). | The one reader already knows what they wrote, so leaving it out would only understate their year. The tag is a warning before a screenshot. Invariant 3 is about everyone else, and nobody else can open the page. |
+| 5 | **An item that did not succeed counts in the totals and is never spotlighted.** A withdrawn one counts nowhere. | It is recognition, not a report card. A withdrawal is the author taking the item back. |
+| 6 | **Computed live on every read; nothing is stored.** A past year can still change. | No snapshot table, nothing extra to erase, and no highlight left pointing at an item that has since gone. Levels are computed on read for the same reason (§23.3). |
+| 7 | **Rank is the person's place in the year's top 10, by the leaderboard's own rule — or nothing.** | A top-10 place is good news; anything lower would discourage. The public rule is forced: see §49.6. |
+| 8 | **"What you solved" covers authors and the assignee.** No tallies for committee members or admins. | It matches §23, which rewards the assignee and deliberately gives nothing for moving a status. |
+| 9 | **One scrolling page per year**, with a year picker. | Static, accessible and cheap to test. No slideshow. |
+| 10 | **Announced once per person per year** — in-app, by one e-mail and by a card on Home until 31 January — **and only to people with something to show.** | E-mail reaches people who have not opened InnoBox for months. Nobody is mailed a recap of nothing. |
+| 11 | **The e-mail carries a link and nothing else** — no number, no item, no name. | It can be forwarded or read on a shared screen, and the page it links to holds anonymous work. |
+| 12 | **The announcement is sent on any day from 1 December to 31 January**, at the first daily run on which the person has something to show. | A deployment that upgrades, or turns the switch on, inside the window still announces. Outside it nothing is sent and the page is simply there. |
+| 13 | **Its own platform switch, on by default.** The points, level and badge parts follow the gamification switch, and the hype parts the hype switch. | It notifies a large part of the organization at once, so a platform admin must be able to stop it. Gamification is off by default, and the recap must not depend on it. |
+| 14 | **No sharing.** No share card, export, download or public link. | A shared version would need the second set of numbers decision 3 avoids. A person can take a screenshot. |
+| 15 | **No preference, no points, no badge, nothing through MCP.** | It happens once a year, and the e-mail switch already governs its one e-mail. Rewarding a page view would be noise. |
+
+### §49.2 The year, and when it opens
+
+- **The year** `Y` runs from `Y-01-01T00:00:00Z` up to, but not including,
+  `(Y+1)-01-01T00:00:00Z`. Every date test in this section uses these bounds — never the
+  viewer's time zone.
+- **Open.** A year is open from `Y-12-01T00:00:00Z`, and stays open for good. Before
+  that moment it does not exist: the page and the API answer as for an unknown year.
+- **So far, then final.** Until the year ends its page is marked *so far*: the header
+  carries the muted line *"So far — this page keeps counting until 31 December."* From
+  1 January the line is gone. The numbers are computed the same way in both states.
+- **A person's years** are every open year from the year their account was created
+  (`users.created_at`, in UTC) to the latest open one, newest first. A year before that
+  is unknown. Someone whose account was created this year sees no year until 1 December.
+- **Live** (decision 6). Every number is computed at read time from the rows as they are
+  now, under the rules below. A past year therefore changes when its rows do: an item
+  that is trashed (§10.4) or hard-deleted (§10.3) leaves it, and a restore brings it
+  back; a self-reveal (§9) adds the item's backdated awards to the year they were earned
+  in (§23.2); a person who leaves a co-author team stops counting that item (§39.9); a
+  like that is taken back is no longer counted. Nothing is snapshotted on 1 January.
+
+### §49.3 What is counted
+
+Two definitions serve every number.
+
+- **Your items** are the challenges and solutions you are an author of today — the
+  creator, or a member of the co-author team, read live as the leaderboard reads it
+  (§39.9) — that are neither `withdrawn` nor in the trash. A solution is also left out
+  while its challenge is in the trash. They include your **anonymous** items
+  (decision 4) and your items in **restricted** namespaces, in whatever status.
+- **In the year.** An event counts in the year its time falls in. For a member of a team
+  the time is the later of the event's time and the moment they joined, so a late joiner
+  is never backdated into a year (§13.3).
+
+| Number | Counts | Time |
+|---|---|---|
+| **Challenges raised** | your challenges | `created_at` |
+| **Challenges validated** | your challenges that have reached `valid` | `first_valid_at` (§5) |
+| **Challenges solved** | your challenges that are `solved` now | `resolved_at` (§7.2) |
+| **Solutions proposed** | your solutions | `created_at` |
+| **Solutions validated** | your solutions that have entered `valid` | their first entry into `valid`, found from the status audit rows as §39.9 finds it |
+| **Solutions implemented** | your solutions that are `implemented` now | `status_changed_at` — the §13.3 rule |
+| **Solved as assignee** | your `assignment_solved` ledger rows (§23.2) | `occurred_at` |
+| **Likes received** | likes on your items from people outside the item's team | the like's `created_at` |
+| **Hypes received** | hypes on your items (§26) — the number of hypes, not their weight | the hype's `created_at` |
+| **Comments posted** | your comments that are not deleted (§10.2), on an item that is not in the trash | `created_at` |
+| **Challenges that affect you** | your current "this affects me too" marks (§41.3) | the first mark's `created_at` |
+| **Invitations that paid off** | your `invite_fulfilled` ledger rows (§40.5) | `occurred_at` |
+
+- **Raised and proposed include what did not succeed** (decision 5): an item that is
+  `rejected`, a `duplicate` or `not_selected` counts, as one still `awaiting_triage` or
+  `proposed` does. No tile reports those outcomes.
+- **Each outcome counts in the year it happened**, whenever the item was created. A
+  challenge raised last year and solved this year counts under *solved* this year. The
+  copy therefore never says "of them": the outcome tiles are not a breakdown of the
+  first tile.
+- **The two ledger numbers** — *solved as assignee* and *invitations that paid off* —
+  read the ledger because it is the only record of who held an assignment at the solve
+  and of which invitation paid off (§23.8). They are counted whether gamification is on
+  or off, since accrual does not depend on the switch (§23.8), and they outlive a deleted
+  item, as the ledger does (§23 decision 3).
+- **Every other number reads the items themselves**, not the ledger. That is why an
+  anonymous item counts here while it earns no points (§23.2), and why the totals on this
+  page can be higher than the person's public profile shows (§13.5).
+
+### §49.4 The page — `/year-in-review/:year`
+
+Auth-required like every page. `/year-in-review` opens the person's latest year; while
+they have none, it shows *"Your year in review opens on 1 December."* An unknown year
+(§49.2) shows the generic not-found state.
+
+- **Header.** The title **"Your 2026 in InnoBox"**; the *so far* line while the year is
+  running (§49.2); a **year picker** listing the person's years, shown only when there is
+  more than one; and the muted line *"Only you can see this page."* When the totals
+  include anonymous items the line continues *"It includes 2 items you submitted
+  anonymously."* (*"1 item"* for one).
+- **Sections**, in this order, each a card with a heading and a row of stat tiles in the
+  §13.2 KPI-tile style (no new visual token):
+  1. **What you raised** — *Challenges raised*, *Validated*, *Solved*.
+  2. **What you solved** — *Solutions proposed*, *Validated*, *Implemented*, *Solved as
+     assignee*.
+  3. **Highlights** — up to four named items (§49.5).
+  4. **Along the way** — *Likes received*, *Hypes received*, *Comments posted*,
+     *Challenges that affect you*, *Invitations that paid off*.
+  5. **Recognition** — points, level and badges (below).
+  6. **Where you finished** — the person's top-10 places (§49.6).
+- **Nothing at zero.** A tile whose number is 0 is not rendered. A section with nothing
+  to render is left out, heading included. When no section is left the page shows the
+  **empty state** in their place: *"Nothing to look back on for 2026 yet."* with a
+  **Raise a challenge** link to `/challenges/new` while the year is running, and
+  *"Nothing to look back on for 2026."* with no link once it is over. This test — at
+  least one thing to render — is what §49.8 means by *something to show*.
+- **Recognition**, rendered only while gamification is on (§49.9):
+  - **Points earned** — the sum of the person's ledger points with `occurred_at` in the
+    year: every row, as the level total counts them (§23.2).
+  - **Level** — the level the person held when the year ended (from every point with
+    `occurred_at` before the year's end; for a running year, up to now) beside the level
+    they held when it began. It reads *"Explorer → Innovator"* when the two differ and
+    *"Innovator"* alone when they do not. Both are computed, as a level always is
+    (§23.3).
+  - **Badges earned** — the person's `user_badges` rows with `earned_at` in the year: one
+    tile per badge, showing the highest tier earned in the year and its date (through
+    `useDateFmt()`), newest first. No locked badges, no progress and no leader badges,
+    which describe the present (§23.5).
+  - The person sees all of it whatever their §23.9 opt-out, as on their own profile.
+- **Plain.** Numbers are text; a tile's number and label form one accessible name. No
+  count-up or reveal animation. Below the tablet width the tiles wrap two to a row.
+
+### §49.5 Highlights
+
+Up to four rows, in this order, each present only when it has a winner.
+
+| Highlight | The winner | The figure shown |
+|---|---|---|
+| **Most liked** | of the items counted under *Challenges raised* and *Solutions proposed*, the one with the most likes from people outside its team — at least 1 | its like count |
+| **First implemented** | of the solutions counted under *Solutions implemented*, the one with the earliest `status_changed_at` | that date, through `useDateFmt()` |
+| **Widest reach** | of the challenges counted under *Challenges raised* that are past triage, the one with the highest reach (§41.4) — at least 2 | *"About N people affected"* |
+| **Most hyped** | of the items counted under *Challenges raised* and *Solutions proposed*, the one with the highest hype number (§26.4) — at least 1 | its hype number |
+
+- **Which items compete** is settled by the year, as the table says. **The figure is the
+  item's current one**, as its own page shows it — not only what it gathered inside the
+  year. A tie goes to the item created first.
+- **Never a setback** (decision 5): an item that is `rejected`, a `duplicate` or
+  `not_selected` cannot win a highlight.
+- **Only an item the person can still see** (§4.3 — and, for a solution, its challenge
+  too). An item they have lost sight of is skipped and the next one takes its place, as
+  the profile's followed items already behave (§13.5).
+- **A row** shows the typed number (`CH-12` / `SOL-34`), the title — for a solution the
+  first 120 characters of its description, with its challenge's title muted below, as on
+  the Home hype board (§26.5) — and the figure. The whole row links to the item by the
+  §12.1 deep links.
+- **The Anonymous tag.** A row for an anonymous item carries a muted **Anonymous** tag,
+  with the tooltip *"You submitted this anonymously. Only you see it here."*
+- One item may win more than one highlight.
+- *Most hyped* exists only while hype is on (§49.9).
+
+### §49.6 Where you finished
+
+- **The year's boards.** For each §13.3 metric — solutions implemented, challenges
+  submitted, solutions proposed, likes received and, while gamification is on, points —
+  the year's board is computed **exactly as §13.3 computes a window**, with the year as
+  the window: org-visible, non-anonymous contributions that are neither rejected nor a
+  duplicate; the same contribution times, co-author rule and tie-break; and, for points,
+  the same exclusion of people who hide their gamification (§23.9).
+- **A place, or nothing.** The person's place is their position on that board. A line is
+  shown only for a place from 1 to 10: *"#4 for solutions implemented"*. Below the top 10
+  nothing is shown for that metric — no place, no percentile, no "not ranked". With no
+  line at all the section is left out.
+- **Heading.** **"Where you finished"**; while the year is running, **"Where you stand
+  so far"**.
+- **The note**, under the lines whenever the section shows: *"Rankings count only work
+  that everyone in the organization can see, so they may count fewer items than the
+  numbers above."*
+- **Why the public rule is binding.** The totals above count the person's anonymous and
+  restricted work; a colleague's totals would count theirs. A place computed from
+  everyone's full totals could be compared with the public leaderboard, and the
+  difference would say that colleagues have hidden work (invariants 2 and 3). The year's
+  board therefore counts for every person only what the leaderboard would count.
+- **Hidden gamification.** A person who hides their level and badges (§23.9) is left out
+  of the Points ranking, so they have no points place. Their other four are unaffected.
+- **Nobody sees the board.** `/leaderboard` gains no year window, the API returns only
+  the caller's own places, and no leader badge is given for a year (§23.5). The five
+  boards of a year are cached as the leaderboard's are.
+
+### §49.7 Finding it
+
+- **Account menu.** A **Year in review** item directly below **My profile**, shown while
+  the feature is on (§49.9). It opens `/year-in-review`.
+- **Home card.** A card at the top of the authenticated Home dashboard, above Featured
+  (§13.2): **"Your 2026 in InnoBox is ready"**, the line *"See what you raised, what you
+  solved and what you earned this year."* and the button **See your year**. It is shown
+  while **all** of these hold: the feature is on; the announcement window of that year is
+  open (§49.8); the person has been told about that year (`year_in_review_announced`);
+  and they have not opened its page yet (`year_in_review_seen`). There is no dismiss
+  control: opening the page removes the card, and it goes on 1 February in any case.
+- **Opening a year's page** records it as seen — `year_in_review_seen` becomes that year
+  unless it already holds a later one — and marks the person's event-34 row for that
+  year read.
+- **Nowhere else.** No tile on the profile, no nav item, no Quick start step, and no
+  mention on anyone's public profile or hover card.
+
+### §49.8 Notifications — event 34
+
+**Event 34 — "Year in review ready."** A new row of the §12.1 matrix.
+
+- **The window** of year `Y` runs from `Y-12-01T00:00:00Z` up to, but not including,
+  `(Y+1)-02-01T00:00:00Z`. Only one year's window is ever open.
+- **The job.** A daily worker job, leader-only and pure-DB, runs at the first pass at or
+  after **06:00 UTC** (the §12.1 daily slot) on every day of the window while the feature
+  is on.
+- **Recipients.** Every active, not-erased person whose `year_in_review_announced` is not
+  `Y` and whose recap for `Y` has **something to show** at that moment (§49.4) — judged
+  by the same shared rule the page uses, under the same switches (§49.9).
+- **Once per person per year.** The marker is set to `Y` in the transaction that writes
+  the rows, so a retried or overlapping run tells nobody twice.
+- **What follows from that** (decision 12):
+  - someone whose first activity of the year comes on 15 December is told the next
+    morning;
+  - a deployment that upgrades to this release, or turns the switch on, inside the window
+    announces at the next run;
+  - one that does so after 31 January announces nothing for that year. The page is there
+    all the same.
+- **In-app:** *"Your 2026 in InnoBox is ready. See what you raised, what you solved and
+  what you earned."*, linked to `/year-in-review/2026`.
+- **E-mail:** a standard outbox row. Subject *"Your 2026 in InnoBox is ready"*; the body
+  is the same sentence and the link. **It carries no number, no item and no name**
+  (decision 11), so there is nothing in it to mask. The e-mail switch applies, and the
+  *Manage email notifications* footer is appended as on every mail.
+- **Immediate, never digested, not mutable.** It is not about anything the person
+  follows, so the digest choice does not hold it, and it has no preference of its own
+  (decision 15).
+- **It names no item**, so the read-time gates leave it alone and the §10.3 cascade never
+  removes it.
+- **Not written** while the feature is off, for a person with nothing to show, or to a
+  deactivated or erased person (§12.1). No channel webhook (§12.4 is unchanged).
+
+### §49.9 The switches
+
+- **Year in review.** A **Year in review** card on `/admin/settings` with one switch,
+  **"Year in review"**, **on by default**, and the line *"Each December everyone gets a
+  private recap of their year, and is told when it is ready: in the app and by one
+  e-mail."* Audited as `settings.year_in_review_enabled_changed` (`after: { enabled }`).
+  **Off:** the account-menu item and the Home card are gone, the page and its API answer
+  404, and the daily job writes nothing. The two markers are kept, so turning it back on
+  inside a window tells only the people who have not been told.
+- **Gamification off (§23.10).** The *Recognition* section and the points place are left
+  out, and neither counts as something to show. Everything else is unchanged; *solved as
+  assignee* and *invitations that paid off* still count (§49.3).
+- **Hype off (§26.8).** The *Hypes received* tile and the *Most hyped* highlight are left
+  out.
+- The feature needs neither of the other two switches.
+
+### §49.10 Visibility, anonymity and lifecycle
+
+- **Invariant 2.** No route takes a user id: the page and its API return the caller's own
+  recap and nothing else, for every role. The totals count the caller's own items, which
+  they wrote. A highlight names an item only while the caller can see it (§49.5). The
+  rank follows the public rule (§49.6). The e-mail and the inbox line carry no content
+  (§49.8).
+- **Invariant 3.** An anonymous item appears here only to its own author, on a page
+  nobody else can request; no reveal is involved and none is recorded. The feature writes
+  nothing that could tie a person to an anonymous item: no ledger row, no badge, no
+  per-person audit row, and a notification that names no item. Being told that a recap is
+  ready says only that the person did something in the year.
+- **Restricted namespaces.** The totals count restricted work in full, to the person who
+  did it. A person who has since left a namespace keeps the counts and loses the named
+  highlights of items they can no longer see.
+- **Trash, delete, withdrawal and restore** take effect on the next read (§49.2). The two
+  ledger numbers are the exception: they outlive a deleted item (§49.3).
+- **Self-reveal (§9).** The item loses its *Anonymous* tag, and its replayed awards join
+  the points and badges of the years they were earned in (§23.2). The year's boards count
+  it from then on.
+- **Co-authors (§39).** A join and a leave are read live. A joiner counts an item from
+  the moment they joined; a person who has left counts it nowhere, and keeps the points it
+  earned them (§39.9).
+- **Marked as a duplicate (§42).** The challenge still counts under *Challenges raised*
+  and wins no highlight (§49.5).
+- **Deactivation (§3).** A deactivated person cannot sign in and is not told (§12.1). If
+  they are reactivated inside the window they are told at the next run.
+- **Erasure (§3)** resets the two markers. Nothing else of this feature is stored; the
+  ledger rows and badges go with the §23 erasure, and an erased person has no recap.
+- **Agents (§25).** No tool reads or opens a recap; there are still 16 tools. Event 34
+  appears in `list_my_notifications` like any inbox row, and carries no content.
+
+### §49.11 Data model (migration 0068)
+
+- **`users`** gains **`year_in_review_announced`** and **`year_in_review_seen`** — both
+  smallint, nullable: the latest year the person was told about, and the latest year
+  whose page they have opened.
+- **`platform_settings`** gains **`year_in_review_enabled`** (default **true**).
+- **`notifications.type`** gains **`year_in_review`** (payload: `year` and the e-mail's
+  `subject`; it names no item, so `challenge_id` and `solution_id` stay null).
+- **No table and no stored number.** No column on `challenges` or `solutions`, no ledger
+  reason, no badge.
+- **`@innobox/shared/year-in-review`** holds the pure rules: the year's bounds, the
+  opening moment, the announcement window, a person's list of years, and the
+  nothing-at-zero test that decides whether there is something to show.
+
+### §49.12 API, audit, tests, release
+
+- **API (§16).**
+  - `GET /api/me/year-in-review/:year` — the caller's recap: `year`, `years` (theirs,
+    newest first), `final`, `empty`, `anonymousItems` (how many anonymous items the
+    totals include), `raised: { challenges, validated, solved }`, `solved: { proposed,
+    validated, implemented, asAssignee }`, `along: { likes, hypes, comments, affected,
+    invitations }` (`hypes` is `null` while hype is off), `highlights: [{ kind, type,
+    number, title, parentTitle, figure, date, anonymous }]` (`figure` a number, or `null`
+    for *First implemented*, which carries `date` instead), `recognition: { points,
+    levelFrom, levelTo, badges: [{ key, tier, earnedAt }] } | null` (`null` while
+    gamification is off) and `ranks: [{ metric, place }]` (places 1–10 only). Session;
+    `Cache-Control: private, no-store`. **404** while the feature is off and for an
+    unknown year — one that is malformed, not open yet, or before the caller's first
+    (§49.2).
+  - `POST /api/me/year-in-review/:year/seen` — records the year as seen and reads its
+    event-34 row (§49.7). **204**; the same 404s. `Origin`-checked, the `mutation`
+    bucket.
+  - `GET /api/me` gains **`yearInReview: { year } | null`** — `null` while the feature is
+    off, otherwise the caller's latest year, itself `null` while they have none.
+  - `GET /api/dashboard` gains **`yearInReview: { year } | null`** — set only while the
+    Home card is due (§49.7).
+  - `PATCH /api/admin/settings` accepts **`yearInReviewEnabled`**.
+  - No route takes a user id, `GET /api/leaderboards` is unchanged, and nothing is added
+    to `/mcp`.
+- **Audit (§15).** `settings.year_in_review_enabled_changed`, and
+  **`year_in_review.announced`** — actor the system, `after: { year, people }`, a count
+  only — one row for each daily run that told at least one person. Both sit under the
+  Admin chip (`year_in_review.*` joins its patterns). Opening a page, the seen marker and
+  event 34 itself are not audited.
+- **Tests.**
+  - *Unit:* the year's bounds at both edges (an event at `23:59:59.999Z` on 31 December
+    and one at `00:00:00Z` on 1 January); the opening moment and the announcement
+    window, including 30 November, 1 December, 31 January and 1 February; a person's
+    list of years from their account's year; the nothing-at-zero rule for a tile, a
+    section and the empty state, with gamification and hype each on and off; the level
+    pair when it changes and when it does not; the highlight rules — the minimum figures,
+    the tie-break, the setback exclusion, and the skip to the next visible item; the
+    place line for places 1, 10 and 11; event 34's class and copy, with no number, item
+    or name in either part.
+  - *Integration:* each number of §49.3 against seeded rows, including a challenge raised
+    in one year and solved in the next, a late joiner counted from the join, and a person
+    who left a team counting nothing; a withdrawn and a trashed item counted nowhere, and
+    a restored one counted again; a rejected and a duplicate item counted under raised
+    and winning no highlight; an anonymous item counted in the totals and in
+    `anonymousItems`, tagged in a highlight, absent from the points and from every board,
+    and present in both after a self-reveal; a restricted-namespace item counted, and its
+    highlight dropped once the person leaves the namespace; a like taken back no longer
+    counted; the two ledger numbers surviving a hard delete and counted with gamification
+    off; a year's board equal to the leaderboard's rule over the same window, a place
+    returned at 10 and withheld at 11, no points place for a person who hides their
+    gamification, and a colleague's anonymous or restricted work never moving the
+    caller's place; `recognition` null with gamification off, and `hypes` null and no
+    *Most hyped* with hype off; 404 with the feature off, for a year not open yet, for a
+    year before the account's, and for a malformed one; the response carries no other
+    person's data; the daily job tells an eligible person once, skips a person with
+    nothing to show and tells them on the run after they gain something, writes nothing
+    outside the window or with the feature off, tells nobody twice across two overlapping
+    runs, and skips a deactivated and an erased person; event 34 honours the e-mail
+    switch and is not held for a digest; the seen call sets the marker, reads the inbox
+    row and removes the Home card, and never lowers a later marker; `me` and `dashboard`
+    carry their blocks; the switch is audited and the job's audit row carries a count
+    only; erasure resets both markers.
+  - *E2e:* with the clock inside the window, a person who has raised a challenge and had
+    a solution implemented sees the Home card, opens **See your year**, finds *What you
+    raised*, *What you solved* and a highlight, and finds the card gone on returning to
+    Home; a person with nothing to show opens **Year in review** from the account menu
+    and sees the empty state; a platform admin turns the switch off and the menu item
+    disappears.
+- **Release.** One **minor** bump. The changelog entry says what the recap shows, that it
+  is private, and when it opens. A platform admin then deletes the *Coming soon* entry
+  with **Notify that it shipped** (§38.5); nothing in code does. **The first year is a
+  short one.** A release that lands between 1 December and 31 January announces the year
+  that has just opened at its next daily run, with the switch on from the start; a
+  platform admin who does not want that announcement turns the switch off before the
+  next 06:00 UTC.
+
+---
+
+## §50 Campaigns
 
 A **campaign** is a time-boxed call for challenges on one theme: *Cut cloud costs*, open
 for the whole of November. While it runs, the people it addresses see a banner on Home
@@ -14950,7 +15385,7 @@ namespace's admins run one for their namespace. A campaign is a way to ask and t
 back: it decides nothing about triage, transitions, assignment or visibility, and it
 puts no deadline on any challenge.
 
-### §49.1 Decisions
+### §50.1 Decisions
 
 | # | Decision | Why |
 |---|---|---|
@@ -14975,7 +15410,7 @@ puts no deadline on any challenge.
 | 19 | **No points, badge, leaderboard metric or webhook.** | A campaign challenge earns exactly what any challenge earns. |
 | 20 | **No platform switch.** | With no campaign there is nothing to see but an empty page. |
 
-### §49.2 A campaign
+### §50.2 A campaign
 
 - **Scope.** `org` (organization-wide) or `namespace`, fixed at creation. A namespace
   campaign belongs to one namespace, also fixed at creation: never `global`
@@ -14999,19 +15434,19 @@ puts no deadline on any challenge.
   (`CAMPAIGN_MIN_DAYS`, `CAMPAIGN_MAX_DAYS` in `@innobox/shared`).
 - **State** is computed from the dates by every reader and never stored: **scheduled**
   while now is before the start, **running** from the start until the end, **closed**
-  from the end on. No sweep changes a state; the worker only sends the notices (§49.9).
+  from the end on. No sweep changes a state; the worker only sends the notices (§50.9).
 - **Who can see it.** A scheduled campaign: its managers only (decision 8). A running or
   closed one: its audience, and platform admins. To anyone else the campaign does not
   exist — a 404, and absent from every list, count, filter, chip, notice and agent
-  result (§49.11).
+  result (§50.11).
 
-### §49.3 Creating, changing, ending and deleting
+### §50.3 Creating, changing, ending and deleting
 
-- **Where.** The **New campaign** button on `/campaigns` (§49.6), shown to anyone who
+- **Where.** The **New campaign** button on `/campaigns` (§50.6), shown to anyone who
   manages some scope: a platform admin, or an admin of at least one namespace that is
   neither `global` nor archived. The form has the scope — a platform admin chooses
   *Organization-wide* or a namespace, a namespace admin one of their namespaces, and a
-  single choice shows as fixed text — and the fields of §49.2.
+  single choice shows as fixed text — and the fields of §50.2.
 - **The cap** (decision 2). At no moment do more than **3** organization-wide
   campaigns run, or more than **1** in a namespace. It is checked on create and on
   every change of dates, against the campaigns of the same scope (and namespace) whose
@@ -15038,7 +15473,7 @@ puts no deadline on any challenge.
   the trash (§10.4) counts (**409**, *"This campaign has challenges. Remove them first,
   or end the campaign instead."*). The dialog reads *"Permanently delete <Title>?
   N people stop following it."* One transaction removes the campaign, its follows, its
-  hides (§49.5), and every inbox row and unsent outbox row about it. No one is notified.
+  hides (§50.5), and every inbox row and unsent outbox row about it. No one is notified.
 - **Archiving the namespace (§4.1).** The archive's transaction ends the namespace's
   running campaign at that moment, exactly as *End now* by the archiving admin would,
   and deletes its scheduled ones, which hold no challenge. Un-archiving restores
@@ -15050,7 +15485,7 @@ puts no deadline on any challenge.
   `trigger: "manual" | "namespace_archived"`). The actor is the manager, or the admin
   who archived the namespace.
 
-### §49.4 Putting a challenge into a campaign
+### §50.4 Putting a challenge into a campaign
 
 - **Eligibility.** A challenge may be in an organization-wide campaign whatever its
   namespace and visibility. It may be in a namespace campaign only if it is a challenge
@@ -15068,7 +15503,7 @@ puts no deadline on any challenge.
   author or not running is ignored. The create checks again: the campaign must be
   running at that moment, visible to the author and eligible, or the create is refused
   (**422**, *"That campaign is not open for challenges."* — the same answer for an
-  unknown and a hidden one). An anonymous challenge may join (§49.11).
+  unknown and a hidden one). An anonymous challenge may join (§50.11).
 - **The author, in the edit window (§10.1).** The edit form carries the field while
   the challenge has no campaign or its campaign is still running: the author may pick
   another running campaign, or *No campaign*. Once the challenge's campaign has closed,
@@ -15083,10 +15518,10 @@ puts no deadline on any challenge.
   challenge was created (`starts_at ≤ created_at < ends_at`, decision 6) — never a
   scheduled one. Saving replaces the campaign. It is **curation, not a content edit**:
   it bumps neither `updated_at` nor `edited_at`, as topics and featuring do not, and it
-  tells no one but the followers of §49.9. Committee members and the assignee cannot
+  tells no one but the followers of §50.9. Committee members and the assignee cannot
   change it.
 - **Admins, in bulk (§14.1).** *Add to campaign* and *Remove from campaign* over a
-  selection (§49.10).
+  selection (§50.10).
 - **Rules** (server-side, in the shared package, mirrored in the forms): one campaign
   per challenge; a campaign that is unknown, not visible to the caller or scheduled is
   refused (**422**, *"That campaign is not available."*); so is one of another
@@ -15102,7 +15537,7 @@ puts no deadline on any challenge.
   `to`, each `{ id, title }` or null, and `via: "detail" | "bulk"`). An author's choice
   is part of `challenge.created` (`campaignId`) and of the `challenge.edited` diff.
 
-### §49.5 Home banners (§13.2)
+### §50.5 Home banners (§13.2)
 
 The authenticated Home gains a **Campaigns** section, the first on the dashboard, above
 Featured. It is absent when it would show no banner. The unauthenticated Home never
@@ -15113,12 +15548,12 @@ shows it.
   **3**. Under the banners, a quiet **All campaigns** link to `/campaigns`.
 - **A banner** shows the title (a link to the campaign's page), for a namespace
   campaign its `/<slug>`, the summary, the time left, the count, a **Submit a
-  challenge** button (§49.4; absent for a viewer who cannot submit into the campaign's
+  challenge** button (§50.4; absent for a viewer who cannot submit into the campaign's
   namespace) and a **✕** (`aria-label` *"Hide this campaign from Home"*).
 - **The time left** is computed in the browser from the end: *"N days left"* from two
   full days up, *"1 day left"* between 24 and 48 hours, *"Less than a day left"* below
   that. A banner whose end has passed is gone at the next read of the dashboard, and a
-  submission after the end is refused whatever the page still shows (§49.4).
+  submission after the end is refused whatever the page still shows (§50.4).
 - **The count** reads *"12 challenges so far"* (*"1 challenge so far"*): the challenges
   in the campaign that the viewer can see under the full §4.3 predicate. It is
   **omitted while it is zero**. Most people cannot see a challenge that still awaits
@@ -15133,7 +15568,7 @@ shows it.
   summary, scope, namespace, endsAt, challengeCount, canSubmit }` — and nothing about a
   campaign the viewer cannot see.
 
-### §49.6 The Campaigns page and a campaign's page
+### §50.6 The Campaigns page and a campaign's page
 
 - **Sidebar (§2.2).** A **Campaigns** nav item for every signed-in user, between Topics
   and Leaderboard. No count bubble.
@@ -15144,9 +15579,9 @@ shows it.
   a time with **Show more**. A row shows the title (a link), *Organization-wide* or the
   namespace's `/<slug>`, the summary, the dates (*"01/11/2026 – 30/11/2026"*; a
   scheduled one reads *"Starts 01/11/2026 09:00"*), the per-viewer count (*"N
-  challenges"*, omitted at zero) and, on a started campaign, the Follow button (§49.8).
+  challenges"*, omitted at zero) and, on a started campaign, the Follow button (§50.8).
   With nothing to show the page reads *"No campaigns yet."* A manager also sees **New
-  campaign** (§49.3).
+  campaign** (§50.3).
 - **`/campaigns/:id`.** The header carries the title, a state pill (*Scheduled*,
   *Running*, *Closed*), the scope, the start and the end with their times, the summary
   and the description. Then:
@@ -15155,17 +15590,17 @@ shows it.
   - For a manager: **Edit** (until it closes), **End now** (while it runs), **Delete**,
     and a muted *"N followers"* — a bare count, never who. On a scheduled campaign, the
     muted line *"Only the people who manage this campaign can see it until it starts."*
-  - **Results** (§49.7), once it has closed.
+  - **Results** (§50.7), once it has closed.
   - **Challenges** — the campaign's challenges that the viewer can see, newest first,
     20 at a time, as the §13.1 list rows with the same fields and the same masking. A
     challenge in the trash is not listed. With none it reads *"No challenges to show."*
   - A viewer who cannot see the campaign gets the generic not-found state, the same for
     an unknown id, a namespace campaign they are outside of and a scheduled one they do
     not manage.
-  - Opening the page marks the viewer's event 34, 35 and 37 rows about the campaign
-    read (§49.9).
+  - Opening the page marks the viewer's event 35, 36 and 38 rows about the campaign
+    read (§50.9).
 
-### §49.7 Results and the closing note
+### §50.7 Results and the closing note
 
 Once a campaign has closed, its page shows **Results** above the list. Every figure is
 read **live** on each request — there is no snapshot — and, unless stated otherwise,
@@ -15233,15 +15668,15 @@ different totals.
     Every candidate is visible to the campaign's whole audience when the draft is made;
     a manager who publishes a note answers for it as for anything they write.
 
-### §49.8 Following
+### §50.8 Following
 
 - **Who.** Anyone who can see a campaign that has started may follow it, and unfollow
   it at any time. Following and unfollowing are **silent** — not audited, no
   notification, no points.
 - **Where.** The campaign's page and its row on `/campaigns` carry the Follow button of
   §34.4 (`aria-pressed`; *Follow*, *Following*, and *Unfollow* on hover or focus).
-- **What it delivers.** Event 36 when a challenge in the campaign opens for solutions,
-  and event 37 when the campaign closes (§49.9). It is not a follow of any item, and it
+- **What it delivers.** Event 37 when a challenge in the campaign opens for solutions,
+  and event 38 when the campaign closes (§50.9). It is not a follow of any item, and it
   never subscribes the person to a challenge's comments or status changes.
 - **No auto-follow.** Submitting a challenge into a campaign does not follow the
   campaign; its authors hear the results as authors.
@@ -15251,19 +15686,19 @@ different totals.
   recipient who cannot see the item). **Deactivation** keeps it; **erasure** deletes it
   (§3).
 
-### §49.9 Notifications — events 34 to 37
+### §50.9 Notifications — events 35 to 38
 
 Four new rows of the §12.1 matrix. All four are **follower-type**: an e-mail and an
 inbox item, the e-mail switch and the digest choice apply, and none has a channel
 webhook.
 
 - **The campaign sweep.** A leader-only, pure-database worker sweep, every **60 s**
-  (§2), writes events 34, 35 and 37. Each is sent **once per campaign**: the sweep
+  (§2), writes events 35, 36 and 38. Each is sent **once per campaign**: the sweep
   claims the campaign's stamp (`launch_notified_at`, `closing_notified_at`,
   `results_notified_at`) with a conditional update in the transaction that writes the
   rows, so two workers can never both send.
-- **Event 34 — "New campaign".** Written at the sweep's first pass that finds the
-  campaign running. Recipients: the audience (§49.2) at that moment — for a namespace
+- **Event 35 — "New campaign".** Written at the sweep's first pass that finds the
+  campaign running. Recipients: the audience (§50.2) at that moment — for a namespace
   campaign its members, resolved from SCIM-synced membership and `role_mappings`
   (invariant 1) — less the person who created it, less anyone with *Campaign
   announcements* off, less anyone deactivated or erased. A campaign that closed, or was
@@ -15274,12 +15709,12 @@ webhook.
   date order) and the link, and ends with *"You get this because campaign announcements
   are on. Turn them off in your profile: <PUBLIC_BASE_URL>/profile"* above the standard
   footer. It never carries the description.
-- **Event 35 — "Campaign closing soon".** Written once, when a running campaign has
+- **Event 36 — "Campaign closing soon".** Written once, when a running campaign has
   **72 hours or less** left — and only for a run of **7 days or more**. Never after
-  *End now*, and never a second time after the end is moved. Recipients as event 34,
+  *End now*, and never a second time after the end is moved. Recipients as event 35,
   the creator included. In-app: *"Cut cloud costs closes soon"*. E-mail: subject *"Cut
-  cloud costs closes soon"*; the body as event 34's, with *"Open until …"*.
-- **Event 36 — "New challenge in a campaign you follow".** The campaign twin of
+  cloud costs closes soon"*; the body as event 35's, with *"Open until …"*.
+- **Event 37 — "New challenge in a campaign you follow".** The campaign twin of
   event 18, with the same marker: `topic_notices` (§34.5), one row per person ever told
   about a challenge.
   - **Triggers — exactly three,** each evaluated in the transaction that causes it:
@@ -15292,7 +15727,7 @@ webhook.
     not one of its authors (§39.12) and did not cause the trigger.
   - **One notice per challenge** (decision 18). The campaign route is evaluated before
     the topic route of §34.5 and writes the marker, so a person who follows both gets
-    event 36 and no event 18.
+    event 37 and no event 18.
   - **Never written** for a challenge whose namespace is archived, on a new follow, on
     a restore from the trash, on a SCIM membership change, or for a solution.
   - **Content.** In-app: *"New in Cut cloud costs: CH-412 Reduce invoice matching time
@@ -15303,7 +15738,7 @@ webhook.
     Manage it: <PUBLIC_BASE_URL>/campaigns/<id>"*. It never quotes the description.
   - **Delivery.** One inbox row per challenge and recipient, never coalesced. Opening
     the challenge's detail page marks it read, as for event 18.
-- **Event 37 — "Campaign results".** Written at the sweep's first pass after the end,
+- **Event 38 — "Campaign results".** Written at the sweep's first pass after the end,
   by date or by *End now*. Recipients: every author — each member of the team, an
   anonymous challenge's included — of a challenge that is in the campaign and not in
   the trash, and every follower of the campaign; each only if they can see the campaign
@@ -15313,22 +15748,22 @@ webhook.
   closed: Cut cloud costs"*; the body carries the title and the link, and **no figure**
   — every figure is per viewer.
 - **The preference.** A sixth §12.1 toggle, *Campaign announcements*
-  (`notify_campaigns`, default **on**), gates events 34 and 35 at insert time, as the
-  other toggles do. It does not touch event 36, whose control is the unfollow, or
-  event 37.
+  (`notify_campaigns`, default **on**), gates events 35 and 36 at insert time, as the
+  other toggles do. It does not touch event 37, whose control is the unfollow, or
+  event 38.
 - **Digests.** In a digest a campaign is an item of its own: its title, linked to its
   page, with the lines *"New campaign"*, *"Closes soon"* and *"Results are up"*.
-  Event 36 sits under its challenge as *"New in a campaign you follow — Cut cloud
-  costs"*. At the slot the digest job also drops a held event 35 whose campaign has
+  Event 37 sits under its challenge as *"New in a campaign you follow — Cut cloud
+  costs"*. At the slot the digest job also drops a held event 36 whose campaign has
   closed, and any held row about a campaign the recipient can no longer see.
 - **The read-time gate.** Every row of these four carries the campaign in
-  `notifications.campaign_id` (§49.12). The §12.1 gate hides a row about a campaign the
+  `notifications.campaign_id` (§50.12). The §12.1 gate hides a row about a campaign the
   recipient can no longer see — a namespace campaign after they left the namespace —
-  and brings it back if access returns; event 36 rows pass the challenge's gate as
+  and brings it back if access returns; event 37 rows pass the challenge's gate as
   well. The bell, the pulse count and the agent view share the predicate.
 - **Not audited,** as no notification is.
 
-### §49.10 Other surfaces
+### §50.10 Other surfaces
 
 - **Challenges gallery (§13.1).** A **Campaign** filter beside Topic: a select with *All
   campaigns*, then the running campaigns the viewer can see, then the closed ones, most
@@ -15340,7 +15775,7 @@ webhook.
   a non-member, even on an `org`-visible challenge they can read. A campaign is not a
   list-view column, as topics are not.
 - **Detail page (§13.1).** A **Campaign** row under Topics: the chip, then **Edit
-  campaign** for those who may (§49.4). Absent when the viewer sees no campaign on the
+  campaign** for those who may (§50.4). Absent when the viewer sees no campaign on the
   challenge and may not edit it.
 - **Search (§13.4).** The same filter; `GET /api/search` accepts `campaign`.
 - **Triage queue (§14.1).** On the Challenges tab: a **Campaign** column after Topics
@@ -15349,7 +15784,7 @@ webhook.
   marked; and two bulk actions, **Add to campaign** and **Remove from campaign**. Per
   item the outcome is `ok`, `unchanged` or `not_eligible` (another namespace, or a
   closed campaign the challenge was not created during); each changed item is audited
-  on its own (`via: "bulk"`) and fires event 36 as its single-item equivalent would.
+  on its own (`via: "bulk"`) and fires event 37 as its single-item equivalent would.
   The **CSV export** gains a **Campaign** column after Topics, under the §14.1 formula
   neutralization. The Solutions tab is unchanged.
 - **Own profile (§13.5).** The *Campaign announcements* switch, after *Mentions*. The
@@ -15360,7 +15795,7 @@ webhook.
   - `get_reference_data` gains `campaigns`: the running campaigns the caller can see —
     `id`, `title`, `summary`, `endsAt`, `scope` and, for a namespace campaign, its
     namespace.
-  - `submit_challenge` takes an optional `campaignId` under the §49.4 rules;
+  - `submit_challenge` takes an optional `campaignId` under the §50.4 rules;
     `edit_challenge` takes `campaignId` — an id, `null` to clear it, absent to leave it.
   - `search_challenges` accepts a `campaign` filter; its hits and `get_challenge` carry
     `campaign: { id, title, state }`, or `null`.
@@ -15373,7 +15808,7 @@ webhook.
   profiles, the hover card, the pulse, channel webhooks, AI triage assist, gamification
   or the public form.
 
-### §49.11 Visibility, anonymity and lifecycle
+### §50.11 Visibility, anonymity and lifecycle
 
 - **Invariant 2.** An organization-wide campaign's own text is written by a platform
   admin and names no item, so every signed-in user may read it once it has started. A
@@ -15382,12 +15817,12 @@ webhook.
   options, the notices and the agent results. Everything derived from challenges is per
   viewer — the banner and row counts, the campaign's list, the funnel and the
   participation figures. The one viewer-independent list, top contributors, is built
-  only from challenges every viewer of the campaign can see (§49.7). A payload's
+  only from challenges every viewer of the campaign can see (§50.7). A payload's
   `campaign` is `null` for a viewer who cannot see the campaign, and a filter by such a
   campaign answers exactly as a filter by an unknown one.
 - **Invariant 3.** The campaign's list masks authors as the gallery does. Top
   contributors never count an anonymous challenge. The people count never merges an
-  anonymous challenge with a person (§49.7). Event 36 masks the author; event 37
+  anonymous challenge with a person (§50.7). Event 37 masks the author; event 38
   reaches an anonymous challenge's author as an author and names nobody. No AI input
   carries a name or the anonymity flag.
 - **Status.** A challenge keeps its campaign through every status. A `withdrawn`,
@@ -15397,7 +15832,7 @@ webhook.
   and the audience test follow on the next read.
 - **Trash (§10.4).** A trashed challenge keeps its campaign, hidden with the item: it
   leaves every list and figure and returns on a restore, which notifies no one. It
-  still blocks the campaign's delete (§49.3).
+  still blocks the campaign's delete (§50.3).
 - **Delete (§10.3).** The membership goes with the challenge's row; the cascade already
   removes its `topic_notices` and inbox rows.
 - **Namespace membership.** A person who leaves a namespace loses its campaign from
@@ -15411,12 +15846,12 @@ webhook.
   the notes they saved — the campaign and the note's text stay — and resets
   `notify_campaigns`.
 - **Co-authors (§39).** Any member sets the campaign in the edit window; every member
-  is an author for event 37 and for top contributors.
+  is an author for event 38 and for top contributors.
 - **Unaffected:** hype (§26), "affects me too" (§41), invitations (§40), mentions (§43,
   §44), duplicates (§42), the innovation board (§45), the implementation board (§46),
   points and badges (§23).
 
-### §49.12 Data model (migration 0068)
+### §50.12 Data model (migration 0069)
 
 - **`campaigns`** — id (uuid), scope (`org | namespace`), namespace_id (FK
   `namespaces`; null exactly when the scope is `org`, DB-checked), title (text, 1–80),
@@ -15426,8 +15861,8 @@ webhook.
   closing_notified_at and results_notified_at (nullable timestamptz — the sweep's
   once-only stamps), closing_note (text, at most 2,000, nullable), closing_note_by
   (nullable FK `users`) and closing_note_at. No state column: the state is computed
-  (§49.2). Index on `(scope, namespace_id, ends_at)`. Grants: SELECT, INSERT, UPDATE,
-  and DELETE for the §49.3 delete.
+  (§50.2). Index on `(scope, namespace_id, ends_at)`. Grants: SELECT, INSERT, UPDATE,
+  and DELETE for the §50.3 delete.
 - **`challenges.campaign_id`** — nullable FK `campaigns`, `ON DELETE RESTRICT` (the
   database itself refuses the delete of a campaign that holds a challenge), indexed. A
   curation column: writing it bumps neither `updated_at` nor `edited_at` (§5).
@@ -15435,7 +15870,7 @@ webhook.
   created_at; primary key `(user_id, campaign_id)`, index on `(campaign_id)`. Grants:
   SELECT, INSERT, DELETE.
 - **`campaign_dismissals`** — user_id, campaign_id, created_at; primary key `(user_id,
-  campaign_id)`: the §49.5 hides. Grants: SELECT, INSERT, DELETE.
+  campaign_id)`: the §50.5 hides. Grants: SELECT, INSERT, DELETE.
 - **`topic_notices.via`** gains `campaign_added`; an opening or a widening that tells a
   campaign's follower writes the existing `opening` or `widened`.
 - **`notifications`** gains **`campaign_id`** (nullable FK `campaigns`, `ON DELETE
@@ -15448,7 +15883,7 @@ webhook.
   backfilled on.
 - No column on `solutions` or `platform_settings`, no ledger reason and no badge.
 
-### §49.13 API, audit, tests
+### §50.13 API, audit, tests
 
 - **API (§16).** Every route answers **404** for a campaign the caller cannot see, the
   same as for an unknown or malformed id.
@@ -15464,9 +15899,9 @@ webhook.
     by: { id, displayName } | null, at } | null }`.
   - `POST /api/campaigns { scope, namespaceId?, title, summary, description?,
     startsAt?, endsAt }` — **403** for a caller who does not manage that scope, **422**
-    for the field and date rules of §49.2 and for `global` or an archived namespace,
+    for the field and date rules of §50.2 and for `global` or an archived namespace,
     **409** at the cap. `PATCH /api/campaigns/:id` — a manager; **403** for another
-    viewer, **409** once closed, **422** and **409** as §49.3. `POST
+    viewer, **409** once closed, **422** and **409** as §50.3. `POST
     /api/campaigns/:id/end` — **409** unless running. `DELETE /api/campaigns/:id` —
     **409** while it holds a challenge.
   - `PUT /api/campaigns/:id/note { text }` — a manager; an empty text removes the
@@ -15479,7 +15914,7 @@ webhook.
   - `PUT /api/challenges/:number/campaign { campaignId | null }` — a namespace admin of
     the challenge's namespace or a platform admin. **404** when the caller cannot see
     the challenge, the shared **409** on a trashed one, **403** for anyone else who can
-    see it, **422** for the §49.4 rules. Returns `{ campaign }`. `POST
+    see it, **422** for the §50.4 rules. Returns `{ campaign }`. `POST
     /api/admin/triage/bulk-campaign { numbers, action: "add" | "remove", campaignId? }`
     answers `{ outcomes: [{ number, status }] }`.
   - Challenge create and author edit accept `campaignId` (absent on an edit leaves it).
@@ -15487,13 +15922,13 @@ webhook.
     queue and its export accept `campaign=<id> | none`. Gallery rows, search hits,
     triage rows and the detail payload carry `campaign: { id, title, state } | null`,
     filtered per viewer; the detail payload also carries `canEditCampaign`.
-  - `GET /api/dashboard` gains `campaigns` (§49.5); the profile `PATCH` gains
+  - `GET /api/dashboard` gains `campaigns` (§50.5); the profile `PATCH` gains
     `notifyCampaigns`.
   - The mutating routes use the `mutation` bucket; the draft route counts against the
     §22.10 limits.
 - **Audit (§15).** `campaign.created`, `campaign.updated`, `campaign.ended`,
-  `campaign.deleted` and `campaign.note_changed` (§49.3, §49.7) under the Admin chip;
-  `challenge.campaign_changed` (§49.4) under Challenges by prefix. Follows, hides, the
+  `campaign.deleted` and `campaign.note_changed` (§50.3, §50.7) under the Admin chip;
+  `challenge.campaign_changed` (§50.4) under Challenges by prefix. Follows, hides, the
   sweep's notices and AI drafts are not audited.
 - **Tests.**
   - *Unit:* the field and date rules (lengths, one-line summary, the 1-day and 90-day
@@ -15503,7 +15938,7 @@ webhook.
     state; eligibility, and the late-add window at both of its edges; the time-left
     copy at each boundary; the people count with an anonymous challenge beside a named
     one by the same author; the audience test for each scope and visibility; top
-    contributors' order, ties and co-authors; recipient selection for events 34–37 —
+    contributors' order, ties and co-authors; recipient selection for events 35–38 —
     the preference, the creator, the actor, the marker shared with event 18 and the
     campaign route's precedence; the closing-soon rule at 72 hours and under a 7-day
     run; the AI prompt builder carrying only the listed fields and dropping restricted
@@ -15520,12 +15955,12 @@ webhook.
     is in the campaign; archiving a namespace ends its running campaign and deletes its
     scheduled one; the dashboard returns at most three banners in order, none that is
     hidden, and a count that never includes a challenge the viewer cannot see; the
-    funnel for two viewers with different access; the sweep sends each of events 34,
+    funnel for two viewers with different access; the sweep sends each of events 35,
     32 and 34 once, to the right people, and none for a campaign deleted first; event
-    32 not after *End now*; event 36 on an opening, an add while `valid` and a
+    32 not after *End now*; event 37 on an opening, an add while `valid` and a
     widening, once per person, with no event 18 beside it; the read-time gate hides a
     namespace campaign's rows after the recipient leaves and restores them; a held
-    event 35 is dropped once the campaign has closed; the closing note — RBAC, closed
+    event 36 is dropped once the campaign has closed; the closing note — RBAC, closed
     only, never in the audit row; the draft's availability, limits and
     restricted-content rule; erasure deletes the follows and hides and nulls the
     people on the campaign; the MCP tools carry and accept a campaign, and withhold a

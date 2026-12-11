@@ -55,9 +55,11 @@ export const AUDIT_CATEGORY_PATTERNS: Record<Exclude<AuditCategory, "all">, read
     "public_submission.%",
     // §45.10 the innovation board: a member added or removed.
     "innovation_board.%",
-    // §49.13 campaigns: created, updated, ended, deleted, note_changed. An admin putting a challenge
+    // §50.13 campaigns: created, updated, ended, deleted, note_changed. An admin putting a challenge
     // into or out of a campaign is `challenge.campaign_changed`, under Challenges by prefix.
     "campaign.%",
+    // §49.12 the year in review's daily announcement (counts only; the switch is a settings.* row).
+    "year_in_review.%",
     "%.exported",
     // The triage CSV export was once audited under this name (now `triage.exported`). Audit rows
     // are immutable, so the historical ones are kept under the same chip by name.

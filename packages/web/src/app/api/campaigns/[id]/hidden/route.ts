@@ -1,4 +1,4 @@
-// POST /api/campaigns/:id/hidden (INNOBOX_SPEC.md §49.5): `{ hidden: true | false }` hides the
+// POST /api/campaigns/:id/hidden (INNOBOX_SPEC.md §50.5): `{ hidden: true | false }` hides the
 // campaign's banner from the caller's own Home, or shows it again — the wanted state, so a repeated
 // click is harmless. Kept on the server, per person and per campaign. 404 for a campaign the caller
 // cannot see. Silent — not audited, and it changes nothing else (not a follow, not a notice).

@@ -314,7 +314,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
     needsSwitch: true,
   },
   {
-    // §49.7 Draft with AI on a closed campaign's closing note — like §22.10, no switch of its own.
+    // §50.7 Draft with AI on a closed campaign's closing note — like §22.10, no switch of its own.
     key: "campaign_note",
     label: "Draft with AI (campaign closing note)",
     egress:

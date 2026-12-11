@@ -171,7 +171,7 @@ export interface ChallengeListItem {
   impactAreaName: string;
   /** §34.6: the challenge's topics, alphabetical — retired ones included (`active: false`). */
   topics: TopicRef[];
-  /** §49.10: the challenge's campaign — null unless the viewer can see the campaign. */
+  /** §50.10: the challenge's campaign — null unless the viewer can see the campaign. */
   campaign: CampaignRef | null;
   status: ChallengeStatus;
   createdAt: string;
@@ -337,9 +337,9 @@ export interface ChallengeDetail extends ChallengeListItem, FeaturedDetailFields
   /** §34.3 Edit topics — the challenge's namespace admins and platform admins, in every status
    *  but the read-only trashed view. Curation, not a content edit. */
   canEditTopics: boolean;
-  /** §49.4 Edit campaign — the same people as Edit topics. */
+  /** §50.4 Edit campaign — the same people as Edit topics. */
   canEditCampaign: boolean;
-  /** §49.4: the author's edit form carries the campaign field (no campaign, or a running one the
+  /** §50.4: the author's edit form carries the campaign field (no campaign, or a running one the
    *  author can see); false shows the campaign as plain text or nothing. */
   canAuthorChangeCampaign: boolean;
   /** §42.3: Mark as duplicate — rules 1–3 (the actor and the status, not trashed, no open solution). */
@@ -376,7 +376,7 @@ export interface ChallengeRow {
   impact_area_name: string;
   /** §34.6: `json_agg` of the challenge's topics, alphabetical. */
   topics: TopicRef[];
-  /** §49: the campaign the challenge is in, raw — never sent without campaignRefFor. */
+  /** §50: the campaign the challenge is in, raw — never sent without campaignRefFor. */
   campaign_row: CampaignRowJson | null;
   client_name: string | null;
   /** Null for a challenge accepted from the public form (§24.6); the author columns are then null. */
@@ -519,7 +519,7 @@ function memberIds(team: readonly TeamMemberRow[] | null | undefined): string[] 
   return (team ?? []).map((m) => m.id);
 }
 
-/** A list item from a row. `viewer` decides whether the campaign chip shows (§49.10); without one
+/** A list item from a row. `viewer` decides whether the campaign chip shows (§50.10); without one
  *  (a path that sends no chip) the campaign reads as none — fail closed. */
 export function toListItem(row: ChallengeRow, viewer?: Viewer): ChallengeListItem {
   const authors = challengeAuthors(row);
@@ -800,7 +800,7 @@ function toDetail(
     viaAgent: viaAgentOf(row.mcp_client_name, row.is_anonymous),
     // §34.3: curation by the item's admins; `isAdmin` is already false on a trashed challenge.
     canEditTopics: isAdmin,
-    // §49.4: the same curators as topics.
+    // §50.4: the same curators as topics.
     canEditCampaign: isAdmin,
     canAuthorChangeCampaign: isLiveMine && canAuthorEditChallenge(status) && authorMayChangeCampaign(viewer, row.campaign_row),
     // §42.5: the pointer, the note (only beside a visible original — it may name it) and the list of
@@ -1349,7 +1349,7 @@ export type CreateChallengeResult =
   | { status: "inactive_impact_area" }
   /** §34.3: the chosen topics break a tagging rule (→ 422). */
   | { status: "invalid_topics"; problem: TopicSetProblem }
-  /** §49.4: the chosen campaign is not open to this author for this namespace (→ 422). */
+  /** §50.4: the chosen campaign is not open to this author for this namespace (→ 422). */
   | { status: "invalid_campaign"; error: string }
   | { status: "attachments_not_clean" }
   | { status: "attachments_over_limit" }
@@ -1429,7 +1429,7 @@ export async function createChallenge(
     /** §41.2: the authors' estimate of how many people it affects, already parsed — null or absent
      *  when left empty. */
     affectedEstimate?: number | null;
-    /** §49.4: the optional campaign, already shape-checked (a uuid) — null or absent for none. */
+    /** §50.4: the optional campaign, already shape-checked (a uuid) — null or absent for none. */
     campaignId?: string | null;
   },
   via?: AgentSource,
@@ -1483,7 +1483,7 @@ export async function createChallenge(
   const topicCheck = topicIds.length > 0 ? await checkChallengeTopics(pool, topicIds, []) : null;
   if (topicCheck?.problem) return { status: "invalid_topics", problem: topicCheck.problem };
 
-  // §49.4: a campaign must be running now, visible to the author and eligible for the namespace —
+  // §50.4: a campaign must be running now, visible to the author and eligible for the namespace —
   // one answer for an unknown, a hidden, a scheduled and a closed one.
   const campaignId = input.campaignId ?? null;
   if (campaignId) {
@@ -1536,7 +1536,7 @@ export async function createChallenge(
         visibility: validated.value.visibility,
         isAnonymous: validated.value.isAnonymous,
         ...(topicIds.length > 0 ? { topicIds } : {}),
-        // §49.4: the author's campaign, when they picked one.
+        // §50.4: the author's campaign, when they picked one.
         ...(campaignId ? { campaignId } : {}),
         // §41.10: the authors' estimate, when they gave one.
         ...(affectedEstimate !== null ? { affectedEstimate } : {}),
@@ -2568,7 +2568,7 @@ export type EditChallengeResult =
   | { status: "inactive_impact_area" }
   /** §34.3: the chosen topics break a tagging rule (→ 422). */
   | { status: "invalid_topics"; problem: TopicSetProblem }
-  /** §49.4: the chosen campaign is not open to this author, or the current one has closed (→ 422). */
+  /** §50.4: the chosen campaign is not open to this author, or the current one has closed (→ 422). */
   | { status: "invalid_campaign"; error: string }
   | { status: "invalid"; error: string };
 
@@ -2596,7 +2596,7 @@ export async function editChallenge(
     topicIds?: string[];
     /** §41.2: the authors' estimate, already parsed — absent keeps the current one; null clears it. */
     affectedEstimate?: number | null;
-    /** §49.4: the campaign, already shape-checked — absent keeps it; null clears it. */
+    /** §50.4: the campaign, already shape-checked — absent keeps it; null clears it. */
     campaignId?: string | null;
     baseEditedAt: string | null;
   },
@@ -2662,7 +2662,7 @@ export async function editChallenge(
     diff.after.topicIds = [...nextTopics].sort();
   }
 
-  // §49.4: the campaign, in the edit window — only while there is none, or it is still running and
+  // §50.4: the campaign, in the edit window — only while there is none, or it is still running and
   // the author can see it. An author who can no longer see it has no field: the save leaves it.
   let nextCampaign = cur.campaign_id;
   if (input.campaignId !== undefined && input.campaignId !== cur.campaign_id) {

@@ -394,8 +394,8 @@ export async function dispatchCoalescedComment(
 }
 
 /** §12.1 read action: opening a challenge's page reads the viewer's unread comment rows — and,
- *  since §26.6, their unread "hyped" rows, since §34.5 their event-18 row (and since §49.9 its
- *  campaign twin, event 36), since §40.6 their
+ *  since §26.6, their unread "hyped" rows, since §34.5 their event-18 row (and since §50.9 its
+ *  campaign twin, event 37), since §40.6 their
  *  event-22 invitations (the page shows them in its banner), since §41.6 their event-24 row, since
  *  §41.11 their event-33 rows (a mark of theirs an admin removed), since §43.6 their event-26 mentions
  *  in its solutions and since §44.6 their event-27 mentions in its comments — for the challenge
@@ -489,9 +489,9 @@ export async function dispatchTopicNotices(ctx: NotifyContext, notice: TopicNoti
   });
 }
 
-// ── §12.1 event 36 / §49.9: a new challenge in a followed campaign ────────────────────────
+// ── §12.1 event 37 / §50.9: a new challenge in a followed campaign ────────────────────────
 
-/** One event-36 trigger, as the dispatch needs it. */
+/** One event-37 trigger, as the dispatch needs it. */
 export interface CampaignNotice {
   challenge: { id: string; number: string; title: string; namespaceSlug: string; /** Masked per §9. */ author: string };
   campaign: { id: string; title: string; scope: CampaignScope; namespaceId: string | null; startsAt: Date; endsAt: Date };
@@ -504,7 +504,7 @@ export interface CampaignNotice {
   previousVisibility?: ChallengeVisibility;
 }
 
-/** Of the candidates, who event 36 reaches: the campaign and the challenge both visible now (and,
+/** Of the candidates, who event 37 reaches: the campaign and the challenge both visible now (and,
  *  for a widening, the challenge not visible before). Pure — the dbtests and the unit tests pin it. */
 export function campaignNoticeAudience(
   candidates: readonly string[],
@@ -523,7 +523,7 @@ export function campaignNoticeAudience(
 }
 
 /**
- * Event 36 delivery (§49.9), the campaign twin of event 18: it shares the `topic_notices` marker,
+ * Event 37 delivery (§50.9), the campaign twin of event 18: it shares the `topic_notices` marker,
  * so at most one of the two ever reaches a person about a challenge. Of the candidate followers, the
  * actor and the authors are dropped, then the deactivated and erased (§12.1), then everyone who
  * cannot see the campaign or the challenge now (invariant 2) — and, for a widening, everyone who
@@ -575,7 +575,7 @@ export async function dispatchCampaignNotices(ctx: NotifyContext, notice: Campai
       rows.map((r) => r.user_id),
       "campaign_challenge",
       payload,
-      { event: 36, facts: { kind: "campaign_challenge", challengeNumber: number, challengeTitle: title, campaignId: campaign.id, campaignTitle: campaign.title } },
+      { event: 37, facts: { kind: "campaign_challenge", challengeNumber: number, challengeTitle: title, campaignId: campaign.id, campaignTitle: campaign.title } },
     );
     return rows.length;
   });

@@ -141,11 +141,11 @@ interface ChallengeDetail extends Partial<HypeFields>, AffectedBlock {
   topics: TopicTag[];
   /** §34.3: the challenge's namespace admins and platform admins — curation, any status. */
   canEditTopics: boolean;
-  /** §49.10: the challenge's campaign — null unless the viewer can see it. */
+  /** §50.10: the challenge's campaign — null unless the viewer can see it. */
   campaign?: CampaignRef | null;
-  /** §49.4 Edit campaign: the challenge's namespace admins and platform admins — curation. */
+  /** §50.4 Edit campaign: the challenge's namespace admins and platform admins — curation. */
   canEditCampaign?: boolean;
-  /** §49.4: the author's edit form carries the Campaign field. */
+  /** §50.4: the author's edit form carries the Campaign field. */
   canAuthorChangeCampaign?: boolean;
   clientName: string | null;
   visibility: "org" | "namespace" | "people";
@@ -819,7 +819,7 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
         </div>
         {/* §34.6: keyed on the server's topics, so a re-read resets any local edit state. */}
         <ChallengeTopicsRow key={(challenge.topics ?? []).map((t) => t.id).join(",")} challenge={challenge} onSaved={onChanged} />
-        {/* §49.10: the Campaign row under Topics, keyed so a re-read resets any local edit state. */}
+        {/* §50.10: the Campaign row under Topics, keyed so a re-read resets any local edit state. */}
         <ChallengeCampaignRow key={challenge.campaign?.id ?? "none"} challenge={challenge} onSaved={onChanged} />
         {/* §42.5: on an original, the duplicates the viewer can see. */}
         <AlsoRaisedAs duplicates={challenge.duplicates ?? []} />
@@ -1665,7 +1665,7 @@ function ChallengeTopicsRow({ challenge, onSaved }: { challenge: ChallengeDetail
   );
 }
 
-// §49.4/§49.10: the detail page's Campaign row — the chip, then, for the challenge's namespace admins
+// §50.4/§50.10: the detail page's Campaign row — the chip, then, for the challenge's namespace admins
 // and platform admins, Edit campaign: *No campaign*, every running campaign the challenge is eligible
 // for, and every closed one during whose run it was created — never a scheduled one. The choices are
 // read from GET /api/campaigns when the editor opens; the server re-checks the pick. Saved through
@@ -1815,7 +1815,7 @@ function ChallengeEditForm({
   // §34.3: topics are an editable field like impact area; the same picker as on submit.
   const [topics, setTopics] = useState<TopicTag[]>(challenge.topics ?? []);
   const topicOptions = useActiveTopics();
-  // §49.4: while the challenge has no campaign or its campaign still runs, the author may pick
+  // §50.4: while the challenge has no campaign or its campaign still runs, the author may pick
   // another running one or none; once it has closed it shows as plain text; an author who cannot
   // see it has no field, and the save leaves it as it is (the field is then never sent).
   const initialCampaignId = challenge.campaign?.id ?? "";
@@ -1858,7 +1858,7 @@ function ChallengeEditForm({
           impactAreaId,
           clientName: isClient ? clientName : null,
           topicIds: topics.map((t) => t.id),
-          // §49.4: absent leaves the campaign as it is; null clears it.
+          // §50.4: absent leaves the campaign as it is; null clears it.
           ...(authorCampaign && campaignId !== initialCampaignId ? { campaignId: campaignId === "" ? null : campaignId } : {}),
           affectedEstimate: estimate.trim() === "" ? null : Number(estimate),
           baseEditedAt: challenge.editedAt,

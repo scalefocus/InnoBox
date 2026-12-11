@@ -1,4 +1,4 @@
-// Campaigns e2e (INNOBOX_SPEC.md §49.13 *E2e*): a platform admin creates an organization-wide
+// Campaigns e2e (INNOBOX_SPEC.md §50.13 *E2e*): a platform admin creates an organization-wide
 // campaign that starts now on `/campaigns`; a member sees its banner on Home, opens the submit form
 // from it with the campaign chosen, and submits; the challenge's card carries the campaign chip; the
 // admin ends the campaign, and its page shows the results with the challenge counted. An

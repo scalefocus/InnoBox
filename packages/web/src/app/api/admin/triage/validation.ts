@@ -56,7 +56,7 @@ export function parseTriageFilters(params: URLSearchParams): Parsed<TriageFilter
     else return fail("topic must be a topic id or 'none'");
   }
 
-  // §49.10: a campaign, or "none" for the challenges in no campaign.
+  // §50.10: a campaign, or "none" for the challenges in no campaign.
   const campaign = params.get("campaign");
   if (campaign !== null) {
     if (campaign === "none") value.campaignId = "none";
@@ -118,7 +118,7 @@ export function parseBulkTopicBody(body: unknown): Parsed<{ numbers: string[]; a
   return { ok: true, value: { numbers: rec.numbers.map((n) => n.replace(/^ch-?/i, "")), action: rec.action, topicId: rec.topicId.toLowerCase() } };
 }
 
-/** §49.10 bulk *Add to campaign* / *Remove from campaign*: `{ numbers, action: "add" | "remove",
+/** §50.10 bulk *Add to campaign* / *Remove from campaign*: `{ numbers, action: "add" | "remove",
  *  campaignId? }` — the id is required to add; removing takes each challenge out of its campaign. */
 export function parseBulkCampaignBody(body: unknown): Parsed<{ numbers: string[]; action: "add" | "remove"; campaignId: string | null }> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return fail("request body must be a JSON object");

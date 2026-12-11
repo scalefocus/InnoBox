@@ -1,10 +1,10 @@
-// POST /api/admin/triage/bulk-campaign (INNOBOX_SPEC.md §14.1, §49.10): bulk *Add to campaign* /
+// POST /api/admin/triage/bulk-campaign (INNOBOX_SPEC.md §14.1, §50.10): bulk *Add to campaign* /
 // *Remove from campaign* over a selection — `{ numbers, action: "add" | "remove", campaignId? }`.
 // Each changed challenge is curated in its own transaction and audited on its own
 // (`challenge.campaign_changed`, `via: "bulk"`); per item the outcome is ok, unchanged or
 // not_eligible (another namespace, or a closed campaign the challenge was not created during). A
 // `valid` challenge put into a campaign tells the campaign's followers, exactly as the detail page's
-// control does (§49.9 event 36). Removing takes each challenge out of whatever campaign it is in.
+// control does (§50.9 event 37). Removing takes each challenge out of whatever campaign it is in.
 import { CAMPAIGN_MESSAGES, campaignState } from "@innobox/shared";
 import { requireUser, resolveRolesForUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
@@ -30,7 +30,7 @@ async function handlePOST(req: Request): Promise<Response> {
   const parsed = parseBulkCampaignBody(read.value);
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
 
-  // §49.4: adding needs a campaign the admin can see that has started — an unknown, hidden or
+  // §50.4: adding needs a campaign the admin can see that has started — an unknown, hidden or
   // scheduled one is refused as a whole, with the same answer for each.
   if (parsed.value.action === "add") {
     const campaign = await loadVisibleCampaign(pool, admin, parsed.value.campaignId!);

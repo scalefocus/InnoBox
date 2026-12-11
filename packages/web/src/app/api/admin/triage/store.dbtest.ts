@@ -468,7 +468,7 @@ test(
 );
 
 test(
-  "§49.10 triage: the Campaign column, the campaign filter (id / none, hidden reads as none) and bulk add / remove",
+  "§50.10 triage: the Campaign column, the campaign filter (id / none, hidden reads as none) and bulk add / remove",
   { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" },
   async () => {
     const { Pool, randomUUID } = await importDeps();

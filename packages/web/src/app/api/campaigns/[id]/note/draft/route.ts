@@ -1,4 +1,4 @@
-// POST /api/campaigns/:id/note/draft (INNOBOX_SPEC.md §49.7, §49.13): "Draft with AI" for a closed
+// POST /api/campaigns/:id/note/draft (INNOBOX_SPEC.md §50.7, §50.13): "Draft with AI" for a closed
 // campaign's closing note → `{ text, omittedRestricted }`. A manager of the campaign only, closed
 // only; 404 for a campaign the caller cannot see; the errors and limits of §22.10; 422 when no
 // challenge is left to summarize. Nothing is stored or audited — the manager saves the note through

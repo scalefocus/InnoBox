@@ -54,7 +54,7 @@ async function handlePOST(req: Request): Promise<Response> {
   // §41.2: the authors' optional estimate — absent or null when left empty.
   const estimate = body.affectedEstimate === undefined ? ({ ok: true, value: null } as const) : parseAffectedEstimate(body.affectedEstimate);
   if (!estimate.ok) return Response.json({ error: estimate.error, code: "invalid_headcount" }, { status: 422 });
-  // §49.4: the optional campaign — absent or null for none.
+  // §50.4: the optional campaign — absent or null for none.
   const campaignId = parseCampaignIdField(body.campaignId, CAMPAIGN_MESSAGES.notOpen);
   if (!campaignId.ok) return Response.json({ error: campaignId.error }, { status: 422 });
 

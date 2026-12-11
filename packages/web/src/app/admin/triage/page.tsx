@@ -5,7 +5,7 @@
 // same pattern as /admin's namespaces/mappings console. Rows created through an AI agent carry
 // the §25.8 "via agent" tag beside the author. Each row shows its §34 topics; the queue filters by
 // topic (or "No topic") and re-tags a selection in bulk (Add topic / Remove topic). Likewise each row
-// shows its §49 campaign, the queue filters by campaign (or "No campaign"), and a selection is put
+// shows its §50 campaign, the queue filters by campaign (or "No campaign"), and a selection is put
 // into or taken out of a campaign in bulk.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -55,7 +55,7 @@ interface TriageRow {
   impactAreaName: string;
   /** §34.6: the challenge's topics, alphabetical — retired ones included (`active: false`). */
   topics: { id: string; name: string; active: boolean }[];
-  /** §49.10: the challenge's campaign — null when there is none the admin can see. */
+  /** §50.10: the challenge's campaign — null when there is none the admin can see. */
   campaign?: { id: string; title: string; state: string } | null;
   namespaceSlug: string;
   assigneeDisplayName: string | null;
@@ -83,7 +83,7 @@ interface TopicOption {
   active: boolean;
 }
 
-/** A campaign as the filter and the bulk pickers offer it (§49.10): every started campaign the admin
+/** A campaign as the filter and the bulk pickers offer it (§50.10): every started campaign the admin
  *  can see, closed ones marked. Sent with the queue's own response. */
 interface CampaignOption {
   id: string;
@@ -91,7 +91,7 @@ interface CampaignOption {
   state: string;
 }
 
-// §49.10: what each bulk-campaign outcome means, for the result toast.
+// §50.10: what each bulk-campaign outcome means, for the result toast.
 const BULK_CAMPAIGN_OUTCOME_LABEL: Record<string, string> = {
   unchanged: "unchanged",
   not_eligible: "not eligible",
@@ -205,7 +205,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
   // §41.5: the queue's sort — newest first, by reach or by the people count (the two headers).
   const [sort, setSort] = useState<TriageSort>("newest");
   const [topicOptions, setTopicOptions] = useState<TopicOption[]>([]);
-  // §49.10: "" (any), "none" (no campaign) or a campaign id; the options ride on the queue's reply.
+  // §50.10: "" (any), "none" (no campaign) or a campaign id; the options ride on the queue's reply.
   const [campaign, setCampaign] = useState("");
   const [campaignOptions, setCampaignOptions] = useState<CampaignOption[]>([]);
   // A picked specific person for the assignee filter (overrides the preset select above).
@@ -372,7 +372,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
     }
   };
 
-  // §49.10 bulk Add to campaign / Remove from campaign: each challenge is curated (and audited) on
+  // §50.10 bulk Add to campaign / Remove from campaign: each challenge is curated (and audited) on
   // its own, and the toast sums up the per-item outcomes. Removing takes each out of its campaign.
   const bulkCampaign = async (action: "add" | "remove", campaignId: string | null) => {
     if (selected.size === 0 || (action === "add" && !campaignId)) return;
@@ -521,7 +521,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
               </option>
             ))}
           </select>
-          {/* §49.10: any campaign, the challenges in none, or one started campaign — closed ones marked. */}
+          {/* §50.10: any campaign, the challenges in none, or one started campaign — closed ones marked. */}
           <select className="field" value={campaign} onChange={(e) => setCampaign(e.target.value)} aria-label="Filter by campaign">
             <option value="">Any campaign</option>
             <option value="none">No campaign</option>
@@ -601,7 +601,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
                 </option>
               ))}
             </select>
-            {/* §49.10: Add offers every started campaign (a closed one takes only what was submitted
+            {/* §50.10: Add offers every started campaign (a closed one takes only what was submitted
                 while it ran); Remove takes each selected challenge out of its campaign. */}
             <select
               className="field"
@@ -727,7 +727,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
                   </span>
                 ))}
               </span>
-              {/* §49.10: the campaign after the topics — ellipsized, the full title as the tooltip. */}
+              {/* §50.10: the campaign after the topics — ellipsized, the full title as the tooltip. */}
               <span className="sub triage-campaign" title={r.campaign?.title}>
                 {r.campaign?.title ?? ""}
               </span>

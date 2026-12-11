@@ -1,5 +1,5 @@
 "use client";
-// The §13.1 gallery filters — status, impact area, topic (§34.6), campaign (§49.10), namespace, author name — as one control row,
+// The §13.1 gallery filters — status, impact area, topic (§34.6), campaign (§50.10), namespace, author name — as one control row,
 // shared by the Challenges gallery and the Search page (§13.4, where they narrow the results
 // alongside the query). Pure presentation: the API applies the filters, visibility-filtered and
 // anonymity-safe (an author filter never matches an anonymous item).
@@ -12,7 +12,7 @@ export interface GalleryFilterValues {
   impactAreaId: string;
   /** §34.6: a topic's id — the gallery keeps it in its URL as `topic`. */
   topicId: string;
-  /** §49.10: a campaign's id — the gallery keeps it in its URL as `campaign`. */
+  /** §50.10: a campaign's id — the gallery keeps it in its URL as `campaign`. */
   campaignId: string;
   namespaceId: string;
   authorName: string;
@@ -20,7 +20,7 @@ export interface GalleryFilterValues {
 
 export const EMPTY_GALLERY_FILTERS: GalleryFilterValues = { status: "", impactAreaId: "", topicId: "", campaignId: "", namespaceId: "", authorName: "" };
 
-/** §49.10: a filter option — `GET /api/campaigns/options` → `filter` (running, then closed). */
+/** §50.10: a filter option — `GET /api/campaigns/options` → `filter` (running, then closed). */
 interface CampaignOption {
   id: string;
   title: string;
@@ -80,14 +80,14 @@ export function GalleryFilterFields({
     cachedGet<{ namespaces: NamespaceOption[] }>("/api/namespaces")
       .then((j) => setNamespaces(j.namespaces))
       .catch(() => {});
-    // §49.10: campaigns come and go with their dates — read fresh, not from the shared cache.
+    // §50.10: campaigns come and go with their dates — read fresh, not from the shared cache.
     fetch("/api/campaigns/options", { headers: { accept: "application/json" } })
       .then((res) => (res.ok ? res.json() : { filter: [] }))
       .then((j: { filter?: CampaignOption[] }) => setCampaigns(Array.isArray(j.filter) ? j.filter : []))
       .catch(() => setCampaigns([]));
   }, []);
 
-  // §49.10: an id the viewer cannot resolve is dropped, and the list renders unfiltered. One that
+  // §50.10: an id the viewer cannot resolve is dropped, and the list renders unfiltered. One that
   // is visible but older than the options list keeps filtering, under its own title.
   const latest = useRef({ value, onChange });
   useEffect(() => {

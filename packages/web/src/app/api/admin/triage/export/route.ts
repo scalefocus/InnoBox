@@ -28,7 +28,7 @@ async function handleGET(req: Request): Promise<Response> {
   // absent while impact tracking is off.
   const impactHeaders = impactCurrency ? impactExportHeaders(impactCurrency) : [];
   const figure = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
-  // §49.10: a Campaign column after Topics. §41.5: Reach and People columns after it; the rows follow the queue's current sort.
+  // §50.10: a Campaign column after Topics. §41.5: Reach and People columns after it; the rows follow the queue's current sort.
   // §42.5: a Duplicate of column after them — the original, when the exporter can see it.
   const header = toCsvRow(["Number", "Title", "Author", "Status", "Impact area", "Topics", "Campaign", "Reach", "People", "Duplicate of", ...impactHeaders, "Namespace", "Assignee", "Created"]);
   const body = [
@@ -43,7 +43,7 @@ async function handleGET(req: Request): Promise<Response> {
         r.impactAreaName,
         // §34.6: the topic names, alphabetical, joined by "; " (the neutralization still applies).
         r.topics.map((t) => t.name).join("; "),
-        // §49.10: the campaign's title, when the exporter can see it (the neutralization still applies).
+        // §50.10: the campaign's title, when the exporter can see it (the neutralization still applies).
         r.campaign?.title ?? "",
         String(r.reach),
         String(r.affectedPeople),

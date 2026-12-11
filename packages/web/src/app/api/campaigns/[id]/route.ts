@@ -1,8 +1,8 @@
-// /api/campaigns/:id (INNOBOX_SPEC.md §49.3, §49.6, §49.7, §49.13). 404 for a campaign the caller
+// /api/campaigns/:id (INNOBOX_SPEC.md §50.3, §50.6, §50.7, §50.13). 404 for a campaign the caller
 // cannot see — the same as for an unknown or malformed id.
 // GET — the campaign's page: the campaign, its description, the follower count for a manager, its
 // challenges the caller can see (`?cursor=`, 20 at a time) and, once closed, its live results.
-// Opening it reads the caller's event 34, 35 and 37 rows about it (§49.9).
+// Opening it reads the caller's event 35, 36 and 38 rows about it (§50.9).
 // PATCH — a manager changes it: while scheduled every field but the scope; while running the text
 // and the end; once closed nothing (409). The cap is checked again on a change of dates (409).
 // DELETE — a manager deletes it, only while no challenge (a trashed one included) is in it (409).
@@ -67,7 +67,7 @@ async function handlePATCH(req: Request, context: Ctx): Promise<Response> {
     patch.description = description.value;
   }
   if (body.startsAt !== undefined) {
-    // An empty start means now (§49.2).
+    // An empty start means now (§50.2).
     if (body.startsAt === null || body.startsAt === "") patch.startsAt = null;
     else {
       const start = parseInstant(body.startsAt, "start");

@@ -1,5 +1,5 @@
 "use client";
-// A campaign's page (INNOBOX_SPEC.md §49.6, §49.7). The header: the title, the state pill, the
+// A campaign's page (INNOBOX_SPEC.md §50.6, §50.7). The header: the title, the state pill, the
 // scope, the start and the end with their times, the summary and the description (plain text,
 // escaped, line breaks kept). Then Follow (once started) and Submit a challenge (while it runs, for
 // a viewer who can submit into it); for a manager Edit (until it closes), End now (while it runs),

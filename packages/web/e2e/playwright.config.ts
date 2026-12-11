@@ -42,6 +42,7 @@ const PLATFORM_STATE_SPECS = [
   "public-submissions.spec.ts",
   "survey.spec.ts",
   "topics.spec.ts",
+  "year-in-review.spec.ts", // switches the year in review on and off
 ];
 
 const PLATFORM_STATE_GLOBS = PLATFORM_STATE_SPECS.map((f) => `**/${f}`);
