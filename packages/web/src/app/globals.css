@@ -2463,6 +2463,17 @@ a.mention:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px;
 .impact-totals .stat-num { font-size: 30px; overflow-wrap: anywhere; }
 .impact-totals-line { margin: 12px 0 0; }
 .impl-card-impact { font-size: 12.5px; overflow-wrap: anywhere; }
+/* Stuck-item alerts (INNOBOX_SPEC.md §52.5): the over-target chip and the waiting text. */
+.over-target-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.waiting-cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.waiting-line { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.over-target-count { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: 12px; font-weight: 600; text-decoration: none; }
+.impl-card-over { margin-top: 4px; }
+.status-targets-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 28px; }
+.status-target-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 5px 0; }
+.status-target-row .pill { justify-self: start; }
+.status-target-field { display: inline-flex; align-items: center; gap: 6px; }
+.status-target-hint { grid-column: 1 / -1; margin: 0; }
 
 /* ── Campaigns (INNOBOX_SPEC.md §50) ──────────────────────────────────────────────────────
    Home banners (§50.5), the /campaigns list and a campaign's page (§50.6), its results and closing

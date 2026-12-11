@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isChallengeStatus } from "@innobox/shared";
-import { parseBulkAssignBody, parseBulkCampaignBody, parseBulkStatusBody, parseBulkTopicBody, parseTriageFilters, parseTriagePagination } from "./validation.js";
+import { parseBulkAssignBody, parseBulkCampaignBody, parseBulkStatusBody, parseBulkTopicBody, parseOverTargetFilters, parseTriageFilters, parseTriagePagination } from "./validation.js";
 import { TRIAGE_SORTS, triageOrderBy } from "./store.js";
 
 test("parseTriageFilters: empty query yields no filters", () => {
@@ -141,5 +141,20 @@ test("triageOrderBy: reach then newest; people then reach then newest; newest by
   assert.equal(triageOrderBy("most_people", "t"), "t.affected_people desc, t.reach desc, t.created_at desc");
   assert.equal(triageOrderBy("newest", "t"), "t.created_at desc");
   assert.equal(triageOrderBy(undefined, "t"), "t.created_at desc");
-  assert.deepEqual([...TRIAGE_SORTS], ["newest", "widest_reach", "most_people"]);
+  assert.deepEqual([...TRIAGE_SORTS], ["newest", "widest_reach", "most_people", "longest_wait"]);
+});
+
+test("parseTriageFilters: sort=longest_wait and overTarget=1; any other overTarget value is refused (§52.10)", () => {
+  const parsed = parseTriageFilters(new URLSearchParams("sort=longest_wait&overTarget=1"));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value, { sort: "longest_wait", overTarget: true });
+  for (const bad of ["0", "true", "yes", ""]) assert.equal(parseTriageFilters(new URLSearchParams({ overTarget: bad })).ok, false, bad);
+});
+
+test("parseOverTargetFilters: type and assignee take their listed values only (§52.10)", () => {
+  const parsed = parseOverTargetFilters(new URLSearchParams("type=solution&assignee=me"));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value, { type: "solution", assignee: "me" });
+  assert.deepEqual(parseOverTargetFilters(new URLSearchParams("")), { ok: true, value: {} });
+  for (const q of ["type=idea", "assignee=someone", "type=", "assignee=Me"]) assert.equal(parseOverTargetFilters(new URLSearchParams(q)).ok, false, q);
 });

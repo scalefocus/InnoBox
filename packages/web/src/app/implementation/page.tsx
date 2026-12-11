@@ -45,6 +45,8 @@ import {
   type BoardFilters,
 } from "@innobox/shared/implementation-board";
 import { IMPACT_COPY, impactShortLine } from "@innobox/shared/impact";
+import { waitingDays } from "@innobox/shared/status-targets";
+import { OverTargetChip } from "@/components/WaitingTime";
 import { cachedGet } from "@/lib/ui";
 import { reportFeatureUse } from "@/lib/survey-client";
 import { shouldRowNavigate } from "@/lib/challenges-view";
@@ -719,6 +721,17 @@ function BoardCard({
       <div className="impl-card-stage muted" title={fmt.dateTime(card.statusChangedAt)}>
         {card.status === "implemented" ? `Implemented on ${fmt.date(card.statusChangedAt)}` : timeInStageText(card.statusChangedAt, now)}
       </div>
+      {/* §52.5: a reviewer's chip, from the same days the text above shows. */}
+      {card.status !== "implemented" && card.targetDays !== undefined && waitingDays(card.statusChangedAt, now) > card.targetDays && (
+        <div className="impl-card-over">
+          <OverTargetChip
+            daysOver={waitingDays(card.statusChangedAt, now) - card.targetDays}
+            targetDays={card.targetDays}
+            kind="solution"
+            status={card.status}
+          />
+        </div>
+      )}
       {/* §48.8: text, not a control — the figures, or the marker for a viewer who may record them. */}
       {card.impact ? (
         <div className="impl-card-impact muted" data-testid="impl-card-impact">

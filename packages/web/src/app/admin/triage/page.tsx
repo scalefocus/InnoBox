@@ -23,10 +23,21 @@ import { ViaAgentTag, type ViaAgent } from "@/components/ViaAgentTag";
 import { HypeCount } from "@/components/Hype";
 import { PeopleCount, ReachCount } from "@/components/Affected";
 import { PEOPLE_EXPLANATION, REACH_EXPLANATION } from "@innobox/shared/affected";
+import { OverTargetChip, WaitingCell } from "@/components/WaitingTime";
+import {
+  STATUS_TARGETS_COPY,
+  overByText,
+  overTargetItemLabel,
+  overTargetItemPath,
+  overTargetTabLabel,
+  waitingShortText,
+  type Waiting,
+} from "@innobox/shared/status-targets";
+import { SOLUTION_STATUS_LABEL } from "@/app/challenges/status";
 
-/** §41.5: the queue's sorts. Each of the Reach and People headers switches its own on and, pressed
- *  again, returns to newest first. */
-type TriageSort = "newest" | "widest_reach" | "most_people";
+/** §41.5, §52.5: the queue's sorts. Each of the Reach, People and Waiting headers switches its own on
+ *  and, pressed again, returns to newest first. */
+type TriageSort = "newest" | "widest_reach" | "most_people" | "longest_wait";
 const TRIAGE_SORT_HEADERS = [
   { sort: "widest_reach", label: "Reach", testId: "triage-sort-reach", explanation: REACH_EXPLANATION },
   { sort: "most_people", label: "People", testId: "triage-sort-people", explanation: PEOPLE_EXPLANATION },
@@ -72,9 +83,20 @@ interface TriageRow {
   /** §41.4: about how many people it affects, and how many colleagues said so. */
   reach: number;
   affectedPeople: number;
+  /** §52.10: the waiting time — absent when the challenge has none. */
+  waiting?: Waiting;
+  statusChangedAt?: string;
 }
 
-type Tab = "challenges" | "solutions";
+type Tab = "challenges" | "solutions" | "over-target";
+
+/** §52.5: the `tab` address parameter — `solutions` and `over-target` open those tabs; anything else
+ *  opens Challenges. */
+function tabFromAddress(): Tab {
+  if (typeof window === "undefined") return "challenges";
+  const value = new URLSearchParams(window.location.search).get("tab");
+  return value === "solutions" || value === "over-target" ? value : "challenges";
+}
 
 /** A topic as the filter and the bulk pickers offer it (§34.6). */
 interface TopicOption {
@@ -121,7 +143,27 @@ async function loadTopicOptions(): Promise<TopicOption[]> {
 export default function AdminTriagePage() {
   const [gate, setGate] = useState<"loading" | "forbidden" | "ok">("loading");
   const [myUserId, setMyUserId] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("challenges");
+  const [tab, setTabState] = useState<Tab>("challenges");
+  // §52.5: the Over target tab's label carries the unfiltered count while it is not zero.
+  const [overTargetCount, setOverTargetCount] = useState(0);
+
+  // The address decides the first tab; choosing a tab replaces the history entry.
+  useEffect(() => {
+    setTabState(tabFromAddress());
+  }, []);
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    const url = new URL(window.location.href);
+    if (next === "challenges") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    window.history.replaceState(window.history.state, "", url.toString());
+  };
+  const refreshOverTargetCount = () => {
+    fetch("/api/admin/triage/over-target?count=1", { headers: { accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : { unfilteredTotal: 0 }))
+      .then((json) => setOverTargetCount(Number(json.unfilteredTotal) || 0))
+      .catch(() => {});
+  };
 
   useEffect(() => {
     let live = true;
@@ -133,6 +175,7 @@ export default function AdminTriagePage() {
         setGate(ok ? "ok" : "forbidden");
         if (ok) {
           reportFeatureUse("triage"); // §13.10 first use: opening the triage queue
+          refreshOverTargetCount();
           // §14.4: opening the queue marks the actionable items seen — stamp triage_seen_at,
           // then tell the app shell to refetch so the nav attention bubbles clear immediately.
           fetch("/api/admin/triage/seen", { method: "POST" })
@@ -174,8 +217,18 @@ export default function AdminTriagePage() {
             <button type="button" className={tab === "solutions" ? "srctab active" : "srctab"} onClick={() => setTab("solutions")}>
               Solutions
             </button>
+            <button
+              type="button"
+              className={tab === "over-target" ? "srctab active" : "srctab"}
+              onClick={() => setTab("over-target")}
+              data-testid="triage-tab-over-target"
+            >
+              {overTargetTabLabel(overTargetCount)}
+            </button>
           </div>
-          {tab === "challenges" ? <TriageQueue myUserId={myUserId} /> : <SolutionsQueue />}
+          {tab === "challenges" && <TriageQueue myUserId={myUserId} onChanged={refreshOverTargetCount} />}
+          {tab === "solutions" && <SolutionsQueue />}
+          {tab === "over-target" && <OverTargetQueue myUserId={myUserId} />}
         </>
       )}
     </>
@@ -184,7 +237,7 @@ export default function AdminTriagePage() {
 
 const PAGE_SIZE = 50;
 
-function TriageQueue({ myUserId }: { myUserId: string | null }) {
+function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChanged: () => void }) {
   const navigateRow = useRowNavigate();
   const fmt = useDateFmt();
   const filterInputRef = useRef<HTMLInputElement>(null);
@@ -202,8 +255,11 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
   const [assignee, setAssignee] = useState("");
   // §34.6: "" (any), "none" (no topic) or a topic id.
   const [topic, setTopic] = useState("");
-  // §41.5: the queue's sort — newest first, by reach or by the people count (the two headers).
+  // §41.5, §52.5: the queue's sort — newest first, by reach, by the people count or by longest wait.
   const [sort, setSort] = useState<TriageSort>("newest");
+  const sortByWait = sort === "longest_wait";
+  // §52.5: the Waiting filter — Any, or only the challenges that are over target.
+  const [overTargetOnly, setOverTargetOnly] = useState(false);
   const [topicOptions, setTopicOptions] = useState<TopicOption[]>([]);
   // §50.10: "" (any), "none" (no campaign) or a campaign id; the options ride on the queue's reply.
   const [campaign, setCampaign] = useState("");
@@ -249,7 +305,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
   // could otherwise land past the end of a broader one's result set.
   useEffect(() => {
     setPage(1);
-  }, [status, authorName, number, assignee, specificAssignee, topic, campaign, sort]);
+  }, [status, authorName, number, assignee, specificAssignee, topic, campaign, sort, overTargetOnly]);
 
   // The effective assignee filter: a picked specific person wins; otherwise the preset select
   // ("unassigned", or "me" → my own id). "" means Any assignee.
@@ -271,10 +327,11 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
     if (campaign) params.set("campaign", campaign);
     // §41.5: the server sorts (the queue is paginated), and the export follows the same order.
     if (sort !== "newest") params.set("sort", sort);
+    if (overTargetOnly) params.set("overTarget", "1");
     params.set("page", String(page));
     params.set("pageSize", String(PAGE_SIZE));
     return params.toString();
-  }, [status, authorName, number, effectiveAssigneeId, topic, campaign, sort, page]);
+  }, [status, authorName, number, effectiveAssigneeId, topic, campaign, sort, overTargetOnly, page]);
 
   // Only the latest load may fill the queue. Loads overlap: one on mount (two under dev
   // StrictMode), one 300 ms after each filter edit, one after every bulk or row action. A reply
@@ -336,6 +393,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
       if (!res.ok) throw new Error(json.error ?? "Bulk status update failed");
       notify(`Updated ${json.outcomes.filter((o: { status: string }) => o.status === "ok").length} of ${selected.size} item(s).`);
       refresh();
+      onChanged();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Bulk status update failed");
     } finally {
@@ -531,6 +589,17 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
               </option>
             ))}
           </select>
+          {/* §52.5: Waiting — Any or "Over target", so the bulk actions can be applied to them. */}
+          <select
+            className="field"
+            value={overTargetOnly ? "over" : ""}
+            onChange={(e) => setOverTargetOnly(e.target.value === "over")}
+            aria-label="Filter by waiting time"
+            data-testid="triage-filter-waiting"
+          >
+            <option value="">{`${STATUS_TARGETS_COPY.waitingFilter}: ${STATUS_TARGETS_COPY.waitingFilterAny}`}</option>
+            <option value="over">{STATUS_TARGETS_COPY.waitingFilterOver}</option>
+          </select>
           <input className="field" placeholder="Filter by author name" value={authorNameDraft} onChange={(e) => setAuthorNameDraft(e.target.value)} />
           <input className="field" placeholder="CH-123" value={numberDraft} onChange={(e) => setNumberDraft(e.target.value)} />
           <button type="button" className="btn btn-sm btn-ghost" onClick={exportCsv}>
@@ -688,6 +757,19 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
               );
             })}
             <span>Created</span>
+            <span aria-sort={sortByWait ? "descending" : "none"}>
+              <button
+                type="button"
+                className="triage-sort"
+                aria-pressed={sortByWait}
+                title={sortByWait ? "Sorted by waiting time — click for newest first" : "Sort by waiting time, longest first"}
+                onClick={() => setSort(sortByWait ? "newest" : "longest_wait")}
+                data-testid="triage-sort-waiting"
+              >
+                {STATUS_TARGETS_COPY.waitingColumn}
+                {sortByWait && <span aria-hidden="true">↓</span>}
+              </button>
+            </span>
           </div>
           {rows.map((r) => {
             const href = `/challenges/${r.number.replace("CH-", "")}`;
@@ -752,6 +834,7 @@ function TriageQueue({ myUserId }: { myUserId: string | null }) {
                 <PeopleCount value={r.affectedPeople} className="sub mono triage-people" />
               </span>
               <span className="sub mono">{fmt.date(r.createdAt)}</span>
+              <WaitingCell waiting={r.waiting} statusChangedAt={r.statusChangedAt} kind="challenge" status={r.status} />
             </div>
             );
           })}
@@ -797,6 +880,9 @@ interface TriageSolutionRow {
   viaAgent?: ViaAgent;
   /** §26.5: all-time hype points — present only while hype is on. */
   hype?: number;
+  /** §52.10: the waiting time — absent when the solution has none. */
+  waiting?: Waiting;
+  statusChangedAt?: string;
 }
 
 // Solutions tab (§14.1): `proposed` solutions awaiting review across the namespaces the admin
@@ -830,8 +916,6 @@ function SolutionsQueue() {
     };
   }, [page]);
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
   return (
     <>
       {rows === null && <p className="muted">Loading…</p>}
@@ -851,6 +935,7 @@ function SolutionsQueue() {
             <span>Impact</span>
             {rows.some((r) => r.hype !== undefined) && <span>Hype</span>}
             <span>Proposed</span>
+            <span>{STATUS_TARGETS_COPY.waitingColumn}</span>
           </div>
           {rows.map((r) => {
             const href = `/challenges/${r.challengeNumber.replace("CH-", "")}`;
@@ -871,27 +956,195 @@ function SolutionsQueue() {
               <span className="sub">{r.impactAreaName}</span>
               {r.hype !== undefined && <HypeCount value={r.hype} className="sub mono" />}
               <span className="sub mono">{fmt.date(r.createdAt)}</span>
+              <WaitingCell waiting={r.waiting} statusChangedAt={r.statusChangedAt} kind="solution" status="proposed" />
             </div>
             );
           })}
         </div>
       )}
 
-      {rows !== null && total > 0 && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14 }}>
-          <span className="sub mono">
-            Page {page} of {totalPages} · {total} total
-          </span>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="btn btn-sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-              Previous
+      <Pager page={page} total={total} onPage={setPage} />
+    </>
+  );
+}
+
+/** Previous / Next under a paginated tab. */
+function Pager({ page, total, onPage }: { page: number; total: number; onPage: (page: number) => void }) {
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (total <= 0) return null;
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14 }}>
+      <span className="sub mono">
+        Page {page} of {totalPages} · {total} total
+      </span>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="btn btn-sm" disabled={page <= 1} onClick={() => onPage(Math.max(1, page - 1))}>
+          Previous
+        </button>
+        <button type="button" className="btn btn-sm" disabled={page >= totalPages} onClick={() => onPage(Math.min(totalPages, page + 1))}>
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface OverTargetItem {
+  type: "challenge" | "solution";
+  number: string;
+  challengeNumber: string;
+  title: string;
+  status: string;
+  namespaceSlug: string;
+  statusChangedAt: string;
+  waiting: Waiting;
+  assigneeId: string | null;
+  assigneeDisplayName: string | null;
+  assigneeActive: boolean | null;
+  assigneeScrubbed: boolean | null;
+}
+
+// Over target tab (§52.5): every challenge and solution over target in the namespaces the admin
+// administers, most days over first. Navigational only — no checkbox, bulk action, export, inline
+// assignee or author.
+function OverTargetQueue({ myUserId }: { myUserId: string | null }) {
+  const navigateRow = useRowNavigate();
+  const fmt = useDateFmt();
+  const [rows, setRows] = useState<OverTargetItem[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [type, setType] = useState<"" | "challenge" | "solution">("");
+  const [assignee, setAssignee] = useState<"" | "unassigned" | "me">("");
+  const filtered = type !== "" || assignee !== "";
+
+  useEffect(() => {
+    setPage(1);
+  }, [type, assignee]);
+
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+    if (type) params.set("type", type);
+    if (assignee) params.set("assignee", assignee);
+    fetch(`/api/admin/triage/over-target?${params}`, { headers: { accept: "application/json" } })
+      .then((res) => res.json())
+      .then((json) => {
+        if (!live) return;
+        setRows(json.items ?? []);
+        setTotal(json.total ?? 0);
+      })
+      .catch(() => {
+        if (!live) return;
+        setRows([]);
+        setTotal(0);
+      });
+    return () => {
+      live = false;
+    };
+  }, [page, type, assignee]);
+
+  return (
+    <>
+      <div className="card card-pad reveal" style={{ marginBottom: 18 }}>
+        <div className="triage-filters" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <select className="field" value={type} onChange={(e) => setType(e.target.value as typeof type)} aria-label={STATUS_TARGETS_COPY.typeFilter} data-testid="over-target-type">
+            <option value="">{`${STATUS_TARGETS_COPY.typeFilter}: ${STATUS_TARGETS_COPY.typeAll}`}</option>
+            <option value="challenge">{STATUS_TARGETS_COPY.typeChallenges}</option>
+            <option value="solution">{STATUS_TARGETS_COPY.typeSolutions}</option>
+          </select>
+          <select
+            className="field"
+            value={assignee}
+            onChange={(e) => setAssignee(e.target.value as typeof assignee)}
+            aria-label={STATUS_TARGETS_COPY.assigneeFilter}
+            data-testid="over-target-assignee"
+          >
+            <option value="">{`${STATUS_TARGETS_COPY.assigneeFilter}: ${STATUS_TARGETS_COPY.assigneeAny}`}</option>
+            <option value="unassigned">{STATUS_TARGETS_COPY.assigneeUnassigned}</option>
+            {myUserId && <option value="me">{STATUS_TARGETS_COPY.assigneeMe}</option>}
+          </select>
+          {filtered && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => {
+                setType("");
+                setAssignee("");
+              }}
+            >
+              {STATUS_TARGETS_COPY.clearFilters}
             </button>
-            <button type="button" className="btn btn-sm" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
-              Next
-            </button>
-          </div>
+          )}
+        </div>
+      </div>
+
+      {rows === null && <p className="muted">Loading…</p>}
+      {rows !== null && rows.length === 0 && (
+        <div className="card card-pad empty reveal" data-testid="over-target-empty">
+          <div className="ico">⏱️</div>
+          <p className="muted" style={{ margin: 0 }}>
+            {filtered ? STATUS_TARGETS_COPY.emptyOverTargetFiltered : STATUS_TARGETS_COPY.emptyOverTarget}
+          </p>
         </div>
       )}
+      {rows !== null && rows.length > 0 && (
+        <div className="rows triage-rows" data-testid="over-target-rows">
+          <div className="row row-head" style={{ fontFamily: "var(--font-mono)", fontSize: 11, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--faint)" }}>
+            <span>{STATUS_TARGETS_COPY.itemColumn}</span>
+            <span style={{ flex: 1 }}>Title</span>
+            <span>Status</span>
+            <span>Namespace</span>
+            <span>Assignee</span>
+            <span>{STATUS_TARGETS_COPY.waitingColumn}</span>
+            <span>{STATUS_TARGETS_COPY.overByColumn}</span>
+          </div>
+          {rows.map((r) => {
+            const href = overTargetItemPath({ type: r.type, number: r.number, challengeNumber: r.challengeNumber });
+            const labels = r.type === "solution" ? SOLUTION_STATUS_LABEL : CHALLENGE_STATUS_LABEL;
+            return (
+              <div className="row row-link" key={`${r.type}-${r.number}`} onClick={() => navigateRow(href)} data-testid="over-target-row">
+                <span className="sub mono">{overTargetItemLabel({ type: r.type, number: r.number, challengeNumber: r.challengeNumber })}</span>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <Link href={href} className="ttl" onClick={(e) => e.stopPropagation()}>
+                    {r.title}
+                  </Link>
+                </div>
+                <span className={statusPillClass(r.status)}>{labels[r.status] ?? r.status}</span>
+                <span className="sub mono">/{r.namespaceSlug}</span>
+                <span className="sub" style={{ display: "inline-flex", alignItems: "center", gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                  {r.assigneeDisplayName ? (
+                    <>
+                      <AvatarBubble
+                        size="sm"
+                        userId={r.assigneeId}
+                        displayName={r.assigneeDisplayName}
+                        deactivated={r.assigneeActive === false}
+                        scrubbed={r.assigneeScrubbed === true}
+                      />
+                      {r.assigneeDisplayName}
+                    </>
+                  ) : (
+                    <span className="muted">{STATUS_TARGETS_COPY.unassigned}</span>
+                  )}
+                </span>
+                <span className="sub mono" title={fmt.dateTime(r.statusChangedAt)}>
+                  {waitingShortText(r.waiting.days)}
+                </span>
+                <OverTargetChip
+                  daysOver={r.waiting.daysOver}
+                  targetDays={r.waiting.targetDays}
+                  kind={r.type}
+                  status={r.status}
+                  text={overByText(r.waiting.daysOver)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Pager page={page} total={total} onPage={setPage} />
     </>
   );
 }

@@ -16,6 +16,7 @@ import { IdentitySyncCard } from "./IdentitySyncCard";
 import { ChannelWebhooksCard } from "./ChannelWebhooksCard";
 import { AdminCard } from "./AdminCard";
 import { SurveyResultsCard } from "./SurveyResultsCard";
+import { OVER_TARGET_TAB_PATH, overTargetCountLine } from "@innobox/shared/status-targets";
 
 const NAMESPACES_URL = "/api/admin/namespaces";
 const ROLE_MAPPINGS_URL = "/api/admin/role-mappings";
@@ -73,6 +74,41 @@ const ROLE_LABEL: Record<Role, string> = {
 };
 
 
+/** §52.5: the console's Triage queue card. Its "12 over target" line is the Over target tab's
+ *  unfiltered count for the viewer, read when the console loads (never on the pulse), and is absent
+ *  at zero. Two links, never one inside the other. */
+function TriageQueueCard() {
+  const [overTarget, setOverTarget] = useState(0);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/admin/triage/over-target?count=1", { headers: { accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : { unfilteredTotal: 0 }))
+      .then((json) => {
+        if (live) setOverTarget(Number(json.unfilteredTotal) || 0);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div className="card card-pad">
+      <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>
+        <Link href="/admin/triage">Triage queue →</Link>
+      </h3>
+      <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Filter, assign, bulk-update, and export challenges.</p>
+      {overTarget > 0 && (
+        <p style={{ margin: "10px 0 0" }}>
+          <Link href={OVER_TARGET_TAB_PATH} className="over-target-count" data-testid="console-over-target">
+            <span aria-hidden="true">◷</span>
+            {overTargetCountLine(overTarget)}
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const [gate, setGate] = useState<"loading" | "forbidden" | "namespace_admin" | "platform_admin">("loading");
   const [pulse, setPulse] = useState(false);
@@ -119,10 +155,7 @@ export default function AdminPage() {
 
       {(gate === "namespace_admin" || gate === "platform_admin") && (
         <div className="card-grid" style={{ marginBottom: 18 }}>
-          <Link href="/admin/triage" className="card card-pad">
-            <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>Triage queue →</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Filter, assign, bulk-update, and export challenges.</p>
-          </Link>
+          <TriageQueueCard />
           {pulse && (
             <Link href="/admin/pulse" className="card card-pad" data-testid="pulse-card">
               <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>Namespace pulse →</h3>
