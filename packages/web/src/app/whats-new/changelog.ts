@@ -11,10 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "2.3.0",
+    version: "2.4.0",
     date: "2026-12-11",
     summary:
       "New: the namespace pulse. Every Monday, namespace admins and committee members get a brief of their namespace: what has waited longest for a reviewer, emerging themes and challenges that look like duplicates, with Mark as duplicate one click away. A platform admin turns it on in the AI provider card under Platform settings.",
+  },
+  {
+    version: "2.3.0",
+    date: "2026-12-11",
+    summary:
+      "Your year in review: from 1 December, a private recap of your year shows what you raised, what you solved, your highlights, the recognition you earned and where you finished among colleagues. Only you can see it. Open it from Year in review in the account menu; you'll also get one message when yours is ready.",
   },
   {
     version: "2.2.0",

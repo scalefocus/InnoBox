@@ -1,4 +1,4 @@
-// The namespace pulse's web store (INNOBOX_SPEC.md §49.5, §49.11): who may read which namespace's
+// The namespace pulse's web store (INNOBOX_SPEC.md §50.5, §50.11): who may read which namespace's
 // briefs, the per-reader brief, Regenerate and Not a duplicate. The gate is here and in the
 // routes; the rows and the entry filter are the shared module's (shared/namespace-pulse*.ts).
 //
@@ -94,15 +94,15 @@ export async function canReadAnyPulse(pool: Pool, roles: RoleSet): Promise<boole
 
 // ── Regenerate ───────────────────────────────────────────────────────────────────────────
 
-/** Namespaces with a Regenerate running in this process (§49.11 409). */
+/** Namespaces with a Regenerate running in this process (§50.11 409). */
 const inFlight = new Set<string>();
 
 export type RegenerateResult = { status: "accepted"; done: Promise<void> } | { status: "not_found" | "forbidden" | "off" | "busy" | "capped" };
 
 /**
- * §49.5 Regenerate: the newest brief only, when it is this week's; a namespace admin of it or a
+ * §50.5 Regenerate: the newest brief only, when it is this week's; a namespace admin of it or a
  * platform admin; while the pulse is effective; three per namespace per UTC day. The rebuild runs in
- * the background (202) and writes no event 34.
+ * the background (202) and writes no event 35.
  */
 export async function regeneratePulse(pool: Pool, ai: AiClient, viewer: PulseViewer, namespaceId: string, now: Date = new Date()): Promise<RegenerateResult> {
   if (!canReadPulse(viewer.roles, namespaceId)) return { status: "not_found" };
@@ -127,7 +127,7 @@ export async function regeneratePulse(pool: Pool, ai: AiClient, viewer: PulseVie
 export type DismissResult = { status: "ok" } | { status: "not_found" | "forbidden" | "not_in_brief" };
 
 /**
- * §49.5 Not a duplicate: 404 unless the viewer can see both challenges; 403 unless they are a
+ * §50.5 Not a duplicate: 404 unless the viewer can see both challenges; 403 unless they are a
  * namespace admin of a subject's namespace or a platform admin; 422 unless the pair is in a brief of
  * such a namespace. Idempotent; audited once, on the write that creates the dismissal.
  */

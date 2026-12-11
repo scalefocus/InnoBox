@@ -55,7 +55,9 @@ export const AUDIT_CATEGORY_PATTERNS: Record<Exclude<AuditCategory, "all">, read
     "public_submission.%",
     // §45.10 the innovation board: a member added or removed.
     "innovation_board.%",
-    // §49.11 the namespace pulse: a pair dismissed as not a duplicate.
+    // §49.12 the year in review's daily announcement (counts only; the switch is a settings.* row).
+    "year_in_review.%",
+    // §50.11 the namespace pulse: a pair dismissed as not a duplicate.
     "pulse.%",
     "%.exported",
     // The triage CSV export was once audited under this name (now `triage.exported`). Audit rows

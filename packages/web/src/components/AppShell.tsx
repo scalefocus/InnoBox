@@ -27,6 +27,7 @@ import { bugButtonVisible, bugClickDecision, isSurveyFeature, type SurveyFeature
 import { SURVEY_OPEN_EVENT, SURVEY_START_EVENT, announceSurveyChanged, claimFeatureReport, subscribeFeatureUse, surveyCanShow } from "../lib/survey-client";
 import { WHATS_NEW_SEEN_EVENT, WhatsNewNotice } from "./WhatsNewNotice";
 import { whatsNewAction } from "../lib/whats-new";
+import { YIR_COPY } from "@innobox/shared/year-in-review";
 import { AchievementToast } from "./AchievementToast";
 import { RumCollector, type RumConfig } from "./RumCollector";
 import type { Achievement } from "@innobox/shared/gamification";
@@ -52,7 +53,9 @@ interface MeResponse {
   /** §25.9: true while agent access is on, or while the user still holds a live connection —
    *  shows the account menu's AI agents item. */
   agentsMenu?: boolean;
-  /** §49.5: a namespace pulse brief the caller can read exists. */
+  /** §49.7: the account menu's Year in review item — null while the feature is off. */
+  yearInReview?: { year: number | null } | null;
+  /** §50.5: a namespace pulse brief the caller can read exists. */
   pulse?: { canRead: boolean; preference: boolean };
   /** §14.12: whether this tab starts the monitoring collector, and at what sample rate. */
   rum?: RumConfig | null;
@@ -641,7 +644,7 @@ function AccountMenu({
   onGiveFeedback,
   onNotify,
 }: {
-  me: Pick<MeResponse, "user" | "gamification" | "agentsMenu" | "roles" | "pulse"> | null;
+  me: Pick<MeResponse, "user" | "gamification" | "agentsMenu" | "yearInReview" | "roles" | "pulse"> | null;
   /** §13.10: while an offer is open, "Take the survey" leads the menu. */
   survey: SurveyOfferPayload | null;
   onTakeSurvey: () => void;
@@ -697,6 +700,13 @@ function AccountMenu({
             <PersonIcon />
             My profile
           </Link>
+          {/* §49.7: directly below My profile while the year in review is on. */}
+          {me?.yearInReview && (
+            <Link className="user-menu-item" role="menuitem" href="/year-in-review" data-testid="menu-year-in-review" onClick={() => setOpen(false)}>
+              <CalendarIcon />
+              {YIR_COPY.menuItem}
+            </Link>
+          )}
           <Link className="user-menu-item" role="menuitem" href="/quick-start" onClick={() => setOpen(false)}>
             <CompassIcon />
             Quick start
@@ -709,7 +719,7 @@ function AccountMenu({
               AI agents
             </Link>
           )}
-          {/* §49.5: a committee member has no Administration console, so the namespace pulse is
+          {/* §50.5: a committee member has no Administration console, so the namespace pulse is
               reached from here while they can read a brief. Admins use the console card. */}
           {me?.pulse?.canRead === true && !me.roles.platformAdmin && me.roles.namespaceAdmin.length === 0 && (
             <Link className="user-menu-item" role="menuitem" href="/admin/pulse" data-testid="menu-namespace-pulse" onClick={() => setOpen(false)}>
@@ -983,6 +993,15 @@ function PulseIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
+    </svg>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
     </svg>
   );
 }

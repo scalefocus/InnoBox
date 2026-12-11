@@ -8,7 +8,7 @@ import { GAMIFICATION_ENABLED_AT_KEY, GAMIFICATION_ENABLED_KEY, getGamificationS
 import { appendAudit } from "../../../../lib/audit";
 import { inTransaction } from "../../../../lib/db";
 import { HYPE_ENABLED_KEY } from "../../../../lib/hype-settings";
-import { FEATURE_IDEAS_ENABLED_KEY, IMPACT_CURRENCY_KEY, IMPACT_ENABLED_KEY } from "@innobox/shared";
+import { FEATURE_IDEAS_ENABLED_KEY, IMPACT_CURRENCY_KEY, IMPACT_ENABLED_KEY, YEAR_IN_REVIEW_ENABLED_KEY } from "@innobox/shared";
 import { getImpactSettings } from "../../../../lib/impact-settings";
 import {
   PUBLIC_PRIVACY_NOTICE_KEY,
@@ -155,6 +155,26 @@ export async function setImpactCurrency(pool: Pool, currency: string, actorUserI
       targetId: IMPACT_CURRENCY_KEY,
       before: { currency: before },
       after: { currency },
+    });
+  });
+}
+
+// ── Year in review switch (§49.9) ────────────────────────────────────────────────────────
+
+export { getYearInReviewEnabled } from "@innobox/shared";
+
+/** One switch, on by default. Off removes the page, the menu item and the Home card and stops the
+ *  daily announcement; the two per-user markers are kept, so turning it back on inside a window
+ *  tells only the people who have not been told. */
+export async function setYearInReviewEnabled(pool: Pool, enabled: boolean, actorUserId: string): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    await writeSetting(client, YEAR_IN_REVIEW_ENABLED_KEY, enabled, actorUserId);
+    await appendAudit(client, {
+      actorUserId,
+      action: "settings.year_in_review_enabled_changed",
+      targetType: "platform_settings",
+      targetId: YEAR_IN_REVIEW_ENABLED_KEY,
+      after: { enabled },
     });
   });
 }

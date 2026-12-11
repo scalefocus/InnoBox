@@ -56,7 +56,7 @@ export interface CascadeCounts {
   /** §41.7: the challenge's "affects me too" marks, current and taken back — none for a solution
    *  purge. */
   affectedMarks: number;
-  /** §49.8: the stored namespace pulse briefs rewritten to drop the subtree. */
+  /** §50.8: the stored namespace pulse briefs rewritten to drop the subtree. */
   pulseBriefs: number;
 }
 
@@ -243,7 +243,7 @@ async function deleteChildren(
   // here first lets the audit row count them).
   const affectedMarks = await client.query(`delete from challenge_affected where challenge_id = any($1::uuid[])`, [subtree.challengeIds]);
 
-  // §49.8: the namespace pulse cites items by id (no FK): stored briefs drop them, dismissals go.
+  // §50.8: the namespace pulse cites items by id (no FK): stored briefs drop them, dismissals go.
   const pulseBriefs = await scrubPulseForDeletion(client, subtree.challengeIds, subtree.solutionIds);
 
   // §12.1: no inbox item may survive pointing at an entity that no longer exists; unsent e-mail

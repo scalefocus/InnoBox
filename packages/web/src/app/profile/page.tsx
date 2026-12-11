@@ -88,7 +88,7 @@ export default function ProfilePage() {
   const [surveyOpen, setSurveyOpen] = useState(false);
   // The on-demand survey: null while the platform switch is off, else the cooldown's end.
   const [selfSurvey, setSelfSurvey] = useState<{ nextAt: string | null } | null>(null);
-  // §49.7: the Namespace pulse toggle shows only to admins and committee members while the pulse is on.
+  // §50.7: the Namespace pulse toggle shows only to admins and committee members while the pulse is on.
   const [pulsePreference, setPulsePreference] = useState(false);
   // §34.6: the active topics with the viewer's follow state; null until loaded.
   const [topics, setTopics] = useState<TopicItem[] | null>(null);

@@ -1,10 +1,10 @@
-// The namespace pulse's worker side (INNOBOX_SPEC.md §49.6): leader-only, a sweep every five
+// The namespace pulse's worker side (INNOBOX_SPEC.md §50.6): leader-only, a sweep every five
 // minutes. While the pulse is effective it runs the most recent Monday 06:00 UTC slot once (a missed
 // slot runs at the next sweep the same week — the run is recorded per week, so a restart never runs
-// it twice), then event 34; and it back-fills the AI sections whose call failed, hourly, up to 24
+// it twice), then event 35; and it back-fills the AI sections whose call failed, hourly, up to 24
 // attempts. While the pulse is not effective nothing is generated and pending back-fill is stopped.
 //
-// Advisory (§22.7): this writes pulse_briefs and event 34 — never a status, an assignment or a
+// Advisory (§22.7): this writes pulse_briefs and event 35 — never a status, an assignment or a
 // visibility. Never throws out of a sweep.
 import type { Pool } from "pg";
 import { backfillPulseBriefs, pulseEffective, runPulseWeek, stopPulseBackfill } from "@innobox/shared";

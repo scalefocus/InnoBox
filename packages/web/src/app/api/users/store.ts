@@ -287,13 +287,15 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
               quick_start_seen_at = null,
               whats_new_seen_version = null,   -- §13.9 What's new marker
               whats_new_since_date = null,     -- and its one-time rollout boundary
+              year_in_review_announced = null, -- §49.10 the year in review's two markers
+              year_in_review_seen = null,
               email_notifications_enabled = false,
               notify_followed_comments = default,
               notify_followed_status = default,
               notify_followed_solutions = default,
               notify_invitations = default,    -- §40.6
               notify_mentions = default,       -- §43.6
-              notify_pulse = default,          -- §49.8
+              notify_pulse = default,          -- §50.8
               -- §13.10: the per-user survey state goes too. Responses are untouched — they
               -- reference no one, so there is nothing of this user in them to erase.
               surveys_enabled = default,
@@ -361,7 +363,7 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
     // and is told nothing — and the entries they added as an admin lose who added them.
     const board = await client.query(`delete from innovation_board_members where user_id = $1`, [userId]);
     await client.query(`update innovation_board_members set added_by = null where added_by = $1`, [userId]);
-    // §49.8: the pulse keeps its dismissals and briefs, but loses who dismissed or regenerated them.
+    // §50.8: the pulse keeps its dismissals and briefs, but loses who dismissed or regenerated them.
     await client.query(`update pulse_dismissed_pairs set dismissed_by = null where dismissed_by = $1`, [userId]);
     await client.query(`update pulse_briefs set regenerated_by = null where regenerated_by = $1`, [userId]);
     // §25.13: the person's AI agent grants are revoked (audited, reason "erased") and deleted —

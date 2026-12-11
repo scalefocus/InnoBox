@@ -1,5 +1,5 @@
-// The namespace pulse (INNOBOX_SPEC.md §49) — the database half, shared by the worker (the Monday
-// run, the hourly back-fill, event 34, the prune), the web tier (reads, Regenerate, Not a duplicate)
+// The namespace pulse (INNOBOX_SPEC.md §50) — the database half, shared by the worker (the Monday
+// run, the hourly back-fill, event 35, the prune), the web tier (reads, Regenerate, Not a duplicate)
 // and the §10.3 cascade. The pure rules live in ./namespace-pulse.ts.
 //
 // Nothing here checks who is asking: callers gate. Every reader-facing answer goes through
@@ -62,12 +62,12 @@ async function readFlag(db: DbClient, key: string): Promise<boolean> {
   return rows[0]?.value === true;
 }
 
-/** §49.2: the pulse is effective while its switch is on and the AI is available for it. */
+/** §50.2: the pulse is effective while its switch is on and the AI is available for it. */
 export async function pulseEffective(db: DbClient, ai: Pick<AiClient, "available">): Promise<boolean> {
   return (await readFlag(db, PULSE_SWITCH_KEY)) && (await ai.available(PULSE_FEATURE));
 }
 
-// ── Inputs (§49.3) ───────────────────────────────────────────────────────────────────────
+// ── Inputs (§50.3) ───────────────────────────────────────────────────────────────────────
 
 /** Section 1: the namespace's items waiting on a reviewer, longest first, ties by number. */
 export async function gatherPulseWaiting(db: DbClient, namespaceId: string): Promise<PulseWaitingRow[]> {
@@ -201,7 +201,7 @@ async function runThemes(ai: AiClient, inputs: readonly PulseThemeInput[], weekS
     const result = await ai.complete({ feature: PULSE_FEATURE, userId, ...prompt, json: true, restrictedContent: inputs.some((c) => c.restricted) });
     const map = new Map(inputs.map((c) => [c.number, { id: c.id, newThisWeek: c.createdAt >= weekStart && c.createdAt < weekEnd }]));
     const themes = processPulseThemes(result.json, map);
-    if (themes === null) return { status: "pending", disabled: false }; // an invalid answer is a failure (§49.6)
+    if (themes === null) return { status: "pending", disabled: false }; // an invalid answer is a failure (§50.6)
     return { status: themes.length > 0 ? "ready" : "empty", value: themes, model: result.model };
   } catch (err) {
     return { status: "pending", disabled: isAiError(err) && err.code === "ai_disabled" };
@@ -222,7 +222,7 @@ async function runPairs(ai: AiClient, candidates: readonly PulsePairCandidate[],
   }
 }
 
-// ── Building a brief (§49.6) ─────────────────────────────────────────────────────────────
+// ── Building a brief (§50.6) ─────────────────────────────────────────────────────────────
 
 export interface BuildPulseOptions {
   namespaceId: string;
@@ -315,7 +315,7 @@ async function writeBrief(
 }
 
 /**
- * §49.6 back-fill: every brief with a section still `pending` whose retry is due. Each attempt reads
+ * §50.6 back-fill: every brief with a section still `pending` whose retry is due. Each attempt reads
  * the inputs as they are now. After the 24th attempt the pending sections are marked failed; an
  * unpublished brief left with no entry is deleted. Returns the number of briefs attempted.
  */
@@ -403,7 +403,7 @@ export async function backfillPulseBriefs(db: DbClient, ai: AiClient, now: Date)
   return rows.length;
 }
 
-/** The pulse ceasing to be effective stops the back-fill (§49.6): pending sections become failed. */
+/** The pulse ceasing to be effective stops the back-fill (§50.6): pending sections become failed. */
 export async function stopPulseBackfill(db: DbClient): Promise<void> {
   await db.query(
     `update pulse_briefs
@@ -420,7 +420,7 @@ export async function stopPulseBackfill(db: DbClient): Promise<void> {
   );
 }
 
-// ── The Monday run (§49.6) ───────────────────────────────────────────────────────────────
+// ── The Monday run (§50.6) ───────────────────────────────────────────────────────────────
 
 export interface PulseRunSummary {
   weekStart: string;
@@ -431,7 +431,7 @@ export interface PulseRunSummary {
 
 /**
  * Runs the most recent Monday slot when it has not run yet: every namespace, one at a time, then
- * event 34 once. The finished week is recorded under PULSE_LAST_RUN_KEY, so a restart never runs it
+ * event 35 once. The finished week is recorded under PULSE_LAST_RUN_KEY, so a restart never runs it
  * twice; a namespace already holding the week's brief is skipped, so an interrupted run resumes.
  */
 export async function runPulseWeek(db: DbClient, ai: AiClient, now: Date, bootstrapAdminGroup: string | null): Promise<PulseRunSummary> {
@@ -455,7 +455,7 @@ export async function runPulseWeek(db: DbClient, ai: AiClient, now: Date, bootst
   return { weekStart, ran: true, written, notified };
 }
 
-// ── Reading (§49.5, §49.8) ───────────────────────────────────────────────────────────────
+// ── Reading (§50.5, §50.8) ───────────────────────────────────────────────────────────────
 
 interface BriefRow {
   id: string;
@@ -604,10 +604,10 @@ export async function loadPulseDismissals(db: DbClient, challengeIds: readonly s
   return new Set(rows.map((r) => `${r.low}|${r.high}`));
 }
 
-// ── Event 34 (§49.7) ─────────────────────────────────────────────────────────────────────
+// ── Event 35 (§50.7) ─────────────────────────────────────────────────────────────────────
 
 /**
- * Writes event 34 for a week: every active, not-erased namespace admin or committee member of a
+ * Writes event 35 for a week: every active, not-erased namespace admin or committee member of a
  * namespace with a published brief who would see at least one entry of it and has the preference
  * on — one combined row per person. Platform admins only through such a namespace role. Returns the
  * number of rows written.
@@ -687,7 +687,7 @@ export async function notifyPulseReady(db: DbClient, weekStart: string, bootstra
   return written;
 }
 
-// ── Lifecycle (§49.8) ────────────────────────────────────────────────────────────────────
+// ── Lifecycle (§50.8) ────────────────────────────────────────────────────────────────────
 
 /** §10.3: removes deleted challenges and solutions from every stored brief, and their dismissals. */
 export async function scrubPulseForDeletion(db: DbClient, challengeIds: readonly string[], solutionIds: readonly string[]): Promise<number> {
@@ -729,7 +729,7 @@ export async function prunePulseBriefs(db: DbClient, keep: number = PULSE_BRIEFS
   return rowCount ?? 0;
 }
 
-// ── Not a duplicate, Regenerate's counter (§49.5) ────────────────────────────────────────
+// ── Not a duplicate, Regenerate's counter (§50.5) ────────────────────────────────────────
 
 /** Whether the pair appears in any published brief of the namespace (the 422 check). */
 export async function pulsePairInBrief(db: DbClient, namespaceIds: readonly string[], a: string, b: string): Promise<boolean> {

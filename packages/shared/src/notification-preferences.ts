@@ -17,7 +17,7 @@ export const NOTIFICATION_PREFERENCE_COLUMN: Record<NotificationPreference, stri
   followedSolutions: "notify_followed_solutions",
   invitations: "notify_invitations",
   mentions: "notify_mentions",
-  // §49.7: event 34, the weekly namespace pulse — shown only to admins and committee members while
+  // §50.7: event 35, the weekly namespace pulse — shown only to admins and committee members while
   // the pulse is on.
   pulse: "notify_pulse",
 };

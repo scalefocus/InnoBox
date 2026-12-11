@@ -1,4 +1,4 @@
-// Namespace pulse e2e (INNOBOX_SPEC.md §49), against a local provider stub. The e2e environment runs
+// Namespace pulse e2e (INNOBOX_SPEC.md §50), against a local provider stub. The e2e environment runs
 // no worker, so no brief is ever written here: the Monday run, the brief's sections, Mark as
 // duplicate from a pair, Not a duplicate and Regenerate are covered by the live-DB suite
 // (src/lib/namespace-pulse.dbtest.ts). Here: with the switch on, a platform admin gets the

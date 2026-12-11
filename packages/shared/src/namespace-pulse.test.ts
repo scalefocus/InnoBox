@@ -1,5 +1,5 @@
-// Unit tests for the namespace pulse's pure rules (INNOBOX_SPEC.md §49): the week, the two prompts
-// and their closed-set output checks, the per-reader entry filter, the §10.3 scrub, event 34's copy
+// Unit tests for the namespace pulse's pure rules (INNOBOX_SPEC.md §50): the week, the two prompts
+// and their closed-set output checks, the per-reader entry filter, the §10.3 scrub, event 35's copy
 // and the reader gates.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -295,9 +295,9 @@ test("cited ids and the §10.3 scrub", () => {
   assert.equal(scrubPulseBrief(b, new Set(["c9"]), new Set()), null, "nothing cites it");
 });
 
-// ── Event 34 and the gates ──────────────────────────────────────────────────────────────
+// ── Event 35 and the gates ──────────────────────────────────────────────────────────────
 
-test("event 34 names up to three namespaces and nothing else", () => {
+test("event 35 names up to three namespaces and nothing else", () => {
   assert.equal(pulseNamespaceList(["Finance"]), "Finance");
   assert.equal(pulseNamespaceList(["Finance", "Sales"]), "Finance and Sales");
   assert.equal(pulseNamespaceList(["Finance", "Sales", "HR"]), "Finance, Sales and HR");

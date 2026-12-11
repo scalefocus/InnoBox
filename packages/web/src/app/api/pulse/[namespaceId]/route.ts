@@ -1,5 +1,5 @@
-// GET /api/pulse/:namespaceId?week=YYYY-MM-DD (INNOBOX_SPEC.md §49.11): one namespace pulse brief
-// (the newest by default), filtered entry by entry for the caller (§49.8). 404 for a namespace or
+// GET /api/pulse/:namespaceId?week=YYYY-MM-DD (INNOBOX_SPEC.md §50.11): one namespace pulse brief
+// (the newest by default), filtered entry by entry for the caller (§50.8). 404 for a namespace or
 // week the caller may not read or that has no brief — never a distinguishable answer.
 import { isPulseWeek } from "@innobox/shared";
 import { requireUser } from "@/lib/auth";

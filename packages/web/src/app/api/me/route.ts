@@ -24,6 +24,7 @@ import { getMcpSettings, hasLiveConnection } from "@/lib/mcp/store";
 import { getHypeEnabled } from "@/lib/hype-settings";
 import { getRumSettings } from "@/lib/rum-settings";
 import { viewerHypeBudget } from "../hypes/store";
+import { meYearInReview } from "./year-in-review/store";
 import { readJsonObject } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 import { withSystemLog } from "@/lib/system-log";
@@ -33,7 +34,7 @@ async function handleGET(): Promise<Response> {
   if (!user) return Response.json({ error: "unauthenticated" }, { status: 401 });
 
   const pulseRole = hasPulseRole(user.roles);
-  const [dateFormat, aiName, openSurvey, selfSurvey, bugReports, gamification, achievements, mcp, connected, hypeOn, rum, boardActive, pulseRead, pulseOn] = await Promise.all([
+  const [dateFormat, aiName, openSurvey, selfSurvey, bugReports, gamification, achievements, mcp, connected, hypeOn, rum, boardActive, yearInReview, pulseRead, pulseOn] = await Promise.all([
     getDateFormat(pool),
     getAiDisplayNameSetting(pool),
     readOpenSurvey(pool, user.id),
@@ -46,6 +47,7 @@ async function handleGET(): Promise<Response> {
     getHypeEnabled(pool),
     getRumSettings(pool),
     boardHasActiveMember(pool),
+    meYearInReview(pool, user.id),
     canReadAnyPulse(pool, user.roles),
     pulseRole ? pulseEffective(pool, webAi()) : Promise.resolve(false),
   ]);
@@ -95,8 +97,11 @@ async function handleGET(): Promise<Response> {
     // §45.7: the caller's own membership (their profile says so) and whether the board has anyone
     // on it (the submit forms then say it can read a submission). Never who else is on it.
     innovationBoard: { member: user.roles.isInnovationBoardMember, active: boardActive },
-    // §49.5: the console card and the account-menu item (a brief the caller can read exists), and
-    // §49.7 the profile's Namespace pulse toggle (an admin or committee role while the pulse is on).
+    // §49.7: the account menu's Year in review item — null while the feature is off, else the
+    // caller's latest year (null while they have none).
+    yearInReview,
+    // §50.5: the console card and the account-menu item (a brief the caller can read exists), and
+    // §50.7 the profile's Namespace pulse toggle (an admin or committee role while the pulse is on).
     pulse: { canRead: pulseRead, preference: pulseRole && pulseOn },
   });
 }

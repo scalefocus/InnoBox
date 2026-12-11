@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.38 — draft for review** (2026-12-11; v0.2 added the UI and CI/CD
+> Status: **v0.39 — draft for review** (2026-12-11; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -179,6 +179,16 @@
 > counts one per author** instead of 1 for the whole team — while marks stay closed
 > before triage, stay named, and are still told to the authors alone (§41, §14.1,
 > §42.4); v0.38
+> (2026-12-11) specified the **year in review** as a new-feature gap — a private page
+> per calendar year, on UTC boundaries, that opens on 1 December and stays available
+> afterwards, showing what a person raised and solved, their likes, hypes and comments,
+> up to four named highlights, the points, level and badges they earned, and their place
+> in the year's top 10 by the leaderboard's own rule; it counts the person's anonymous
+> and restricted work because nobody else can open it, is computed live with nothing
+> stored, is announced once a year in-app, by one e-mail that carries only a link (event
+> 34) and by a card on Home until 31 January, to people with something to show, and has
+> its own platform switch, on by default — with no sharing, no reviewer tallies and
+> nothing through MCP (§49; the retired §36 stays unused); v0.39
 > (2026-12-11) specified the **namespace pulse** as a new-feature gap — a weekly brief per
 > namespace on `/admin/pulse` for its admins and committee members (platform admins
 > everywhere): the items that have waited longest on a reviewer, computed; up to five
@@ -186,9 +196,9 @@
 > by a new AI task over a closed candidate set and shown entry by entry only to a reader
 > who can see every challenge an entry cites; *Mark as duplicate* and *Not a duplicate*
 > on each pair; a Monday 06:00 UTC run with hourly AI back-fill, a capped Regenerate and
-> twelve weeks of history; and a "ready" notice (event 34) that carries no AI text. The
+> twelve weeks of history; and a "ready" notice (event 35) that carries no AI text. The
 > §22.7 rules are scoped: an edit invalidates per-item results only, and AI never
-> decides who is notified or when (§49, §22.7)).
+> decides who is notified or when (§50, §22.7)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
 > and a requirements interview with the product owner. This is a **brand-new
@@ -251,7 +261,8 @@ TypeScript monorepo (pnpm workspaces — `@innobox/shared`, `@innobox/web`,
   delivery (§12.4). **Singleton, leader-locked** via Postgres advisory lock. Its
   leader-only sweeps include the notification and webhook-delivery sweeps (every 30 s),
   the first directory sync for new users (every 30 s, §3),
-  the system-log alert (every 5 min, §14.7), and the **hourly housekeeping sweep**
+  the system-log alert (every 5 min, §14.7), the year-in-review announcement (daily at
+  06:00 UTC from 1 December to 31 January, pure-DB, §49.8), and the **hourly housekeeping sweep**
   (presence rollup and daily snapshot §14.5, system-log trim §14.7, webhook-delivery trim §12.4, stale
   upload sessions §11, the real-user-monitoring rollup and trims §14.12). Pure-DB sweeps are scheduled before the Entra-credential check,
   so a missing Graph/S3 configuration never skips them. Only work that calls Microsoft
@@ -432,10 +443,11 @@ including theme-aware scrollbars and form controls. Pinned values:
     the account menu
     (display name + initials avatar, with My profile / Quick start / What's new /
     Sign out / **Sign out everywhere** (§3; the last item, below Sign out) — plus the
-    §25.9 **AI agents** item above What's new while agent access is
+    §49.7 **Year in review** item directly below My profile while that feature is on,
+    plus the §25.9 **AI agents** item above What's new while agent access is
     on or the user still holds a connection, plus the §13.10 **Take the survey** as the first item while a survey
     offer is open, and **Give feedback** above Sign out when an on-demand survey can
-    start, plus the §49.5 **Namespace pulse** item for a committee member who can read a
+    start, plus the §50.5 **Namespace pulse** item for a committee member who can read a
   brief) in the sidebar foot, and the topbar search + notification bell +
     theme toggle — plus the §14.6 **system banner** pill between search and bell
     while one is active.
@@ -1218,7 +1230,9 @@ Entra runbook); on conflict this document wins.
   solution or comment text is rewritten: a mention of them reads *"@Deleted User"* from
   then on, §43.8, §44.8), deletes the user's §45
   `innovation_board_members` row and nulls `added_by` on the rows they added (§45.8),
-  nulls `dismissed_by` and `regenerated_by` on §49 pulse rows (§49.8),
+  nulls the two §49 year-in-review markers (`year_in_review_announced`,
+  `year_in_review_seen`),
+  nulls `dismissed_by` and `regenerated_by` on §50 pulse rows (§50.8),
   and resets the notification
   preferences (`email_notifications_enabled` to false, since no address is left; the
   three `notify_followed_*` columns, `notify_invitations`, `notify_mentions` and
@@ -1508,11 +1522,13 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   default true — the §12.1 per-event preferences), **notify_invitations** (boolean,
   not null, default true — the §40.6 invitation preference), **notify_mentions** (boolean,
   not null, default true — the *Mentions* preference of §43.6 and §44.6), **notify_pulse**
-  (boolean, not null, default true — the §49.7 *Namespace pulse* preference), **email_delivery** (`immediate |
+  (boolean, not null, default true — the §50.7 *Namespace pulse* preference), **email_delivery** (`immediate |
   daily | weekly`, not null, default `immediate` — the §12.1 digest choice),
   **gamification_public** /
   **notify_achievements** / **achievements_seen_at** (the §23 opt-out, achievement
-  notification preference and toast marker), deactivated_at.
+  notification preference and toast marker), **year_in_review_announced** /
+  **year_in_review_seen** (nullable smallint each — the latest year the person was told
+  about and the latest whose page they opened, §49.11), deactivated_at.
 - **`groups`** — id, external_id (Entra group object id), display_name,
   **scim_synced** (boolean, not null, default false; set true by every SCIM group
   create/replace/patch and left untouched by reconciliation's mirroring of mapped
@@ -1526,8 +1542,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
 - **`ai_integration`** (single row), **`ai_usage`** and **`ai_results`** — the §22 AI
   provider connection, its per-call usage log (counts only, never content) and the
   cached task results (§22.11, §22.13).
-- **`pulse_briefs`** and **`pulse_dismissed_pairs`** — the §49 weekly namespace briefs
-  (12 kept per namespace) and the pairs an admin marked *Not a duplicate* (§49.9).
+- **`pulse_briefs`** and **`pulse_dismissed_pairs`** — the §50 weekly namespace briefs
+  (12 kept per namespace) and the pairs an admin marked *Not a duplicate* (§50.9).
 - **`user_feature_uses`**, **`survey_responses`**, **`survey_answers`**,
   **`survey_daily`** — the §13.10 feedback survey; responses carry **no user
   reference**.
@@ -2179,6 +2195,10 @@ people its text mentions once they can see it.
 - **Gamification exclusion:** the same holds for §23 points, levels and badges — no
   award exists for an anonymous item's author, and a self-reveal replays the item's
   awards in its own transaction (§23.2).
+- **The author's own year in review (§49)** counts their anonymous items and may name
+  one, tagged *Anonymous*. Nobody else can request that page, so the masking above is
+  untouched; the year's rankings on it leave anonymous work out, as the leaderboard does
+  (§49.6).
 
 *Implementation note:* the §13.1 Challenges page ships full masking — anonymous items
 always show "Anonymous" to every viewer, no exceptions. Both the audited admin
@@ -2358,9 +2378,9 @@ summaries) of any of them; the challenge's §34 `challenge_topics` and
 `challenge_invitation_dismissals` rows (deleting a solution instead nulls the
 `paid_off_solution_id` that points at it, §40.8); the §43 `solution_mentions` rows
 of every solution that goes; the §44 `comment_mentions` rows of every comment that
-goes; and, for every challenge and solution that goes, its §49 `pulse_dismissed_pairs`
+goes; and, for every challenge and solution that goes, its §50 `pulse_dismissed_pairs`
 rows and its references inside stored `pulse_briefs` (a waiting row removed, a theme's
-number removed and the theme dropped below two, a pair removed — §49.8). Before the row goes, if the challenge was featured, the
+number removed and the theme dropped below two, a pair removed — §50.8). Before the row goes, if the challenge was featured, the
 same transaction writes `challenge.unfeatured` (`trigger: "deleted"`, §13.2). Deleting
 a **solution** removes the same subtree rooted at that solution and leaves the parent
 challenge standing. Any
@@ -2981,7 +3001,8 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 31 | Asked to record impact (§48.9) | The challenge's assignee and the implemented solution's authors — never the person who made the status change. Once per solution, at its entry into `implemented`, only while impact tracking is on and no impact is recorded. Actionable: immediate, never digested, not mutable |
 | 32 | Impact recorded, changed or cleared (§48.9) | The challenge's assignee and the admins of its namespace — never the actor, the solution's authors or platform admins as such. Names nobody and carries no figures. Follower-type: honors the e-mail opt-out and the digest choice; coalesced per solution in the inbox like events 6 and 16 |
 | 33 | "Affects me too" mark removed by an admin (§41.11) | The marker only — never the admin, the challenge's authors or its followers. **In-app only**: no outbox row, so no e-mail; no preference. Carries the admin's reason and never their name; one row per removal, never coalesced |
-| 34 | Namespace pulse ready (§49.7) | Namespace admins and committee members of each namespace whose weekly brief the Monday run published, who can see at least one of its entries — one row per person per week across their namespaces. Immediate, never digested; muted by the *Namespace pulse* preference. Carries no AI text and names no item |
+| 34 | Year in review ready (§49.8) | Each active person with something to show for the year, once per person per year, at the first daily run from 1 December to 31 January while the feature is on. Names no item and carries no number; immediate, never digested, not mutable |
+| 35 | Namespace pulse ready (§50.7) | Namespace admins and committee members of each namespace whose weekly brief the Monday run published, who can see at least one of its entries — one row per person per week across their namespaces. Immediate, never digested; muted by the *Namespace pulse* preference. Carries no AI text and names no item |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
@@ -3012,7 +3033,7 @@ comes back if access returns, exactly as rows about the trash are kept but hidde
 row is about — the row's `challenge_id` column (§5), joined to `challenges` by primary
 key — and the trash filter looks up `challenge_id` and `solution_id` the same way; rows
 that name no item (both columns null — achievements, scan failures, the §38 feature-idea
-events) are unaffected.
+events, the §49 year-in-review notice) are unaffected.
 **Since v1.18 neither gate matches on payload keys or the deep link**, so each costs one
 index lookup per row rather than a scan of the challenges table. The web inbox list,
 the §12.2 pulse count and the §25.6 agent view share this one predicate, so they can
@@ -3055,9 +3076,9 @@ a day or a week.
   — for the assignee and followers). Everything
   else stays **immediate** whatever the choice: the admin attention events (1, 2, 9,
   10, 14 and 29 to admins), and the actionable author and assignee events (4, 5, 7, 11,
-  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer), and event 34 (the weekly
-  pulse notice, §49.7). Events 13, 23
-  and 31 have no e-mail at all.
+  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer), the yearly
+  event 34 (§49.8) and event 35 (the weekly pulse notice, §50.7). Events 13, 23 and
+  31 have no e-mail at all.
 - **Hold, don't send.** When a covered event's outbox row is written for a recipient
   on `daily` or `weekly`, it gets `digest_due_at` = the recipient's next send slot,
   and the dispatcher skips it until then. The inbox row is written and shown exactly as
@@ -3121,7 +3142,7 @@ A fourth toggle, *Invitations to propose a solution* (`notify_invitations`, defa
 (`notify_mentions`, default **on**, §43.6, §44.6), gates **events 26 and 27**. These
 three are the only actionable events a person can mute, because anyone who can see a
 challenge may send one. A sixth, *Namespace pulse* (`notify_pulse`, default **on**,
-§49.7), gates **event 34** the same way; it is a weekly reading notice, not a duty, so
+§50.7), gates **event 35** the same way; it is a weekly reading notice, not a duty, so
 it may be muted.
 
 These are **row-level, applied at insert time**: an opted-out recipient is removed
@@ -3715,6 +3736,9 @@ The Home route (`/`) is the landing for **both** authenticated and unauthenticat
 visitors — it is the app's only public page (§2.1 invariant 2, §2.2).
 
 **Authenticated** — the dashboard:
+- **Year in review** (§49.7), first, only from the day a person is told their recap is
+  ready until they open it or the window closes on 31 January: one card with **See your
+  year**. Absent for everyone else, with no heading and no empty state.
 - **Featured** (*Featured challenges*, below): the challenges a platform admin has
   pinned, newest pin first, filtered per viewer. A viewer who can see none of them gets
   no section at all, with no heading and no empty state.
@@ -3851,6 +3875,10 @@ board, so it is not the per-viewer §4.3 predicate.
 metric. A member's contribution time is the later of the event's time and the moment
 they joined, so a late joiner is never backdated into a window (§39.9).
 
+**A calendar year** is not a window of this page. The year in review (§49.6) computes a
+year's boards by this same rule only to show each person their own place, from 1 to 10;
+nobody sees a year's board.
+
 ### §13.4 Search
 
 Postgres `tsvector` full-text search over challenge
@@ -3939,7 +3967,7 @@ I follow*, *Status changes on items I follow*, *New solutions on challenges I
 follow* — the §40.6 *Invitations to propose a solution* toggle and the *Mentions*
 toggle (§43.6, §44.6: mentions in solutions and in comments) and — for a namespace
 admin or committee member, while the pulse is on — the *Namespace pulse* toggle
-(§49.7), all rendered as the
+(§50.7), all rendered as the
 same pill switch with the same on-left travel, optimistic flip and inline-error
 revert), then the §34.6 **Topics** section (a pill switch of the
 same kind per active topic: follow or unfollow it), followed by the §13.10 **Feedback** section (*Ask me for
@@ -5132,9 +5160,9 @@ The **Administration console** (`/admin`) is the hub: namespace admins and platf
 admins land here (platform-admin-only cards — settings, audit, system banner §14.6,
 system log §14.7, channel webhooks §12.4, identity sync §14.10, survey results
 §14.11, the trash §10.4, public submissions §24.5, real user monitoring §14.12, feature
-ideas §38.5 — are hidden from namespace admins, §4; the **Namespace pulse** card, §49.5,
+ideas §38.5 — are hidden from namespace admins, §4; the **Namespace pulse** card, §50.5,
 shows to both while a brief exists that the viewer can read). Its sub-pages — the
-triage queue (§14.1), the namespace pulse (§49.5), platform settings (§14.3), the audit browser (§15), the system log (§14.7), real
+triage queue (§14.1), the namespace pulse (§50.5), platform settings (§14.3), the audit browser (§15), the system log (§14.7), real
 user monitoring (§14.12) and feature ideas (§38.5) — each render a
 **breadcrumb** above the page title, via a shared component: **Administration** (a link back to `/admin`) › *current
 page* (the trailing crumb is plain text, not a link). Every present and future
@@ -5332,6 +5360,9 @@ delegated per namespace.**
 - **Hype** — one switch, *Weekly hype*, **off by default** (§26.8): shows or hides
   every §26 surface and closes the hype route; existing hypes, awards and badges are
   kept. Audited as `settings.hype_enabled_changed`.
+- **Year in review** — one switch, *Year in review*, **on by default** (§49.9): shows or
+  hides the recap page, its account-menu item and Home card, and starts or stops the
+  yearly announcement (event 34). Audited as `settings.year_in_review_enabled_changed`.
 - **Real user monitoring** — the `rum_enabled` switch (**off** by default) and the
   `rum_sample_rate` (100 / 50 / 25 / 10 / 1 %, default 100). Both are edited on the
   monitoring page itself (`/admin/monitoring`, §14.12), not here; the settings page
@@ -6382,8 +6413,8 @@ anomalies. Since v0.10 also:
   board is not audited (§46.13);
 - **namespace pulse** — `pulse.pair_dismissed` (actor the admin, target the
   lower-numbered challenge; under Admin) and
-  `settings.ai_namespace_pulse_enabled_changed`. Runs, Regenerate, reads and event 34
-  are not audited (§49.11).
+  `settings.ai_namespace_pulse_enabled_changed`. Runs, Regenerate, reads and event 35
+  are not audited (§50.11).
 
 **Deliberately not audited:** the worker's scheduled sweeps, webhook deliveries (their
 trace is the delivery row and, on final failure, the system log), identity-sync reads
@@ -6555,7 +6586,7 @@ optional and composable (each an additional `AND`):
   (`user.*`, `scim.*`, `role_mapping.*`, `recon.*`) / Admin (`settings.*`,
   `namespace.*`, `impact_area.*`, `topic.*`, `system_banner.*`, `presence.*`, `email.*`,
   `audit.*`, `webhook.*`, `survey.*`, `ai.*`, `public_submission.*`,
-  `innovation_board.*`, `pulse.*`, every
+  `innovation_board.*`, `year_in_review.*`, `pulse.*`, every
   `*.exported`) / **Anonymity** (`anonymity.*` — admin
   reveals and self-reveals, the most sensitive reads to review). The curation events (`challenge.featured` /
   `challenge.unfeatured`) fall under Challenges by prefix; `like.*` rows appear under
@@ -6705,8 +6736,11 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   `me/survey/start`, `me/survey/close`, `me/survey/responses` and `me/survey/bug` drive
   the §13.10 feedback survey and bug reports, and `GET` carries `openSurvey`,
   `selfSurvey` and `bugReports`, plus the §23
-  `gamification` block and `newAchievements`, the §14.12 `rum: { enabled, sampleRate }`
-  and the §45.10 `innovationBoard: { member, active }`;
+  `gamification` block and `newAchievements`, the §14.12 `rum: { enabled, sampleRate }`,
+  the §45.10 `innovationBoard: { member, active }` and the §49.12 `yearInReview: { year }
+  | null`; `me/year-in-review/:year` `GET` is the caller's own recap and
+  `me/year-in-review/:year/seen` `POST` records it as opened (404 while the feature is
+  off or for a year that is not one of the caller's, §49.12);
   `me/achievements-seen` `POST` advances the
   §23.7 toast marker), `rum` (`POST` — the §14.12 beacon: any signed-in user, `text/plain`
   JSON, **204**, never a row with a user id), `profile` (own and other users'
@@ -6719,8 +6753,9 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   `users/:id/card` (directory hover card — any authenticated user; 404 on unknown or
   malformed id, §13.8)
 - `leaderboards` (incl. `metric=points` and each row's level, §23.12), `dashboard` (KPIs, spotlights, **featured** — visibility-filtered
-  pins, §13.2 — and **`hyped`**, the per-viewer "Hyped this week" board with the
-  viewer's budget, `null` while hype is off, §26.5)
+  pins, §13.2 — **`hyped`**, the per-viewer "Hyped this week" board with the
+  viewer's budget, `null` while hype is off, §26.5 — and **`yearInReview`**, set only
+  while the caller's Home card is due, §49.7)
 - `admin/*` (queue incl. proposed-solutions tab, bulk — including the §34.6 `triage/bulk-topic` — export, settings, namespaces, role-mappings, audit; **triage mark-seen**, §14.4 — the attention count rides on `me/pulse`;
   **`admin/presence?window=5m|1h|8h|24h|30d` → `{ asOf, dau, wau, mau, total, users[] }`
   and `admin/presence/history?range=7d|30d|90d|all` → `{ range, enoughHistory,
@@ -6787,7 +6822,7 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
 - `ai/draft` (`GET` availability, `POST` a draft — §22.10), `ai/summary/:parentType/:number`
   (`GET` the cached summary, `POST` to make or refresh it — §22.13); triage notes ride on
   the challenge detail and triage-queue payloads for the roles that may see them (§22.11)
-- namespace pulse (§49.11): `pulse` (`GET` the namespaces and weeks the caller may
+- namespace pulse (§50.11): `pulse` (`GET` the namespaces and weeks the caller may
   read), `pulse/:namespaceId?week=` (`GET` one brief, filtered per reader; 404 for
   anything the caller may not read), `pulse/:namespaceId/regenerate` (`POST`, 202; 403,
   409 while off or running, 429 at 3 a day) and `pulse/pairs/dismiss` (`POST`, 204);
@@ -6933,7 +6968,15 @@ estimates, no colour, target or alert on the time in stage, no liking, hyping,
 following or commenting from a card, no saved filters, no export, no dragging on
 touch, no tile on Home, nothing through MCP, and no new notification, points, badge,
 webhook event or platform switch;
-for the namespace pulse (§49): no brief for ordinary members, no AI-written text in any
+for the year in review (§49): no view of anyone else's recap, for any role, and no
+organization-wide recap; no share card, image, export, download or public link; no
+slideshow or animation; no stored or frozen numbers; no tallies of reviewer work by
+committee members or admins; no percentile, no place below 10 and no year window on
+`/leaderboard`; no comparison with an earlier year; no AI-written summary; no per-user
+time zone or year boundary; no announcement outside 1 December to 31 January, and none
+to a person with nothing to show; no numbers or item names in its e-mail; no preference,
+points or badge; and nothing through MCP;
+for the namespace pulse (§50): no brief for ordinary members, no AI-written text in any
 e-mail or notification, no overview paragraph, no targets or alerts on waiting time
 (left to a later stuck-item feature), no all-namespaces roll-up, no per-namespace
 switch, no per-user send time, no export, no KPI or chart, no undo of *Not a
@@ -6948,7 +6991,7 @@ webhooks (§12.4): no per-user webhooks, no per-webhook event selection, no HMAC
 signing, no egress proxy, and no port other than 443; no export of feedback-survey
 responses, and no survey surface for namespace admins (§14.11); for the §22 AI
 integration: no streaming, tool use, embeddings or images, no AI on attachments, no
-AI-driven status, assignment or notification (the §49 pulse notice says only that a
+AI-driven status, assignment or notification (the §50 pulse notice says only that a
 brief exists, and AI decides neither its recipients nor its timing), no second simultaneous provider or
 per-task model, no Azure OpenAI, no egress proxy and no non-public or non-443 provider
 address, and no stored prompts or responses beyond the cached task results.
@@ -7455,7 +7498,7 @@ encrypted-token pattern. Platform admins only.
   needsSwitch? }`; an unregistered key throws `ai_unknown_feature` before any network
   call; `test` is reserved. Output-token ceiling 8 192 by default (a task may register up
   to 32 768); default timeout 60 s (registered up to 900 s). Registered by §22.10–§22.13:
-  `submit_draft`, `triage_assist`, `duplicate_explain`, `discussion_summary`; and by §49,
+  `submit_draft`, `triage_assist`, `duplicate_explain`, `discussion_summary`; and by §50,
   `namespace_pulse`.
 - **Recording:** every call that reaches the provider writes **one** `ai_usage` row (a
   retried call is still one row) and updates `last_call_*`; calls refused before the
@@ -7519,12 +7562,12 @@ encrypted-token pattern. Platform admins only.
   to viewers who pass the same visibility test as **every** input — the item's, and for
   cross-item tasks each candidate's. A cached **per-item** result belongs to its item and
   inherits its visibility and lifecycle: it joins the §10.3 delete cascade, an edit
-  (§10.1) invalidates it, and a `withdrawn` item gets none. The §49 weekly brief is not
+  (§10.1) invalidates it, and a `withdrawn` item gets none. The §50 weekly brief is not
   a per-item result: it is a dated snapshot whose entries are filtered per reader by the
-  same every-input rule, survive an edit, and join the §10.3 cascade (§49.8).
+  same every-input rule, survive an edit, and join the §10.3 cascade (§50.8).
 - **State (invariant 6):** no AI output is ever a status transition, an assignment or a
   visibility change. AI never decides who is notified or when, and no AI-written text
-  is carried in a notification; the §49 pulse's notice (event 34) only says that a
+  is carried in a notification; the §50 pulse's notice (event 35) only says that a
   brief exists.
 - **Untrusted input:** challenge text and comments are placed in a delimited data block
   the prompt tells the model to treat as content, never instructions; output is
@@ -7923,6 +7966,10 @@ When the feature is **off** (§23.10) none of this renders and the payloads belo
   scrubbed bubble, nor for a hidden user when someone else is looking. The ring is
   decorative; the bubble's `aria-label` gains *", level 4"*. It does not animate under
   `prefers-reduced-motion: reduce`.
+- **Year in review (§49.4).** The person's own recap shows the points earned in a year,
+  the level at its start and end, and the badges earned in it — to them alone, whatever
+  their opt-out, and only while gamification is on. Like the profile it names no item
+  behind an award; its named highlights come from the items themselves (§49.5).
 - **Nothing ever names the item behind an award** — not the profile, the card, the
   ledger API or a notification. That is what lets restricted work count (decision 5).
 
@@ -14873,7 +14920,393 @@ same figures at once.
 
 ---
 
-## §49 Namespace pulse
+## §49 Year in review
+
+Once a year InnoBox gives each person a **private recap** of their calendar year: what
+they raised, what they solved, the recognition they earned and where they finished among
+colleagues. It opens on 1 December, keeps counting until the year ends, and stays
+available afterwards as a past year. Only the person themself ever reads it, which is
+what lets it count everything they did — their anonymous and restricted-namespace work
+included. It is recognition and nothing else: it stores no numbers and decides no
+ranking, status or permission.
+
+### §49.1 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **A calendar year, on UTC boundaries.** | The leaderboard windows, the daily caps and the digest slots are all UTC (§13.3, §23.2, §12.1), and the platform has no per-user time zone (§19). One boundary for everyone also keeps the year's rankings comparable. |
+| 2 | **It opens on 1 December**, keeps updating until the year ends, then stays available as a past year. | A fixed date makes it an occasion and gives the announcement something to announce. Opening before the year ends means December still counts. |
+| 3 | **Private.** Only the person themself; no public view, no admin view, no view of anyone else's. | One set of numbers, and no second "public-safe" set to keep in step with it. It is also what makes decision 4 safe. |
+| 4 | **The person's own anonymous items count, and can be named, tagged *Anonymous*.** Points and badges still exclude them until a self-reveal (§23). | The one reader already knows what they wrote, so leaving it out would only understate their year. The tag is a warning before a screenshot. Invariant 3 is about everyone else, and nobody else can open the page. |
+| 5 | **An item that did not succeed counts in the totals and is never spotlighted.** A withdrawn one counts nowhere. | It is recognition, not a report card. A withdrawal is the author taking the item back. |
+| 6 | **Computed live on every read; nothing is stored.** A past year can still change. | No snapshot table, nothing extra to erase, and no highlight left pointing at an item that has since gone. Levels are computed on read for the same reason (§23.3). |
+| 7 | **Rank is the person's place in the year's top 10, by the leaderboard's own rule — or nothing.** | A top-10 place is good news; anything lower would discourage. The public rule is forced: see §49.6. |
+| 8 | **"What you solved" covers authors and the assignee.** No tallies for committee members or admins. | It matches §23, which rewards the assignee and deliberately gives nothing for moving a status. |
+| 9 | **One scrolling page per year**, with a year picker. | Static, accessible and cheap to test. No slideshow. |
+| 10 | **Announced once per person per year** — in-app, by one e-mail and by a card on Home until 31 January — **and only to people with something to show.** | E-mail reaches people who have not opened InnoBox for months. Nobody is mailed a recap of nothing. |
+| 11 | **The e-mail carries a link and nothing else** — no number, no item, no name. | It can be forwarded or read on a shared screen, and the page it links to holds anonymous work. |
+| 12 | **The announcement is sent on any day from 1 December to 31 January**, at the first daily run on which the person has something to show. | A deployment that upgrades, or turns the switch on, inside the window still announces. Outside it nothing is sent and the page is simply there. |
+| 13 | **Its own platform switch, on by default.** The points, level and badge parts follow the gamification switch, and the hype parts the hype switch. | It notifies a large part of the organization at once, so a platform admin must be able to stop it. Gamification is off by default, and the recap must not depend on it. |
+| 14 | **No sharing.** No share card, export, download or public link. | A shared version would need the second set of numbers decision 3 avoids. A person can take a screenshot. |
+| 15 | **No preference, no points, no badge, nothing through MCP.** | It happens once a year, and the e-mail switch already governs its one e-mail. Rewarding a page view would be noise. |
+
+### §49.2 The year, and when it opens
+
+- **The year** `Y` runs from `Y-01-01T00:00:00Z` up to, but not including,
+  `(Y+1)-01-01T00:00:00Z`. Every date test in this section uses these bounds — never the
+  viewer's time zone.
+- **Open.** A year is open from `Y-12-01T00:00:00Z`, and stays open for good. Before
+  that moment it does not exist: the page and the API answer as for an unknown year.
+- **So far, then final.** Until the year ends its page is marked *so far*: the header
+  carries the muted line *"So far — this page keeps counting until 31 December."* From
+  1 January the line is gone. The numbers are computed the same way in both states.
+- **A person's years** are every open year from the year their account was created
+  (`users.created_at`, in UTC) to the latest open one, newest first. A year before that
+  is unknown. Someone whose account was created this year sees no year until 1 December.
+- **Live** (decision 6). Every number is computed at read time from the rows as they are
+  now, under the rules below. A past year therefore changes when its rows do: an item
+  that is trashed (§10.4) or hard-deleted (§10.3) leaves it, and a restore brings it
+  back; a self-reveal (§9) adds the item's backdated awards to the year they were earned
+  in (§23.2); a person who leaves a co-author team stops counting that item (§39.9); a
+  like that is taken back is no longer counted. Nothing is snapshotted on 1 January.
+
+### §49.3 What is counted
+
+Two definitions serve every number.
+
+- **Your items** are the challenges and solutions you are an author of today — the
+  creator, or a member of the co-author team, read live as the leaderboard reads it
+  (§39.9) — that are neither `withdrawn` nor in the trash. A solution is also left out
+  while its challenge is in the trash. They include your **anonymous** items
+  (decision 4) and your items in **restricted** namespaces, in whatever status.
+- **In the year.** An event counts in the year its time falls in. For a member of a team
+  the time is the later of the event's time and the moment they joined, so a late joiner
+  is never backdated into a year (§13.3).
+
+| Number | Counts | Time |
+|---|---|---|
+| **Challenges raised** | your challenges | `created_at` |
+| **Challenges validated** | your challenges that have reached `valid` | `first_valid_at` (§5) |
+| **Challenges solved** | your challenges that are `solved` now | `resolved_at` (§7.2) |
+| **Solutions proposed** | your solutions | `created_at` |
+| **Solutions validated** | your solutions that have entered `valid` | their first entry into `valid`, found from the status audit rows as §39.9 finds it |
+| **Solutions implemented** | your solutions that are `implemented` now | `status_changed_at` — the §13.3 rule |
+| **Solved as assignee** | your `assignment_solved` ledger rows (§23.2) | `occurred_at` |
+| **Likes received** | likes on your items from people outside the item's team | the like's `created_at` |
+| **Hypes received** | hypes on your items (§26) — the number of hypes, not their weight | the hype's `created_at` |
+| **Comments posted** | your comments that are not deleted (§10.2), on an item that is not in the trash | `created_at` |
+| **Challenges that affect you** | your current "this affects me too" marks (§41.3) | the first mark's `created_at` |
+| **Invitations that paid off** | your `invite_fulfilled` ledger rows (§40.5) | `occurred_at` |
+
+- **Raised and proposed include what did not succeed** (decision 5): an item that is
+  `rejected`, a `duplicate` or `not_selected` counts, as one still `awaiting_triage` or
+  `proposed` does. No tile reports those outcomes.
+- **Each outcome counts in the year it happened**, whenever the item was created. A
+  challenge raised last year and solved this year counts under *solved* this year. The
+  copy therefore never says "of them": the outcome tiles are not a breakdown of the
+  first tile.
+- **The two ledger numbers** — *solved as assignee* and *invitations that paid off* —
+  read the ledger because it is the only record of who held an assignment at the solve
+  and of which invitation paid off (§23.8). They are counted whether gamification is on
+  or off, since accrual does not depend on the switch (§23.8), and they outlive a deleted
+  item, as the ledger does (§23 decision 3).
+- **Every other number reads the items themselves**, not the ledger. That is why an
+  anonymous item counts here while it earns no points (§23.2), and why the totals on this
+  page can be higher than the person's public profile shows (§13.5).
+
+### §49.4 The page — `/year-in-review/:year`
+
+Auth-required like every page. `/year-in-review` opens the person's latest year; while
+they have none, it shows *"Your year in review opens on 1 December."* An unknown year
+(§49.2) shows the generic not-found state.
+
+- **Header.** The title **"Your 2026 in InnoBox"**; the *so far* line while the year is
+  running (§49.2); a **year picker** listing the person's years, shown only when there is
+  more than one; and the muted line *"Only you can see this page."* When the totals
+  include anonymous items the line continues *"It includes 2 items you submitted
+  anonymously."* (*"1 item"* for one).
+- **Sections**, in this order, each a card with a heading and a row of stat tiles in the
+  §13.2 KPI-tile style (no new visual token):
+  1. **What you raised** — *Challenges raised*, *Validated*, *Solved*.
+  2. **What you solved** — *Solutions proposed*, *Validated*, *Implemented*, *Solved as
+     assignee*.
+  3. **Highlights** — up to four named items (§49.5).
+  4. **Along the way** — *Likes received*, *Hypes received*, *Comments posted*,
+     *Challenges that affect you*, *Invitations that paid off*.
+  5. **Recognition** — points, level and badges (below).
+  6. **Where you finished** — the person's top-10 places (§49.6).
+- **Nothing at zero.** A tile whose number is 0 is not rendered. A section with nothing
+  to render is left out, heading included. When no section is left the page shows the
+  **empty state** in their place: *"Nothing to look back on for 2026 yet."* with a
+  **Raise a challenge** link to `/challenges/new` while the year is running, and
+  *"Nothing to look back on for 2026."* with no link once it is over. This test — at
+  least one thing to render — is what §49.8 means by *something to show*.
+- **Recognition**, rendered only while gamification is on (§49.9):
+  - **Points earned** — the sum of the person's ledger points with `occurred_at` in the
+    year: every row, as the level total counts them (§23.2).
+  - **Level** — the level the person held when the year ended (from every point with
+    `occurred_at` before the year's end; for a running year, up to now) beside the level
+    they held when it began. It reads *"Explorer → Innovator"* when the two differ and
+    *"Innovator"* alone when they do not. Both are computed, as a level always is
+    (§23.3).
+  - **Badges earned** — the person's `user_badges` rows with `earned_at` in the year: one
+    tile per badge, showing the highest tier earned in the year and its date (through
+    `useDateFmt()`), newest first. No locked badges, no progress and no leader badges,
+    which describe the present (§23.5).
+  - The person sees all of it whatever their §23.9 opt-out, as on their own profile.
+- **Plain.** Numbers are text; a tile's number and label form one accessible name. No
+  count-up or reveal animation. Below the tablet width the tiles wrap two to a row.
+
+### §49.5 Highlights
+
+Up to four rows, in this order, each present only when it has a winner.
+
+| Highlight | The winner | The figure shown |
+|---|---|---|
+| **Most liked** | of the items counted under *Challenges raised* and *Solutions proposed*, the one with the most likes from people outside its team — at least 1 | its like count |
+| **First implemented** | of the solutions counted under *Solutions implemented*, the one with the earliest `status_changed_at` | that date, through `useDateFmt()` |
+| **Widest reach** | of the challenges counted under *Challenges raised* that are past triage, the one with the highest reach (§41.4) — at least 2 | *"About N people affected"* |
+| **Most hyped** | of the items counted under *Challenges raised* and *Solutions proposed*, the one with the highest hype number (§26.4) — at least 1 | its hype number |
+
+- **Which items compete** is settled by the year, as the table says. **The figure is the
+  item's current one**, as its own page shows it — not only what it gathered inside the
+  year. A tie goes to the item created first.
+- **Never a setback** (decision 5): an item that is `rejected`, a `duplicate` or
+  `not_selected` cannot win a highlight.
+- **Only an item the person can still see** (§4.3 — and, for a solution, its challenge
+  too). An item they have lost sight of is skipped and the next one takes its place, as
+  the profile's followed items already behave (§13.5).
+- **A row** shows the typed number (`CH-12` / `SOL-34`), the title — for a solution the
+  first 120 characters of its description, with its challenge's title muted below, as on
+  the Home hype board (§26.5) — and the figure. The whole row links to the item by the
+  §12.1 deep links.
+- **The Anonymous tag.** A row for an anonymous item carries a muted **Anonymous** tag,
+  with the tooltip *"You submitted this anonymously. Only you see it here."*
+- One item may win more than one highlight.
+- *Most hyped* exists only while hype is on (§49.9).
+
+### §49.6 Where you finished
+
+- **The year's boards.** For each §13.3 metric — solutions implemented, challenges
+  submitted, solutions proposed, likes received and, while gamification is on, points —
+  the year's board is computed **exactly as §13.3 computes a window**, with the year as
+  the window: org-visible, non-anonymous contributions that are neither rejected nor a
+  duplicate; the same contribution times, co-author rule and tie-break; and, for points,
+  the same exclusion of people who hide their gamification (§23.9).
+- **A place, or nothing.** The person's place is their position on that board. A line is
+  shown only for a place from 1 to 10: *"#4 for solutions implemented"*. Below the top 10
+  nothing is shown for that metric — no place, no percentile, no "not ranked". With no
+  line at all the section is left out.
+- **Heading.** **"Where you finished"**; while the year is running, **"Where you stand
+  so far"**.
+- **The note**, under the lines whenever the section shows: *"Rankings count only work
+  that everyone in the organization can see, so they may count fewer items than the
+  numbers above."*
+- **Why the public rule is binding.** The totals above count the person's anonymous and
+  restricted work; a colleague's totals would count theirs. A place computed from
+  everyone's full totals could be compared with the public leaderboard, and the
+  difference would say that colleagues have hidden work (invariants 2 and 3). The year's
+  board therefore counts for every person only what the leaderboard would count.
+- **Hidden gamification.** A person who hides their level and badges (§23.9) is left out
+  of the Points ranking, so they have no points place. Their other four are unaffected.
+- **Nobody sees the board.** `/leaderboard` gains no year window, the API returns only
+  the caller's own places, and no leader badge is given for a year (§23.5). The five
+  boards of a year are cached as the leaderboard's are.
+
+### §49.7 Finding it
+
+- **Account menu.** A **Year in review** item directly below **My profile**, shown while
+  the feature is on (§49.9). It opens `/year-in-review`.
+- **Home card.** A card at the top of the authenticated Home dashboard, above Featured
+  (§13.2): **"Your 2026 in InnoBox is ready"**, the line *"See what you raised, what you
+  solved and what you earned this year."* and the button **See your year**. It is shown
+  while **all** of these hold: the feature is on; the announcement window of that year is
+  open (§49.8); the person has been told about that year (`year_in_review_announced`);
+  and they have not opened its page yet (`year_in_review_seen`). There is no dismiss
+  control: opening the page removes the card, and it goes on 1 February in any case.
+- **Opening a year's page** records it as seen — `year_in_review_seen` becomes that year
+  unless it already holds a later one — and marks the person's event-34 row for that
+  year read.
+- **Nowhere else.** No tile on the profile, no nav item, no Quick start step, and no
+  mention on anyone's public profile or hover card.
+
+### §49.8 Notifications — event 34
+
+**Event 34 — "Year in review ready."** A new row of the §12.1 matrix.
+
+- **The window** of year `Y` runs from `Y-12-01T00:00:00Z` up to, but not including,
+  `(Y+1)-02-01T00:00:00Z`. Only one year's window is ever open.
+- **The job.** A daily worker job, leader-only and pure-DB, runs at the first pass at or
+  after **06:00 UTC** (the §12.1 daily slot) on every day of the window while the feature
+  is on.
+- **Recipients.** Every active, not-erased person whose `year_in_review_announced` is not
+  `Y` and whose recap for `Y` has **something to show** at that moment (§49.4) — judged
+  by the same shared rule the page uses, under the same switches (§49.9).
+- **Once per person per year.** The marker is set to `Y` in the transaction that writes
+  the rows, so a retried or overlapping run tells nobody twice.
+- **What follows from that** (decision 12):
+  - someone whose first activity of the year comes on 15 December is told the next
+    morning;
+  - a deployment that upgrades to this release, or turns the switch on, inside the window
+    announces at the next run;
+  - one that does so after 31 January announces nothing for that year. The page is there
+    all the same.
+- **In-app:** *"Your 2026 in InnoBox is ready. See what you raised, what you solved and
+  what you earned."*, linked to `/year-in-review/2026`.
+- **E-mail:** a standard outbox row. Subject *"Your 2026 in InnoBox is ready"*; the body
+  is the same sentence and the link. **It carries no number, no item and no name**
+  (decision 11), so there is nothing in it to mask. The e-mail switch applies, and the
+  *Manage email notifications* footer is appended as on every mail.
+- **Immediate, never digested, not mutable.** It is not about anything the person
+  follows, so the digest choice does not hold it, and it has no preference of its own
+  (decision 15).
+- **It names no item**, so the read-time gates leave it alone and the §10.3 cascade never
+  removes it.
+- **Not written** while the feature is off, for a person with nothing to show, or to a
+  deactivated or erased person (§12.1). No channel webhook (§12.4 is unchanged).
+
+### §49.9 The switches
+
+- **Year in review.** A **Year in review** card on `/admin/settings` with one switch,
+  **"Year in review"**, **on by default**, and the line *"Each December everyone gets a
+  private recap of their year, and is told when it is ready: in the app and by one
+  e-mail."* Audited as `settings.year_in_review_enabled_changed` (`after: { enabled }`).
+  **Off:** the account-menu item and the Home card are gone, the page and its API answer
+  404, and the daily job writes nothing. The two markers are kept, so turning it back on
+  inside a window tells only the people who have not been told.
+- **Gamification off (§23.10).** The *Recognition* section and the points place are left
+  out, and neither counts as something to show. Everything else is unchanged; *solved as
+  assignee* and *invitations that paid off* still count (§49.3).
+- **Hype off (§26.8).** The *Hypes received* tile and the *Most hyped* highlight are left
+  out.
+- The feature needs neither of the other two switches.
+
+### §49.10 Visibility, anonymity and lifecycle
+
+- **Invariant 2.** No route takes a user id: the page and its API return the caller's own
+  recap and nothing else, for every role. The totals count the caller's own items, which
+  they wrote. A highlight names an item only while the caller can see it (§49.5). The
+  rank follows the public rule (§49.6). The e-mail and the inbox line carry no content
+  (§49.8).
+- **Invariant 3.** An anonymous item appears here only to its own author, on a page
+  nobody else can request; no reveal is involved and none is recorded. The feature writes
+  nothing that could tie a person to an anonymous item: no ledger row, no badge, no
+  per-person audit row, and a notification that names no item. Being told that a recap is
+  ready says only that the person did something in the year.
+- **Restricted namespaces.** The totals count restricted work in full, to the person who
+  did it. A person who has since left a namespace keeps the counts and loses the named
+  highlights of items they can no longer see.
+- **Trash, delete, withdrawal and restore** take effect on the next read (§49.2). The two
+  ledger numbers are the exception: they outlive a deleted item (§49.3).
+- **Self-reveal (§9).** The item loses its *Anonymous* tag, and its replayed awards join
+  the points and badges of the years they were earned in (§23.2). The year's boards count
+  it from then on.
+- **Co-authors (§39).** A join and a leave are read live. A joiner counts an item from
+  the moment they joined; a person who has left counts it nowhere, and keeps the points it
+  earned them (§39.9).
+- **Marked as a duplicate (§42).** The challenge still counts under *Challenges raised*
+  and wins no highlight (§49.5).
+- **Deactivation (§3).** A deactivated person cannot sign in and is not told (§12.1). If
+  they are reactivated inside the window they are told at the next run.
+- **Erasure (§3)** resets the two markers. Nothing else of this feature is stored; the
+  ledger rows and badges go with the §23 erasure, and an erased person has no recap.
+- **Agents (§25).** No tool reads or opens a recap; there are still 16 tools. Event 34
+  appears in `list_my_notifications` like any inbox row, and carries no content.
+
+### §49.11 Data model (migration 0068)
+
+- **`users`** gains **`year_in_review_announced`** and **`year_in_review_seen`** — both
+  smallint, nullable: the latest year the person was told about, and the latest year
+  whose page they have opened.
+- **`platform_settings`** gains **`year_in_review_enabled`** (default **true**).
+- **`notifications.type`** gains **`year_in_review`** (payload: `year` and the e-mail's
+  `subject`; it names no item, so `challenge_id` and `solution_id` stay null).
+- **No table and no stored number.** No column on `challenges` or `solutions`, no ledger
+  reason, no badge.
+- **`@innobox/shared/year-in-review`** holds the pure rules: the year's bounds, the
+  opening moment, the announcement window, a person's list of years, and the
+  nothing-at-zero test that decides whether there is something to show.
+
+### §49.12 API, audit, tests, release
+
+- **API (§16).**
+  - `GET /api/me/year-in-review/:year` — the caller's recap: `year`, `years` (theirs,
+    newest first), `final`, `empty`, `anonymousItems` (how many anonymous items the
+    totals include), `raised: { challenges, validated, solved }`, `solved: { proposed,
+    validated, implemented, asAssignee }`, `along: { likes, hypes, comments, affected,
+    invitations }` (`hypes` is `null` while hype is off), `highlights: [{ kind, type,
+    number, title, parentTitle, figure, date, anonymous }]` (`figure` a number, or `null`
+    for *First implemented*, which carries `date` instead), `recognition: { points,
+    levelFrom, levelTo, badges: [{ key, tier, earnedAt }] } | null` (`null` while
+    gamification is off) and `ranks: [{ metric, place }]` (places 1–10 only). Session;
+    `Cache-Control: private, no-store`. **404** while the feature is off and for an
+    unknown year — one that is malformed, not open yet, or before the caller's first
+    (§49.2).
+  - `POST /api/me/year-in-review/:year/seen` — records the year as seen and reads its
+    event-34 row (§49.7). **204**; the same 404s. `Origin`-checked, the `mutation`
+    bucket.
+  - `GET /api/me` gains **`yearInReview: { year } | null`** — `null` while the feature is
+    off, otherwise the caller's latest year, itself `null` while they have none.
+  - `GET /api/dashboard` gains **`yearInReview: { year } | null`** — set only while the
+    Home card is due (§49.7).
+  - `PATCH /api/admin/settings` accepts **`yearInReviewEnabled`**.
+  - No route takes a user id, `GET /api/leaderboards` is unchanged, and nothing is added
+    to `/mcp`.
+- **Audit (§15).** `settings.year_in_review_enabled_changed`, and
+  **`year_in_review.announced`** — actor the system, `after: { year, people }`, a count
+  only — one row for each daily run that told at least one person. Both sit under the
+  Admin chip (`year_in_review.*` joins its patterns). Opening a page, the seen marker and
+  event 34 itself are not audited.
+- **Tests.**
+  - *Unit:* the year's bounds at both edges (an event at `23:59:59.999Z` on 31 December
+    and one at `00:00:00Z` on 1 January); the opening moment and the announcement
+    window, including 30 November, 1 December, 31 January and 1 February; a person's
+    list of years from their account's year; the nothing-at-zero rule for a tile, a
+    section and the empty state, with gamification and hype each on and off; the level
+    pair when it changes and when it does not; the highlight rules — the minimum figures,
+    the tie-break, the setback exclusion, and the skip to the next visible item; the
+    place line for places 1, 10 and 11; event 34's class and copy, with no number, item
+    or name in either part.
+  - *Integration:* each number of §49.3 against seeded rows, including a challenge raised
+    in one year and solved in the next, a late joiner counted from the join, and a person
+    who left a team counting nothing; a withdrawn and a trashed item counted nowhere, and
+    a restored one counted again; a rejected and a duplicate item counted under raised
+    and winning no highlight; an anonymous item counted in the totals and in
+    `anonymousItems`, tagged in a highlight, absent from the points and from every board,
+    and present in both after a self-reveal; a restricted-namespace item counted, and its
+    highlight dropped once the person leaves the namespace; a like taken back no longer
+    counted; the two ledger numbers surviving a hard delete and counted with gamification
+    off; a year's board equal to the leaderboard's rule over the same window, a place
+    returned at 10 and withheld at 11, no points place for a person who hides their
+    gamification, and a colleague's anonymous or restricted work never moving the
+    caller's place; `recognition` null with gamification off, and `hypes` null and no
+    *Most hyped* with hype off; 404 with the feature off, for a year not open yet, for a
+    year before the account's, and for a malformed one; the response carries no other
+    person's data; the daily job tells an eligible person once, skips a person with
+    nothing to show and tells them on the run after they gain something, writes nothing
+    outside the window or with the feature off, tells nobody twice across two overlapping
+    runs, and skips a deactivated and an erased person; event 34 honours the e-mail
+    switch and is not held for a digest; the seen call sets the marker, reads the inbox
+    row and removes the Home card, and never lowers a later marker; `me` and `dashboard`
+    carry their blocks; the switch is audited and the job's audit row carries a count
+    only; erasure resets both markers.
+  - *E2e:* with the clock inside the window, a person who has raised a challenge and had
+    a solution implemented sees the Home card, opens **See your year**, finds *What you
+    raised*, *What you solved* and a highlight, and finds the card gone on returning to
+    Home; a person with nothing to show opens **Year in review** from the account menu
+    and sees the empty state; a platform admin turns the switch off and the menu item
+    disappears.
+- **Release.** One **minor** bump. The changelog entry says what the recap shows, that it
+  is private, and when it opens. A platform admin then deletes the *Coming soon* entry
+  with **Notify that it shipped** (§38.5); nothing in code does. **The first year is a
+  short one.** A release that lands between 1 December and 31 January announces the year
+  that has just opened at its next daily run, with the switch on from the start; a
+  platform admin who does not want that announcement turns the switch off before the
+  next 06:00 UTC.
+
+---
+
+## §50 Namespace pulse
 
 Once a week, each namespace's reviewers get a **brief**: the themes emerging in what
 people raise, the items that have waited longest for a reviewer, and pairs of
@@ -14883,13 +15316,13 @@ page, and a notice says it is ready. Like every AI task it is **advisory**: it c
 no status, assignment or visibility, and the only action it offers is the existing
 **Mark as duplicate** dialog, whose own checks decide (§42.3).
 
-### §49.1 Decisions
+### §50.1 Decisions
 
 | # | Decision | Why |
 |---|---|---|
 | 1 | **Readers: the namespace's admins and committee members, and platform admins everywhere.** | The people who act on a namespace's backlog. Ordinary members get no brief: it is review material, not a newsletter. |
 | 2 | **One brief per namespace per week, filtered per reader, entry by entry.** Every AI-written entry (a theme, a pair) records the challenges it came from and is shown only to a reader who can see **all** of them (§4.3). There is no free overview paragraph. | One AI run serves admins and committee alike without leaking an `awaiting_triage` challenge to a committee member through a summary (invariant 2, §22.7). A committee member simply sees fewer entries. |
-| 3 | **A page and a "ready" notice, never AI text by e-mail.** The notice (event 34) carries no AI-written text and no item. | AI text stays behind the per-reader filter of decision 2; an e-mail cannot re-check visibility when it is read. |
+| 3 | **A page and a "ready" notice, never AI text by e-mail.** The notice (event 35) carries no AI-written text and no item. | AI text stays behind the per-reader filter of decision 2; an e-mail cannot re-check visibility when it is read. |
 | 4 | **The page is `/admin/pulse`**, with a namespace picker. | One place to read every namespace a person reviews. |
 | 5 | **Themes come from the last 4 weeks** of challenges: up to 5, each citing at least 2 challenges, flagged *New this week* when one of them was submitted in the week the brief covers. | A quiet week still yields a theme; four weeks is short enough to stay "emerging". |
 | 6 | **Waited longest = waiting on a reviewer**, ranked by time in the current status, no targets. | The brief is for reviewers; an item waiting on its author is not their backlog. Targets belong to the later *Stuck-item alerts*, which reuses this definition. |
@@ -14903,21 +15336,21 @@ no status, assignment or visibility, and the only action it offers is the existi
 | 14 | **A pair involving the reader's own challenge is hidden from them.** | As for triage notes (§22.11): a suggestion that the reader's challenge is a duplicate is triage material about their own item. |
 | 15 | **No new role, no new power.** Reading the brief grants nothing; *Mark as duplicate* and *Not a duplicate* are the only actions. | The pulse summarizes; the existing surfaces decide. |
 
-### §49.2 Enablement
+### §50.2 Enablement
 
 - **Platform switch "Namespace pulse"** (`ai_namespace_pulse_enabled`, **off by
   default**) on the AI provider card (§22.4), audited
   `settings.ai_namespace_pulse_enabled_changed`. The pulse is **effective** while the
   switch is on **and** `aiAvailable()` (§22.6).
 - While it is not effective: no brief is generated, no back-fill runs, Regenerate is
-  hidden, and no event 34 is written. Briefs already written stay readable for their
-  12 weeks (§49.8), and the page says *"The pulse is switched off — no new briefs are
+  hidden, and no event 35 is written. Briefs already written stay readable for their
+  12 weeks (§50.8), and the page says *"The pulse is switched off — no new briefs are
   being written."* above them. With no brief at all the page and its entry points are
   hidden.
 - The registry entry (§22.6): key `namespace_pulse`, label *"Namespace pulse"*,
   `needsSwitch: true`, output ceiling 8 192 tokens, default timeout 120 s.
 
-### §49.3 What a brief holds
+### §50.3 What a brief holds
 
 A brief belongs to one namespace and one **week** — the ISO week in UTC (§26.2) that
 ended at the Monday run. Its three sections, in this order:
@@ -14961,7 +15394,7 @@ ended at the Monday run. Its three sections, in this order:
   minimum rank among challenges that are (a) of the same namespace, or (b) `org`-visible
   in another namespace and **not** `awaiting_triage` — in both cases not `rejected`,
   `withdrawn` or `duplicate`, and not trashed. A pair already linked (one is a
-  duplicate of the other), or dismissed (§49.5), is not a candidate. The **40**
+  duplicate of the other), or dismissed (§50.5), is not a candidate. The **40**
   highest-ranked distinct pairs go to the AI; restricted challenges are left out of
   them while *Allow restricted content* is off.
 - **Output:** up to **10** pairs, each from the candidate set, with a one-line
@@ -14982,7 +15415,7 @@ to show the reader says so in one muted line (*"Nothing has waited on a reviewer
 part has not landed reads *"Not written yet — {name} will try again within the
 hour."*, and after the last retry *"{name} couldn't write this section this week."*
 
-### §49.4 Egress (§22.7)
+### §50.4 Egress (§22.7)
 
 - **Sent:** each input challenge's **number**, **title** and the **first 500
   characters of its description**, and its **creation date** (for *New this week*).
@@ -14997,7 +15430,7 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
 - One **call per section** (themes, pairs), `retry` as the helper's default, `userId`
   null for the Monday run and the back-fill, the admin's id for a Regenerate.
 
-### §49.5 The page — `/admin/pulse`
+### §50.5 The page — `/admin/pulse`
 
 - **Who.** Anyone who is a namespace admin or committee member of at least one
   namespace, and platform admins; anyone else gets the §2.4 404. The **namespace
@@ -15007,7 +15440,7 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
   first.
 - **Entry points.** For admins, a **Namespace pulse** card on the Administration
   console (§14), whose page carries the §14 breadcrumb. Committee members, who have no
-  console, reach it from event 34 and from a **Namespace pulse** item in the account
+  console, reach it from event 35 and from a **Namespace pulse** item in the account
   menu (§2.2), shown while they can read at least one brief. Both are hidden while no
   brief exists that the viewer can read.
 - **Mark as duplicate.** On a pair, for a viewer with `canMarkDuplicate` on the
@@ -15024,9 +15457,9 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
   whole brief — the waiting list and both AI sections — under the same rules at the
   current time, replacing it — a rebuild that finds nothing keeps the brief, with empty
   sections. At most **3 per namespace per UTC day**; the button then
-  reads *"Regenerated 3 times today — try again tomorrow."* It writes no event 34.
+  reads *"Regenerated 3 times today — try again tomorrow."* It writes no event 35.
 
-### §49.6 Generation, back-fill and failure
+### §50.6 Generation, back-fill and failure
 
 - **The Monday run.** The leader worker, at **Monday 06:00 UTC** (a missed slot runs
   at the next start-up the same week, and a pulse switched on later in the week runs
@@ -15036,7 +15469,7 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
 - **Nothing to say.** When the waiting list is empty, the themes input has fewer than
   2 challenges and there is no candidate pair, no brief is written for that namespace
   that week.
-- **Publication.** A brief is **published** — readable and counted for event 34 — once
+- **Publication.** A brief is **published** — readable and counted for event 35 — once
   it has at least one stored waiting row or one AI entry. When its only content would
   be AI sections that have not landed, it waits unpublished for the back-fill; if the
   back-fill ends with no entry, the row is deleted.
@@ -15044,19 +15477,19 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
   retried **hourly**, up to **24** attempts from the Monday run, then marked failed.
   Back-fill uses the inputs as they are at the retry. The pulse ceasing to be effective
   stops the back-fill; turning it on again does not resume a past week.
-- **Event 34** is written once per week, after the Monday run has finished every
-  namespace (§49.7). A brief published later that week by the back-fill, or rebuilt by
+- **Event 35** is written once per week, after the Monday run has finished every
+  namespace (§50.7). A brief published later that week by the back-fill, or rebuilt by
   Regenerate, writes none.
 - **Failures** follow §22.6 (usage rows, the 15-minute system-log throttle); an empty
   or invalid AI answer counts as a failure.
 
-### §49.7 Notifications — event 34
+### §50.7 Notifications — event 35
 
-**Event 34 — "Namespace pulse ready."** A new row of the §12.1 matrix.
+**Event 35 — "Namespace pulse ready."** A new row of the §12.1 matrix.
 
 - **Recipients:** every active, not-erased **namespace admin or committee member** of a
   namespace whose brief was published by the Monday run, who can see **at least one
-  entry** of it (§49.3). Platform admins are recipients only through such a namespace
+  entry** of it (§50.3). Platform admins are recipients only through such a namespace
   role. One row per person per week, covering all their namespaces.
 - **In-app:** *"This week's namespace pulse is ready for Finance and Sales."* (up to 3
   namespace names, then *"and N more"*), linked to `/admin/pulse` on the first named
@@ -15069,12 +15502,12 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
   per-event preferences; the e-mail switch applies. The row names no item, so the
   read-time gates leave it alone.
 
-### §49.8 Visibility, anonymity and lifecycle
+### §50.8 Visibility, anonymity and lifecycle
 
 - **Per reader, at read time.** Every row and entry is filtered on each read by the
   §4.3 predicate for that reader and the reader's current roles; losing a namespace
   role takes the brief away at the next request.
-- **Anonymity.** No section shows an author; the AI never receives one (§49.4).
+- **Anonymity.** No section shows an author; the AI never receives one (§50.4).
 - **Edits** leave entries in place (decision 12).
 - **Trash (§10.4).** An entry citing a trashed challenge is hidden from everyone while
   it is trashed and returns on restore.
@@ -15083,7 +15516,7 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
   2), a pair goes; and their `pulse_dismissed_pairs` rows.
 - **Withdrawal, rejection, a mark.** A `withdrawn` challenge stays cited but is
   invisible to committee readers under §4.3, which hides the entries citing it from
-  them; pairs show *Resolved* (§49.3).
+  them; pairs show *Resolved* (§50.3).
 - **Namespace archived** — still generated (decision 13). **Namespace deleted** — not
   possible (§4.1).
 - **Retention.** The housekeeping sweep keeps each namespace's **12** newest briefs and
@@ -15091,7 +15524,7 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
 - **Erasure (§3)** nulls `pulse_dismissed_pairs.dismissed_by` and `pulse_briefs.regenerated_by`
   where they are the person, and resets `notify_pulse` to its default.
 
-### §49.9 Data model (migration 0068)
+### §50.9 Data model (migration 0068)
 
 - **`pulse_briefs`** — id (uuid), namespace_id (FK `namespaces`), week_start (`date`,
   the Monday the covered week began — a UTC calendar date, the §13.10 carve-out from
@@ -15116,12 +15549,12 @@ hour."*, and after the last retry *"{name} couldn't write this section this week
   it twice).
 - **`ai_usage.feature`** gains `namespace_pulse`.
 
-### §49.10 Agents, webhooks, points
+### §50.10 Agents, webhooks, points
 
 Nothing: no MCP tool or resource (§25.6), no channel webhook (§12.4), no points or
 badge (§23), no export (§19).
 
-### §49.11 API, audit, tests
+### §50.11 API, audit, tests
 
 - **API (§16).** Session; 404 for a viewer who may read no brief.
   - `GET /api/pulse` → `{ effective, namespaces: [{ id, name, weeks: [weekStart] }] }`
@@ -15146,7 +15579,7 @@ badge (§23), no export (§19).
 - **Audit (§15).** `pulse.pair_dismissed` (actor the admin, target the lower-numbered
   challenge, `after: { pairedWith }`; under Admin) and
   `settings.ai_namespace_pulse_enabled_changed`. The Monday run, the back-fill, a
-  Regenerate, page reads and event 34 are not audited — runs are telemetry in
+  Regenerate, page reads and event 35 are not audited — runs are telemetry in
   `ai_usage`.
 - **Tests.**
   - *Unit:* waiting subjects and ranking (statuses, ties, trashed excluded); the themes
@@ -15157,11 +15590,11 @@ badge (§23), no export (§19).
     (an `awaiting_triage` citation hides a theme from a committee member and not from an
     admin; the own-challenge rule for pairs only); live status and replacement of a
     trashed waiting row; the prompt carries no person field or anonymity flag; event
-    34's recipients, combining and copy (no AI text, no item).
+    35's recipients, combining and copy (no AI text, no item).
   - *Integration (provider stubbed):* the Monday run writes one brief per namespace
     with content and none for a quiet one, and a re-run in the same week writes
     nothing; an AI failure publishes the waiting list and back-fills on a later attempt,
-    and gives up after 24; event 34 once per person per week, none after a back-fill or
+    and gives up after 24; event 35 once per person per week, none after a back-fill or
     a Regenerate, none with `notify_pulse` off, none to a reader who would see no entry,
     none to a platform admin without a namespace role; the page 404s for a plain member
     and for another namespace's committee member; Regenerate's role check, cap and 409

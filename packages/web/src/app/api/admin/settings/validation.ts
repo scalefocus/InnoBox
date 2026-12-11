@@ -22,6 +22,8 @@ export interface SettingsPatch {
   gamificationEnabled?: boolean;
   /** §26.8 the hype switch. */
   hypeEnabled?: boolean;
+  /** §49.9 the year in review switch. */
+  yearInReviewEnabled?: boolean;
   /** §38.11 the feature-ideas switch. */
   featureIdeasEnabled?: boolean;
   /** §48.10 the impact tracking switch. */
@@ -104,6 +106,11 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.hypeEnabled = rec.hypeEnabled;
   }
 
+  if (rec.yearInReviewEnabled !== undefined) {
+    if (typeof rec.yearInReviewEnabled !== "boolean") return fail("yearInReviewEnabled must be a boolean");
+    value.yearInReviewEnabled = rec.yearInReviewEnabled;
+  }
+
   if (rec.featureIdeasEnabled !== undefined) {
     if (typeof rec.featureIdeasEnabled !== "boolean") return fail("featureIdeasEnabled must be a boolean");
     value.featureIdeasEnabled = rec.featureIdeasEnabled;
@@ -145,13 +152,14 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.bugReportsEnabled === undefined &&
     value.gamificationEnabled === undefined &&
     value.hypeEnabled === undefined &&
+    value.yearInReviewEnabled === undefined &&
     value.featureIdeasEnabled === undefined &&
     value.impactEnabled === undefined &&
     value.impactCurrency === undefined &&
     value.publicSubmissions === undefined
   ) {
     return fail(
-      "request must include at least one of: dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, impactEnabled, impactCurrency, publicSubmissions",
+      "request must include at least one of: dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, yearInReviewEnabled, featureIdeasEnabled, impactEnabled, impactCurrency, publicSubmissions",
     );
   }
 

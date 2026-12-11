@@ -1,6 +1,6 @@
 // Role resolution in ONE statement (INNOBOX_SPEC.md §4.2 *Resolution*, ENTRA_AUTH_SPEC.md "Role
 // staleness") — the SQL half, shared so the web tier (lib/role-resolution.ts, every request) and the
-// worker (the §49.7 pulse recipients) resolve roles through the same statement. Roles come from
+// worker (the §50.7 pulse recipients) resolve roles through the same statement. Roles come from
 // SCIM-synced group membership + role_mappings, never from token claims (invariant 1); nothing here
 // is cached.
 import { buildRoleSet, type Role, type RoleGrant, type RoleSet } from "./rbac.js";

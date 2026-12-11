@@ -51,6 +51,7 @@ import { startTriageAssistSweeps } from "./ai/triage.js";
 import { startPulseSweeps } from "./ai/pulse.js";
 import { runGamificationBackfill } from "./gamification/backfill.js";
 import { TRASH_PURGE_INTERVAL_MS, runTrashPurgeSweep } from "./trash/purge.js";
+import { YEAR_IN_REVIEW_CHECK_MS, createDailyAnnouncer } from "./year-in-review/announce.js";
 import { runPublicIntakeRetention } from "./public-intake/retention.js";
 
 // ENTRA_AUTH_SPEC.md §3 *Auth*: SCIM_BEARER_TOKEN guards a public endpoint that can create users
@@ -174,6 +175,7 @@ let scanInterval: NodeJS.Timeout | null = null;
 let housekeepingInterval: NodeJS.Timeout | null = null;
 let systemLogAlertInterval: NodeJS.Timeout | null = null;
 let trashPurgeInterval: NodeJS.Timeout | null = null;
+let yearInReviewInterval: NodeJS.Timeout | null = null;
 let stopWebhookSweeps: (() => void) | null = null;
 let stopTriageAssistSweeps: (() => void) | null = null;
 let stopPulseSweeps: (() => void) | null = null;
@@ -240,7 +242,7 @@ const leaderElection = startLeaderElection(dbUrl, {
       } catch (err) {
         console.error(JSON.stringify({ level: "error", msg: "ai usage prune failed", error: String(err) }));
       }
-      // §49.8 retention: each namespace keeps its 12 newest pulse briefs. Pure DB work.
+      // §50.8 retention: each namespace keeps its 12 newest pulse briefs. Pure DB work.
       try {
         const pruned = await prunePulseBriefs(pool);
         if (pruned) console.log(JSON.stringify({ level: "info", msg: "namespace pulse prune", pruned }));
@@ -322,6 +324,20 @@ const leaderElection = startLeaderElection(dbUrl, {
     void runTrashPurge();
     trashPurgeInterval = setInterval(runTrashPurge, TRASH_PURGE_INTERVAL_MS);
 
+    // §49.8 the year in review announcement (event 34): checked every 15 minutes, run once per UTC
+    // day at the first pass at or after 06:00, inside the 1 December – 31 January window. Pure DB.
+    const announceYear = createDailyAnnouncer(pool);
+    const runYearInReview = async () => {
+      try {
+        const summary = await announceYear();
+        if (summary?.people) console.log(JSON.stringify({ level: "info", msg: "year in review announced", ...summary }));
+      } catch (err) {
+        console.error(JSON.stringify({ level: "error", msg: "year in review announcement failed", error: String(err) }));
+      }
+    };
+    void runYearInReview();
+    yearInReviewInterval = setInterval(runYearInReview, YEAR_IN_REVIEW_CHECK_MS);
+
     // §12.4 channel-webhook delivery sweep (30 s) + 30-day trim (hourly). Pure DB + outbound HTTPS.
     stopWebhookSweeps = startWebhookSweeps(pool, { onSweep: recordWebhookSweep });
 
@@ -340,7 +356,7 @@ const leaderElection = startLeaderElection(dbUrl, {
         },
       });
     stopTriageAssistSweeps = startTriageAssistSweeps(pool, workerAi);
-    // §49.6 namespace pulse (every five minutes): the Monday run once per week, then event 34, and the
+    // §50.6 namespace pulse (every five minutes): the Monday run once per week, then event 35, and the
     // hourly AI back-fill — idle unless its switch is on and AI is available.
     stopPulseSweeps = startPulseSweeps(pool, workerAi, () => process.env.INNOBOX_BOOTSTRAP_ADMIN_GROUP || null);
 
@@ -485,6 +501,10 @@ const leaderElection = startLeaderElection(dbUrl, {
       clearInterval(housekeepingInterval);
       housekeepingInterval = null;
     }
+    if (yearInReviewInterval) {
+      clearInterval(yearInReviewInterval);
+      yearInReviewInterval = null;
+    }
     if (trashPurgeInterval) {
       clearInterval(trashPurgeInterval);
       trashPurgeInterval = null;
@@ -513,6 +533,7 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
     if (housekeepingInterval) clearInterval(housekeepingInterval);
     if (systemLogAlertInterval) clearInterval(systemLogAlertInterval);
     if (trashPurgeInterval) clearInterval(trashPurgeInterval);
+    if (yearInReviewInterval) clearInterval(yearInReviewInterval);
     stopWebhookSweeps?.();
     stopTriageAssistSweeps?.();
     stopPulseSweeps?.();

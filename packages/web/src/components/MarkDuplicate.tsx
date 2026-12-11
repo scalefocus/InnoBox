@@ -58,7 +58,7 @@ export function MarkDuplicateButton({
   busy: boolean;
   openRequest?: number;
   openWith?: string | null;
-  /** §49.5: the namespace pulse names the pair on the button and opens with the older one picked. */
+  /** §50.5: the namespace pulse names the pair on the button and opens with the older one picked. */
   label?: string;
   original?: string | null;
   testId?: string;

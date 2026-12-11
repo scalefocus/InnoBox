@@ -138,7 +138,11 @@ export const NOTIFICATION_TYPES = [
   // per removal, in-app only (no outbox row), like invitation_paid_off. Carries the admin's reason
   // and never their name.
   "affected_removed",
-  // §12.1 event 34 / §49.7: this week's namespace pulse is ready — the namespace admins and committee
+  // §12.1 event 34 / §49.8: your year in review is ready — one per person per year, written by the
+  // worker's daily announcement job. Immediate, never digested, not mutable; names no item and no
+  // number.
+  "year_in_review",
+  // §12.1 event 35 / §50.7: this week's namespace pulse is ready — the namespace admins and committee
   // members who see at least one entry, one combined row per person per week. Immediate, never
   // digested, muted by the Namespace pulse preference. Written by the worker; names no item.
   "pulse_ready",
