@@ -4,7 +4,9 @@
 // their own namespace(s); platform admins see everywhere. Gated in-page against /api/me,
 // same pattern as /admin's namespaces/mappings console. Rows created through an AI agent carry
 // the §25.8 "via agent" tag beside the author. Each row shows its §34 topics; the queue filters by
-// topic (or "No topic") and re-tags a selection in bulk (Add topic / Remove topic).
+// topic (or "No topic") and re-tags a selection in bulk (Add topic / Remove topic). Likewise each row
+// shows its §50 campaign, the queue filters by campaign (or "No campaign"), and a selection is put
+// into or taken out of a campaign in bulk.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -33,7 +35,7 @@ import {
 } from "@innobox/shared/status-targets";
 import { SOLUTION_STATUS_LABEL } from "@/app/challenges/status";
 
-/** §41.5, §50.5: the queue's sorts. Each of the Reach, People and Waiting headers switches its own on
+/** §41.5, §52.5: the queue's sorts. Each of the Reach, People and Waiting headers switches its own on
  *  and, pressed again, returns to newest first. */
 type TriageSort = "newest" | "widest_reach" | "most_people" | "longest_wait";
 const TRIAGE_SORT_HEADERS = [
@@ -64,6 +66,8 @@ interface TriageRow {
   impactAreaName: string;
   /** §34.6: the challenge's topics, alphabetical — retired ones included (`active: false`). */
   topics: { id: string; name: string; active: boolean }[];
+  /** §50.10: the challenge's campaign — null when there is none the admin can see. */
+  campaign?: { id: string; title: string; state: string } | null;
   namespaceSlug: string;
   assigneeDisplayName: string | null;
   assigneeId: string | null;
@@ -79,14 +83,14 @@ interface TriageRow {
   /** §41.4: about how many people it affects, and how many colleagues said so. */
   reach: number;
   affectedPeople: number;
-  /** §50.10: the waiting time — absent when the challenge has none. */
+  /** §52.10: the waiting time — absent when the challenge has none. */
   waiting?: Waiting;
   statusChangedAt?: string;
 }
 
 type Tab = "challenges" | "solutions" | "over-target";
 
-/** §50.5: the `tab` address parameter — `solutions` and `over-target` open those tabs; anything else
+/** §52.5: the `tab` address parameter — `solutions` and `over-target` open those tabs; anything else
  *  opens Challenges. */
 function tabFromAddress(): Tab {
   if (typeof window === "undefined") return "challenges";
@@ -100,6 +104,24 @@ interface TopicOption {
   name: string;
   active: boolean;
 }
+
+/** A campaign as the filter and the bulk pickers offer it (§50.10): every started campaign the admin
+ *  can see, closed ones marked. Sent with the queue's own response. */
+interface CampaignOption {
+  id: string;
+  title: string;
+  state: string;
+}
+
+// §50.10: what each bulk-campaign outcome means, for the result toast.
+const BULK_CAMPAIGN_OUTCOME_LABEL: Record<string, string> = {
+  unchanged: "unchanged",
+  not_eligible: "not eligible",
+  not_found: "not found",
+  forbidden: "not yours to change",
+};
+
+const campaignOptionLabel = (c: CampaignOption) => (c.state === "closed" ? `${c.title} (closed)` : c.title);
 
 // §34.6: what each bulk-topic outcome means, for the result toast.
 const BULK_TOPIC_OUTCOME_LABEL: Record<string, string> = {
@@ -122,7 +144,7 @@ export default function AdminTriagePage() {
   const [gate, setGate] = useState<"loading" | "forbidden" | "ok">("loading");
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const [tab, setTabState] = useState<Tab>("challenges");
-  // §50.5: the Over target tab's label carries the unfiltered count while it is not zero.
+  // §52.5: the Over target tab's label carries the unfiltered count while it is not zero.
   const [overTargetCount, setOverTargetCount] = useState(0);
 
   // The address decides the first tab; choosing a tab replaces the history entry.
@@ -233,12 +255,15 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
   const [assignee, setAssignee] = useState("");
   // §34.6: "" (any), "none" (no topic) or a topic id.
   const [topic, setTopic] = useState("");
-  // §41.5, §50.5: the queue's sort — newest first, by reach, by the people count or by longest wait.
+  // §41.5, §52.5: the queue's sort — newest first, by reach, by the people count or by longest wait.
   const [sort, setSort] = useState<TriageSort>("newest");
   const sortByWait = sort === "longest_wait";
-  // §50.5: the Waiting filter — Any, or only the challenges that are over target.
+  // §52.5: the Waiting filter — Any, or only the challenges that are over target.
   const [overTargetOnly, setOverTargetOnly] = useState(false);
   const [topicOptions, setTopicOptions] = useState<TopicOption[]>([]);
+  // §50.10: "" (any), "none" (no campaign) or a campaign id; the options ride on the queue's reply.
+  const [campaign, setCampaign] = useState("");
+  const [campaignOptions, setCampaignOptions] = useState<CampaignOption[]>([]);
   // A picked specific person for the assignee filter (overrides the preset select above).
   const [specificAssignee, setSpecificAssignee] = useState<{ id: string; displayName: string } | null>(null);
   const [filterAssignQuery, setFilterAssignQuery] = useState("");
@@ -280,7 +305,7 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
   // could otherwise land past the end of a broader one's result set.
   useEffect(() => {
     setPage(1);
-  }, [status, authorName, number, assignee, specificAssignee, topic, sort, overTargetOnly]);
+  }, [status, authorName, number, assignee, specificAssignee, topic, campaign, sort, overTargetOnly]);
 
   // The effective assignee filter: a picked specific person wins; otherwise the preset select
   // ("unassigned", or "me" → my own id). "" means Any assignee.
@@ -299,13 +324,14 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
     if (number.trim()) params.set("number", number.trim());
     if (effectiveAssigneeId) params.set("assigneeId", effectiveAssigneeId);
     if (topic) params.set("topic", topic);
+    if (campaign) params.set("campaign", campaign);
     // §41.5: the server sorts (the queue is paginated), and the export follows the same order.
     if (sort !== "newest") params.set("sort", sort);
     if (overTargetOnly) params.set("overTarget", "1");
     params.set("page", String(page));
     params.set("pageSize", String(PAGE_SIZE));
     return params.toString();
-  }, [status, authorName, number, effectiveAssigneeId, topic, sort, overTargetOnly, page]);
+  }, [status, authorName, number, effectiveAssigneeId, topic, campaign, sort, overTargetOnly, page]);
 
   // Only the latest load may fill the queue. Loads overlap: one on mount (two under dev
   // StrictMode), one 300 ms after each filter edit, one after every bulk or row action. A reply
@@ -323,6 +349,7 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
         if (seq !== requestSeq.current) return;
         setRows(json.rows ?? []);
         setTotal(json.total ?? 0);
+        if (Array.isArray(json.campaignOptions)) setCampaignOptions(json.campaignOptions);
       })
       .catch(() => {
         if (seq !== requestSeq.current) return;
@@ -398,6 +425,36 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
       refresh();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Bulk topic change failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // §50.10 bulk Add to campaign / Remove from campaign: each challenge is curated (and audited) on
+  // its own, and the toast sums up the per-item outcomes. Removing takes each out of its campaign.
+  const bulkCampaign = async (action: "add" | "remove", campaignId: string | null) => {
+    if (selected.size === 0 || (action === "add" && !campaignId)) return;
+    const campaignTitle = campaignOptions.find((c) => c.id === campaignId)?.title ?? "the campaign";
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/triage/bulk-campaign", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ numbers: [...selected], action, ...(campaignId ? { campaignId } : {}) }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Bulk campaign change failed");
+      const outcomes = (json.outcomes ?? []) as { number: string; status: string }[];
+      const changed = outcomes.filter((o) => o.status === "ok").length;
+      const counts = new Map<string, number>();
+      for (const o of outcomes) if (o.status !== "ok") counts.set(o.status, (counts.get(o.status) ?? 0) + 1);
+      const others = [...counts].map(([outcome, n]) => `${n} ${BULK_CAMPAIGN_OUTCOME_LABEL[outcome] ?? outcome}`);
+      const verb =
+        action === "add" ? `Added ${changed} of ${selected.size} item(s) to ${campaignTitle}` : `Took ${changed} of ${selected.size} item(s) out of their campaign`;
+      notify(`${verb}${others.length ? ` — ${others.join(", ")}` : ""}.`);
+      refresh();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Bulk campaign change failed");
     } finally {
       setBusy(false);
     }
@@ -522,7 +579,17 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
               </option>
             ))}
           </select>
-          {/* §50.5: Waiting — Any or "Over target", so the bulk actions can be applied to them. */}
+          {/* §50.10: any campaign, the challenges in none, or one started campaign — closed ones marked. */}
+          <select className="field" value={campaign} onChange={(e) => setCampaign(e.target.value)} aria-label="Filter by campaign">
+            <option value="">Any campaign</option>
+            <option value="none">No campaign</option>
+            {campaignOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {campaignOptionLabel(c)}
+              </option>
+            ))}
+          </select>
+          {/* §52.5: Waiting — Any or "Over target", so the bulk actions can be applied to them. */}
           <select
             className="field"
             value={overTargetOnly ? "over" : ""}
@@ -603,6 +670,30 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
                 </option>
               ))}
             </select>
+            {/* §50.10: Add offers every started campaign (a closed one takes only what was submitted
+                while it ran); Remove takes each selected challenge out of its campaign. */}
+            <select
+              className="field"
+              disabled={busy || campaignOptions.length === 0}
+              defaultValue=""
+              aria-label="Bulk add to a campaign"
+              onChange={(e) => {
+                if (e.target.value) bulkCampaign("add", e.target.value);
+                e.target.value = "";
+              }}
+            >
+              <option value="" disabled>
+                Add to campaign…
+              </option>
+              {campaignOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {campaignOptionLabel(c)}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => bulkCampaign("remove", null)}>
+              Remove from campaign
+            </button>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={() => bulkAssign(null)}>
               Unassign
             </button>
@@ -641,6 +732,7 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
             <input type="checkbox" checked={selected.size === rows.length} onChange={toggleSelectAll} aria-label="Select all" />
             <span style={{ flex: 1 }}>Title</span>
             <span className="triage-topics">Topics</span>
+            <span className="triage-campaign">Campaign</span>
             <span>Author</span>
             <span>Status</span>
             <span>Assignee</span>
@@ -717,6 +809,10 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
                   </span>
                 ))}
               </span>
+              {/* §50.10: the campaign after the topics — ellipsized, the full title as the tooltip. */}
+              <span className="sub triage-campaign" title={r.campaign?.title}>
+                {r.campaign?.title ?? ""}
+              </span>
               <span className="sub" style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 {/* §39.7: the compact form — stacked bubbles, the first member's name and "+N". */}
                 <TeamByline authors={triageTeam(r)} />
@@ -784,7 +880,7 @@ interface TriageSolutionRow {
   viaAgent?: ViaAgent;
   /** §26.5: all-time hype points — present only while hype is on. */
   hype?: number;
-  /** §50.10: the waiting time — absent when the solution has none. */
+  /** §52.10: the waiting time — absent when the solution has none. */
   waiting?: Waiting;
   statusChangedAt?: string;
 }
@@ -908,7 +1004,7 @@ interface OverTargetItem {
   assigneeScrubbed: boolean | null;
 }
 
-// Over target tab (§50.5): every challenge and solution over target in the namespaces the admin
+// Over target tab (§52.5): every challenge and solution over target in the namespaces the admin
 // administers, most days over first. Navigational only — no checkbox, bulk action, export, inline
 // assignee or author.
 function OverTargetQueue({ myUserId }: { myUserId: string | null }) {

@@ -46,7 +46,7 @@ export interface BoardCardData {
   /** §48.8: an Implemented card's recorded impact, and whether this viewer may record it. */
   impact?: ImpactView;
   canRecordImpact?: boolean;
-  /** §50.10: the column's target — sent to a reviewer of the card only, never in Implemented. */
+  /** §52.10: the column's target — sent to a reviewer of the card only, never in Implemented. */
   targetDays?: number;
 }
 
@@ -95,7 +95,7 @@ export function moveCardLocally(
   if (!removed) return null;
   const moved: BoardCardData = { ...removed, status: to, statusChangedAt: now.toISOString(), moves: [] };
   delete moved.moveMode;
-  // §50.5: the old column's target does not apply in the new one; the next read sends the right one.
+  // §52.5: the old column's target does not apply in the new one; the next read sends the right one.
   delete moved.targetDays;
   const placed = withCard(without, moved);
   return { board: placed.board, original: removed, index: placed.index, beyondCap: placed.beyondCap };

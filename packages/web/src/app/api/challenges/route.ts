@@ -3,12 +3,12 @@
 // their visibility); every list is visibility-filtered and anonymity-masked server-side.
 // Submission auto-follows the author and every co-author (§12.3, §39.8), notifies namespace admins
 // (§12.1 event 1) and tells each co-author they were added (event 21).
-import { parseAffectedEstimate, parseCoAuthorIds, parseTopicIds, TEAM_MESSAGES, TOPIC_SET_ERROR } from "@innobox/shared";
+import { CAMPAIGN_MESSAGES, parseAffectedEstimate, parseCoAuthorIds, parseTopicIds, TEAM_MESSAGES, TOPIC_SET_ERROR } from "@innobox/shared";
 import { requireUser, resolveRolesForUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { logNotifyFailure, notifyChallengeSubmitted, notifyCoAuthorsAdded } from "@/lib/notify-events";
 import { autoFollow } from "../follows/store";
-import { parseChallengeCreateIds, parseChallengeListFilters, parseSimilarAcknowledged } from "./validation";
+import { parseCampaignIdField, parseChallengeCreateIds, parseChallengeListFilters, parseSimilarAcknowledged } from "./validation";
 import { createChallenge, listChallenges } from "./store";
 import { getHypeEnabled } from "@/lib/hype-settings";
 import { withHypePoints } from "../hypes/store";
@@ -54,6 +54,9 @@ async function handlePOST(req: Request): Promise<Response> {
   // §41.2: the authors' optional estimate — absent or null when left empty.
   const estimate = body.affectedEstimate === undefined ? ({ ok: true, value: null } as const) : parseAffectedEstimate(body.affectedEstimate);
   if (!estimate.ok) return Response.json({ error: estimate.error, code: "invalid_headcount" }, { status: 422 });
+  // §50.4: the optional campaign — absent or null for none.
+  const campaignId = parseCampaignIdField(body.campaignId, CAMPAIGN_MESSAGES.notOpen);
+  if (!campaignId.ok) return Response.json({ error: campaignId.error }, { status: 422 });
 
   const result = await createChallenge(
     pool,
@@ -71,6 +74,7 @@ async function handlePOST(req: Request): Promise<Response> {
       topicIds: topicIds.value,
       coAuthors: { ids: coAuthorIds.value, resolveRoles: resolveRolesForUser },
       affectedEstimate: estimate.value,
+      campaignId: campaignId.value ?? null,
     },
   );
 
@@ -105,6 +109,8 @@ async function handlePOST(req: Request): Promise<Response> {
       return Response.json({ error: "impact area is retired" }, { status: 400 });
     case "invalid_topics":
       return Response.json({ error: TOPIC_SET_ERROR[result.problem] }, { status: 422 });
+    case "invalid_campaign":
+      return Response.json({ error: result.error }, { status: 422 });
     case "attachments_not_clean":
       return Response.json(
         { error: "wait for all attachments to finish scanning (or remove any that failed) before submitting", code: "attachments_not_clean" },

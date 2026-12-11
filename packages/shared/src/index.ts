@@ -16,6 +16,9 @@ export * from "./email-template.js";
 // Phase 1 identity (ENTRA_AUTH_SPEC.md §5): layer-3 RBAC resolution and the shared
 // append-only audit writer (packages/web/src/lib/audit.ts re-exports the latter).
 export * from "./rbac.js";
+export * from "./role-resolution-db.js";
+export * from "./namespace-pulse.js";
+export * from "./namespace-pulse-db.js";
 export * from "./audit.js";
 
 // Phase 2 first slice (INNOBOX_SPEC.md §13.1): challenge/solution status vocab,
@@ -112,6 +115,10 @@ export * from "./hype.js";
 // §34 topics: the field limits, the tagging rules, the bulk outcomes and the event-18 copy
 // (client-safe, also at `@innobox/shared/topics`).
 export * from "./topics.js";
+// §50 campaigns: the field and date rules, the state, the cap, visibility, eligibility, the
+// results rules, the notice copy and the closing-note prompt (client-safe, also at
+// `@innobox/shared/campaigns`).
+export * from "./campaigns.js";
 // §39 co-authors: the team cap, the joining window, the team-change decision, the masked team and
 // its compact and text forms (client-safe, also at `@innobox/shared/coauthors`).
 export * from "./coauthors.js";
@@ -177,7 +184,7 @@ export * from "./implementation-board.js";
 // the formatting and the copy (client-safe, also at `@innobox/shared/impact`).
 export * from "./impact.js";
 
-// §50 stuck-item alerts: the open statuses, the default targets, the waiting-time arithmetic, the
+// §52 stuck-item alerts: the open statuses, the default targets, the waiting-time arithmetic, the
 // reviewer rule, the wordings and the weekly e-mail (client-safe, also at
 // `@innobox/shared/status-targets`), and the server-only settings, SQL twins, over-target list and
 // job candidates web and worker share.

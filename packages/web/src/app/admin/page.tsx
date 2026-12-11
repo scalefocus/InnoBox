@@ -41,6 +41,8 @@ function loadAdminCardState(): Record<string, boolean> {
 
 interface MeResponse {
   roles: { platformAdmin: boolean; namespaceAdmin: string[] };
+  /** §51.5: a namespace pulse brief the caller can read exists. */
+  pulse?: { canRead: boolean };
 }
 
 interface NamespaceRecord {
@@ -72,7 +74,7 @@ const ROLE_LABEL: Record<Role, string> = {
 };
 
 
-/** §50.5: the console's Triage queue card. Its "12 over target" line is the Over target tab's
+/** §52.5: the console's Triage queue card. Its "12 over target" line is the Over target tab's
  *  unfiltered count for the viewer, read when the console loads (never on the pulse), and is absent
  *  at zero. Two links, never one inside the other. */
 function TriageQueueCard() {
@@ -109,12 +111,14 @@ function TriageQueueCard() {
 
 export default function AdminPage() {
   const [gate, setGate] = useState<"loading" | "forbidden" | "namespace_admin" | "platform_admin">("loading");
+  const [pulse, setPulse] = useState(false);
 
   useEffect(() => {
     let live = true;
     cachedGet<MeResponse>("/api/me")
       .then((me) => {
         if (!live) return;
+        setPulse(me.pulse?.canRead === true);
         if (me.roles.platformAdmin) setGate("platform_admin");
         else if (me.roles.namespaceAdmin.length > 0) setGate("namespace_admin");
         else setGate("forbidden");
@@ -152,6 +156,14 @@ export default function AdminPage() {
       {(gate === "namespace_admin" || gate === "platform_admin") && (
         <div className="card-grid" style={{ marginBottom: 18 }}>
           <TriageQueueCard />
+          {pulse && (
+            <Link href="/admin/pulse" className="card card-pad" data-testid="pulse-card">
+              <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>Namespace pulse →</h3>
+              <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+                A weekly brief of each namespace: what has waited longest for a reviewer, emerging themes and likely duplicates.
+              </p>
+            </Link>
+          )}
           {gate === "platform_admin" && (
             <Link href="/admin/settings" className="card card-pad">
               <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, marginBottom: 6 }}>Platform settings →</h3>

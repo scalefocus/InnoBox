@@ -313,6 +313,23 @@ export const AI_FEATURES: readonly AiFeature[] = [
     maxTokens: 4096,
     needsSwitch: true,
   },
+  {
+    // §50.7 Draft with AI on a closed campaign's closing note — like §22.10, no switch of its own.
+    key: "campaign_note",
+    label: "Draft with AI (campaign closing note)",
+    egress:
+      "When a campaign manager asks for a draft of a closed campaign's closing note: the campaign's title and summary, and for up to 60 of its challenges that its whole audience can see, newest first, each one's title, the first 1,000 characters of its description, its status and its impact area. Namespace-only challenges go only while restricted content is allowed. Never a name, the anonymity choice, the client name, attachments or the namespace.",
+    maxTokens: 2048,
+  },
+  {
+    key: "namespace_pulse",
+    label: "Namespace pulse",
+    egress:
+      "Once a week, for each namespace: the number, title, creation date and the first 500 characters of the description of the challenges raised in the last four weeks, and of the open challenges a text search paired as possible duplicates. Never who wrote anything, never a comment, a solution or an attachment.",
+    maxTokens: 8192,
+    timeoutMs: 120_000,
+    needsSwitch: true,
+  },
 ];
 
 export function findAiFeature(key: string, features: readonly AiFeature[] = AI_FEATURES): AiFeature | null {

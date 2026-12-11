@@ -43,7 +43,7 @@ import { withSystemLog } from "@/lib/system-log";
 
 export const dynamic = "force-dynamic";
 
-/** §50.4/§50.10: the effective targets, the weekly e-mail's switch and its next slot (null while off). */
+/** §52.4/§52.10: the effective targets, the weekly e-mail's switch and its next slot (null while off). */
 async function stuckItemSettings(): Promise<{ statusTargets: Awaited<ReturnType<typeof getStatusTargets>>; stuckReportEnabled: boolean; stuckReportNextAt: string | null }> {
   const [statusTargets, stuckReportEnabled] = await Promise.all([getStatusTargets(pool), getStuckReportEnabled(pool)]);
   return { statusTargets, stuckReportEnabled, stuckReportNextAt: stuckReportEnabled ? nextStuckReportSlot(new Date()).toISOString() : null };
@@ -103,7 +103,7 @@ async function handlePATCH(req: Request): Promise<Response> {
   const parsed = parseSettingsPatch(body);
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.httpStatus ?? 400 });
 
-  // §50.4: the switch first — a refused flip changes nothing else in the same request.
+  // §52.4: the switch first — a refused flip changes nothing else in the same request.
   if (parsed.value.stuckReportEnabled !== undefined) {
     const result = await setStuckReportEnabled(pool, parsed.value.stuckReportEnabled, gate.user.id, {
       transportAvailable: parsed.value.stuckReportEnabled ? await emailTransportAvailable() : true,

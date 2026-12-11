@@ -81,7 +81,7 @@ export interface BoardCard {
   /** §48.8: an *Implemented* card whose impact this viewer may record — present only while impact
    *  tracking is on; drives the "No impact recorded" marker. */
   canRecordImpact?: boolean;
-  /** §50.10: the target of the card's column — for a reviewer of the card (§50.3), only in a column
+  /** §52.10: the target of the card's column — for a reviewer of the card (§52.3), only in a column
    *  whose status has a target, and never in *Implemented*. The browser works out the days itself
    *  (§46.4) and compares them with this, so the text and the chip cannot disagree. */
   targetDays?: number;
@@ -313,7 +313,7 @@ function toCard(viewer: Viewer, r: BoardRow, hype: Map<string, number> | null, t
   };
   if (hype) card.hype = hype.get(r.id) ?? 0;
   if (mode) card.moveMode = mode;
-  // §50.5: the card is on the board, so its viewer can see it; the reviewer rule decides the rest.
+  // §52.5: the card is on the board, so its viewer can see it; the reviewer rule decides the rest.
   const target = r.status === "implemented" ? null : targets.solution[r.status];
   if (target !== null && isItemReviewer({ canSee: true, isAdmin: viewer.roles.isNamespaceAdmin(r.namespace_id), ...roles })) card.targetDays = target;
   return card;

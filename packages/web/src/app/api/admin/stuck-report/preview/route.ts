@@ -1,4 +1,4 @@
-// POST /api/admin/stuck-report/preview (INNOBOX_SPEC.md §50.4, §50.6): queue the caller's own
+// POST /api/admin/stuck-report/preview (INNOBOX_SPEC.md §52.4, §52.6): queue the caller's own
 // stuck-items report as a preview. Platform admins only; 202 `{ queued: true, count }`, 200
 // `{ queued: false }` when nothing they review is over target, 409 without a transport or with the
 // caller's own e-mail switched off. Unaudited — it mails only the caller.

@@ -89,7 +89,7 @@ interface SettingsData {
   /** §48.10: the impact tracking switch and the platform currency. */
   impactEnabled: boolean;
   impactCurrency: string;
-  /** §50.4: the Status targets card. */
+  /** §52.4: the Status targets card. */
   statusTargets: StatusTargets;
   stuckReportEnabled: boolean;
   stuckReportNextAt: string | null;
@@ -171,7 +171,7 @@ function SettingsConsole() {
       <InnovationBoardCard onNotice={notify} />
       <AttachmentLimitsCard limits={data.attachmentLimits} onChanged={refresh} onError={notify} />
       <DateFormatCard current={data.dateFormat} onChanged={refresh} onError={notify} />
-      {/* §50.4: below Date display format. */}
+      {/* §52.4: below Date display format. */}
       <StatusTargetsCard
         key={`targets-${String(data.stuckReportEnabled)}`}
         targets={data.statusTargets}

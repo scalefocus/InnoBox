@@ -1,8 +1,8 @@
-// The database half of stuck-item alerts (INNOBOX_SPEC.md §50) that the web tier and the worker
+// The database half of stuck-item alerts (INNOBOX_SPEC.md §52) that the web tier and the worker
 // share: the three settings, the SQL twins of the arithmetic, the one over-target list (the Over
 // target tab, the console count, the weekly e-mail and its preview all read it) and the candidates
 // of the weekly job. Server-only by convention (SQL text). Authorization is the caller's job —
-// except the per-reviewer list, which applies the §50.3 reviewer rule itself.
+// except the per-reviewer list, which applies the §52.3 reviewer rule itself.
 //
 // Every read takes the caller's clock as a bound parameter and the targets as one jsonb parameter,
 // so one request judges every row against one instant and one set of targets, and the days a row
@@ -26,7 +26,7 @@ import {
   type StatusTargets,
 } from "./status-targets.js";
 
-// ── Settings (§50.9) ─────────────────────────────────────────────────────────────────────
+// ── Settings (§52.9) ─────────────────────────────────────────────────────────────────────
 
 async function readSetting(db: DbClient, key: string): Promise<unknown> {
   const { rows } = await db.query<{ value: unknown }>(`select value from platform_settings where key = $1`, [key]);
@@ -56,7 +56,7 @@ export const UPSERT_SETTING_SQL = `insert into platform_settings (key, value, up
      values ($1, $2::jsonb, $3, now())
      on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
 
-// ── SQL twins of the arithmetic (§50.2) ──────────────────────────────────────────────────
+// ── SQL twins of the arithmetic (§52.2) ──────────────────────────────────────────────────
 
 const sqlList = (values: readonly string[]): string => values.map((v) => `'${v}'`).join(", ");
 const OPEN_CHALLENGE_SQL = sqlList(OPEN_CHALLENGE_STATUSES);
@@ -101,7 +101,7 @@ export function solutionOverTargetSql(s: string, c: string, targets: string, now
   return `(${solutionHasWaitingTimeSql(s, c)} and ${waitingDaysSql(s, now)} > ${targetDaysSql("solution", s, targets)})`;
 }
 
-// ── The over-target list (§50.5) ─────────────────────────────────────────────────────────
+// ── The over-target list (§52.5) ─────────────────────────────────────────────────────────
 
 /** Which items a read is scoped to. */
 export interface OverTargetScope {
@@ -259,7 +259,7 @@ export async function countOverTarget(db: DbClient, input: { targets: StatusTarg
 }
 
 /**
- * Every over-target item of which `viewer` is a reviewer (§50.3) at this moment, each once however
+ * Every over-target item of which `viewer` is a reviewer (§52.3) at this moment, each once however
  * many roles tie them to it, in the tab's order — the weekly e-mail's list and the preview's. The
  * SQL narrows to the namespaces where the viewer is an admin or a committee member plus the
  * challenges assigned to them; the reviewer rule (seeing first, the committee bar) is then applied
@@ -287,7 +287,7 @@ export async function reviewerOverTargetList(db: DbClient, viewer: ViewerContext
     .sort(compareOverTarget);
 }
 
-// ── The weekly job's candidates (§50.6) ──────────────────────────────────────────────────
+// ── The weekly job's candidates (§52.6) ──────────────────────────────────────────────────
 
 /** `boolean`: the user `u` is the assignee of at least one challenge in an open status. */
 export function assigneeOfOpenChallengeSql(user: string): string {

@@ -467,6 +467,116 @@ test(
   },
 );
 
+test(
+  "§50.10 triage: the Campaign column, the campaign filter (id / none, hidden reads as none) and bulk add / remove",
+  { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" },
+  async () => {
+    const { Pool, randomUUID } = await importDeps();
+    const { buildRoleSet } = await import("@innobox/shared");
+    const { createChallenge } = await import("../../challenges/store");
+    const { listTriageQueue, exportTriageCsv } = await import("./store");
+    const { bulkChangeCampaign, startedCampaignsForAdmin } = await import("../../campaigns/store");
+
+    const pool = new Pool({ connectionString: url });
+    try {
+      const stamp = randomUUID().slice(0, 8);
+      const { rows: g } = await pool.query<{ id: string }>(`select id from namespaces where slug = 'global'`);
+      const globalId = g[0]!.id;
+      const mkNs = async (label: string) => {
+        const { rows } = await pool.query<{ id: string }>(`insert into namespaces (slug, display_name) values ($1, $2) returning id`, [
+          `dbtest-tcamp-${label}-${stamp}`,
+          `Dbtest TCamp ${label}`,
+        ]);
+        return rows[0]!.id;
+      };
+      const nsId = await mkNs("main");
+      const nsOther = await mkNs("other");
+      const mkUser = async (label: string) => {
+        const { rows } = await pool.query<{ id: string }>(`insert into users (external_id, user_name, display_name) values ($1, $2, $3) returning id`, [
+          `dbtest-tcamp-${label}-${stamp}`,
+          `dbtest-tcamp-${label}-${stamp}@example.test`,
+          `Dbtest TCamp ${label} ${stamp}`,
+        ]);
+        return rows[0]!.id;
+      };
+      const adminId = await mkUser("admin");
+      const authorId = await mkUser("author");
+      const admin = { userId: adminId, roles: buildRoleSet([{ role: "namespace_admin", namespaceId: nsId }], { globalNamespaceId: globalId }) };
+      const author = { userId: authorId, roles: buildRoleSet([{ role: "member", namespaceId: nsId }], { globalNamespaceId: globalId }) };
+      const { rows: ia } = await pool.query<{ id: string }>(`select id from impact_areas where name = 'Internal'`);
+      const areaId = ia[0]!.id;
+
+      const mkCampaign = async (title: string, scope: "org" | "namespace", namespaceId: string | null, startsAt: string, endsAt: string) => {
+        const { rows } = await pool.query<{ id: string }>(
+          `insert into campaigns (scope, namespace_id, title, summary, starts_at, ends_at) values ($1, $2, $3, 's', now() + $4::interval, now() + $5::interval) returning id`,
+          [scope, namespaceId, title, startsAt, endsAt],
+        );
+        return rows[0]!.id;
+      };
+      const running = await mkCampaign(`Run ${stamp}`, "namespace", nsId, "-1 day", "10 days");
+      const closedLongAgo = await mkCampaign(`Old ${stamp}`, "namespace", nsId, "-60 days", "-30 days");
+      const otherNs = await mkCampaign(`Other ${stamp}`, "namespace", nsOther, "-1 day", "10 days");
+
+      const mkChallenge = async (title: string) => {
+        const c = await createChallenge(pool, author, {
+          impactAreaId: areaId,
+          namespaceId: nsId,
+          title,
+          description: "d",
+          clientName: null,
+          visibility: "namespace",
+          isAnonymous: false,
+        });
+        if (c.status !== "ok") throw new Error("setup failed");
+        return c.challenge.number.replace("CH-", "");
+      };
+      const a = await mkChallenge(`TCamp A ${stamp}`);
+      const b = await mkChallenge(`TCamp B ${stamp}`);
+
+      // The filter's options: started campaigns the admin can see — not the other namespace's.
+      const options = await startedCampaignsForAdmin(pool, admin);
+      assert.ok(options.some((o) => o.id === running && o.state === "running"));
+      assert.ok(options.some((o) => o.id === closedLongAgo && o.state === "closed"));
+      assert.ok(!options.some((o) => o.id === otherNs));
+
+      // Bulk add: ok for the eligible item, unchanged on a repeat; the other namespace's campaign and
+      // a closed one the challenges were not created during are not_eligible.
+      const added = await bulkChangeCampaign(pool, admin, [a], "add", running, async () => {});
+      assert.deepEqual(added, [{ number: `CH-${a}`, status: "ok" }]);
+      assert.deepEqual(await bulkChangeCampaign(pool, admin, [a], "add", running, async () => {}), [{ number: `CH-${a}`, status: "unchanged" }]);
+      assert.deepEqual(await bulkChangeCampaign(pool, admin, [b], "add", closedLongAgo, async () => {}), [{ number: `CH-${b}`, status: "not_eligible" }]);
+      assert.deepEqual(await bulkChangeCampaign(pool, admin, [b], "add", otherNs, async () => {}), [{ number: `CH-${b}`, status: "not_eligible" }]);
+      const { rows: audit } = await pool.query<{ after: { via: string } }>(
+        `select after from audit_log where action = 'challenge.campaign_changed' and target_id = (select id::text from challenges where number = $1)`,
+        [a],
+      );
+      assert.equal(audit.length, 1);
+      assert.equal(audit[0]!.after.via, "bulk");
+
+      // The row carries the campaign; the filter by id and by none split the two.
+      const all = await listTriageQueue(pool, admin, { namespaceId: nsId });
+      assert.deepEqual(all.rows.find((r) => r.number === `CH-${a}`)?.campaign, { id: running, title: `Run ${stamp}`, state: "running" });
+      assert.equal(all.rows.find((r) => r.number === `CH-${b}`)?.campaign, null);
+      assert.deepEqual((await listTriageQueue(pool, admin, { namespaceId: nsId, campaignId: running })).rows.map((r) => r.number), [`CH-${a}`]);
+      assert.deepEqual((await listTriageQueue(pool, admin, { namespaceId: nsId, campaignId: "none" })).rows.map((r) => r.number), [`CH-${b}`]);
+      // A campaign the admin cannot see filters to nothing, as an unknown id.
+      assert.equal((await listTriageQueue(pool, admin, { namespaceId: nsId, campaignId: otherNs })).total, 0);
+      // The export reads the same rows (the route writes r.campaign.title into the Campaign column).
+      const exported = await exportTriageCsv(pool, admin, { namespaceId: nsId, campaignId: running });
+      assert.deepEqual(exported.rows.map((r) => r.campaign?.title), [`Run ${stamp}`]);
+
+      // Bulk remove takes each out of its campaign; a challenge in none is unchanged.
+      assert.deepEqual(await bulkChangeCampaign(pool, admin, [a, b], "remove", null, async () => {}), [
+        { number: `CH-${a}`, status: "ok" },
+        { number: `CH-${b}`, status: "unchanged" },
+      ]);
+      assert.equal((await listTriageQueue(pool, admin, { namespaceId: nsId, campaignId: "none" })).total, 2);
+    } finally {
+      await pool.end();
+    }
+  },
+);
+
 async function importDeps() {
   const { Pool } = await import("pg");
   const { randomUUID } = await import("node:crypto");

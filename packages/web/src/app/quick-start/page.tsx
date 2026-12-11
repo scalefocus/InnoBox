@@ -24,7 +24,7 @@ interface Step {
   image?: string;
   alt: string;
   mockup?: ReactNode;
-  link?: { href: string; label: string };
+  links?: { href: string; label: string }[];
 }
 
 const STEPS: Step[] = [
@@ -60,17 +60,21 @@ const STEPS: Step[] = [
       "Topics group challenges by subject, such as AI or Sustainability, across every namespace. Follow the topics you care about and you'll hear when a new challenge in one of them opens for solutions — no need to find it first.",
     alt: "A row of the Topics page: a topic's name and description, how many challenges are open in it, and a Following button",
     mockup: <TopicRowMockup />,
-    link: { href: "/topics", label: "Browse topics" },
+    links: [{ href: "/topics", label: "Browse topics" }],
   },
   {
     eyebrow: "5 · Get your bearings",
     title: "Find your way around",
     body:
-      "Home is your dashboard — KPI tiles and recent spotlights at a glance. Challenges lists and filters everything you can see. Implementation shows every accepted solution on its way to being built. Leaderboard ranks top contributors. The search bar in the topbar finds anything by title, description, or number (like CH-123).",
+      "Home is your dashboard — KPI tiles and recent spotlights at a glance. Challenges lists and filters everything you can see. Implementation shows every accepted solution on its way to being built. Campaigns are time-boxed calls for challenges on one theme — answer one from its banner on Home. Leaderboard ranks top contributors. The search bar in the topbar finds anything by title, description, or number (like CH-123).",
     image: "/quick-start/04-dashboard.png",
     alt: "The Home dashboard with KPI tiles and spotlight cards",
-    // §46.3: one sentence and this link — no section or mockup of its own for the board.
-    link: { href: "/implementation", label: "See the implementation board" },
+    // §46.3 / §50.10: one sentence and one link each — no section or mockup of their own for the
+    // board or for campaigns.
+    links: [
+      { href: "/implementation", label: "See the implementation board" },
+      { href: "/campaigns", label: "See the campaigns" },
+    ],
   },
 ];
 
@@ -157,9 +161,13 @@ export default function QuickStartPage() {
             <p className="muted" style={{ maxWidth: "72ch", margin: 0 }}>
               {step.body}
             </p>
-            {step.link && (
-              <p style={{ margin: 0 }}>
-                <Link href={step.link.href}>{step.link.label}</Link>
+            {step.links && step.links.length > 0 && (
+              <p style={{ margin: 0, display: "flex", gap: "6px 18px", flexWrap: "wrap" }}>
+                {step.links.map((l) => (
+                  <Link key={l.href} href={l.href}>
+                    {l.label}
+                  </Link>
+                ))}
               </p>
             )}
             <div

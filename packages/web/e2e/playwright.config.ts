@@ -32,12 +32,14 @@ const PLATFORM_STATE_SPECS = [
   "ai-similar.spec.ts",
   "ai-summary.spec.ts",
   "ai-triage.spec.ts",
+  "campaigns.spec.ts", // an organization-wide campaign shows on every Home and counts toward the running cap
   "feature-ideas.spec.ts",
   "featured.spec.ts",
   "gamification.spec.ts",
   "hype.spec.ts",
   "innovation-board.spec.ts",
   "invite-solver.spec.ts",
+  "namespace-pulse.spec.ts", // switches the namespace pulse AI task on and off
   "public-submissions.spec.ts",
   "survey.spec.ts",
   "topics.spec.ts",

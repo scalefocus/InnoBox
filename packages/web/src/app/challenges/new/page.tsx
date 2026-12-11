@@ -27,6 +27,11 @@
 // Topics (§34.3): an optional picker of up to three active topics, absent while there are none.
 // A topic change is a form edit like any other — it re-arms the duplicate check.
 //
+// Campaign (§50.4): directly after topics, *No campaign* and the running campaigns open to the
+// chosen namespace; absent while there are none. `?campaign=<id>` (a banner's or a campaign page's
+// Submit a challenge) preselects it and, for a namespace campaign, its namespace. A namespace change
+// that leaves the choice ineligible resets it with a muted line. The server checks again.
+//
 // Co-authors (§6.1, §39.2): up to four colleagues who could see the challenge under the chosen
 // namespace and visibility. Changing either re-checks the picks and drops anyone who no longer
 // qualifies, with a note. Co-authors and "Submit anonymously" exclude each other (§39.3): while one
@@ -49,6 +54,8 @@ import type { UserResult } from "@/components/UserResultButton";
 import { readJson } from "@/lib/api-client";
 import { AffectedButton } from "@/components/Affected";
 import { InnovationBoardFormNote } from "@/components/InnovationBoardNote";
+import { campaignOptionLabel, eligiblePickable, type PickableCampaign } from "@/lib/campaigns-client";
+import { CAMPAIGN_MESSAGES } from "@innobox/shared/campaigns";
 import {
   AFFECTED_BANNER_LINE,
   AFFECTED_ESTIMATE_HINT,
@@ -108,6 +115,12 @@ export default function NewChallengePage() {
   const [coAuthorNote, setCoAuthorNote] = useState<string | null>(null);
   const [topics, setTopics] = useState<TopicTag[]>([]);
   const topicOptions = useActiveTopics();
+  // §50.4: the running campaigns the author can see; the field offers those the namespace is
+  // eligible for, and is absent while there are none.
+  const [pickable, setPickable] = useState<PickableCampaign[]>([]);
+  const [campaignId, setCampaignId] = useState("");
+  const [campaignNote, setCampaignNote] = useState<string | null>(null);
+  const campaignChoices = eligiblePickable(pickable, namespaceId);
   // §41.2: the authors' optional estimate of how many people it affects — empty means not given.
   const [estimate, setEstimate] = useState("");
   const [draftKey] = useState(() => crypto.randomUUID());
@@ -141,6 +154,43 @@ export default function NewChallengePage() {
       setNamespaceId((current) => current || global?.id || j.namespaces[0]?.id || "");
     });
   }, []);
+
+  // §50.4: the campaigns open for challenges, and a banner's or campaign page's `?campaign=<id>` —
+  // chosen with, for a namespace campaign, its namespace. An id that is unknown, not visible or
+  // not running is simply not among them, and is ignored.
+  useEffect(() => {
+    let live = true;
+    const wanted = new URLSearchParams(window.location.search).get("campaign");
+    Promise.all([
+      fetch("/api/campaigns/options", { headers: { accept: "application/json" } })
+        .then((res) => (res.ok ? res.json() : { pickable: [] }))
+        .then((j: { pickable?: PickableCampaign[] }) => (Array.isArray(j.pickable) ? j.pickable : []))
+        .catch(() => [] as PickableCampaign[]),
+      cachedGet<{ namespaces: NamespaceOption[] }>("/api/namespaces").catch(() => ({ namespaces: [] as NamespaceOption[] })),
+    ]).then(([list, ns]) => {
+      if (!live) return;
+      setPickable(list);
+      const chosen = wanted ? list.find((c) => c.id === wanted) : undefined;
+      if (!chosen) return;
+      if (chosen.scope === "namespace" && chosen.namespace) {
+        if (!ns.namespaces.some((n) => n.id === chosen.namespace!.id)) return;
+        setNamespaceId(chosen.namespace.id);
+      }
+      setCampaignId(chosen.id);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // §50.4: a namespace change that leaves the chosen campaign ineligible resets the field.
+  const changeNamespace = (next: string) => {
+    setNamespaceId(next);
+    if (campaignId && !eligiblePickable(pickable, next).some((c) => c.id === campaignId)) {
+      setCampaignId("");
+      setCampaignNote(CAMPAIGN_MESSAGES.otherNamespace);
+    }
+  };
 
   useEffect(() => {
     // Not cachedGet: the switch can change at any time, and a stale "live" would copy a 404.
@@ -231,6 +281,7 @@ export default function NewChallengePage() {
           isAnonymous,
           draftKey,
           topicIds: topics.map((t) => t.id),
+          ...(campaignId ? { campaignId } : {}),
           coAuthorIds: coAuthors.map((u) => u.id),
           affectedEstimate: estimate.trim() === "" ? null : Number(estimate),
           similarAcknowledged: similar?.map((m) => m.number) ?? [],
@@ -333,6 +384,38 @@ export default function NewChallengePage() {
             </div>
           )}
 
+          {(campaignChoices.length > 0 || campaignNote) && (
+            <div>
+              <label style={labelStyle} htmlFor="campaign">
+                Campaign <span style={{ textTransform: "none", letterSpacing: 0 }}>(optional)</span>
+              </label>
+              {campaignChoices.length > 0 && (
+                <select
+                  id="campaign"
+                  className="field"
+                  style={{ width: "100%" }}
+                  value={campaignId}
+                  onChange={(e) => {
+                    setCampaignId(e.target.value);
+                    setCampaignNote(null);
+                  }}
+                >
+                  <option value="">No campaign</option>
+                  {campaignChoices.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {campaignOptionLabel(c)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {campaignNote && (
+                <div className="sub" role="status" data-testid="campaign-reset-note" style={{ marginTop: 4 }}>
+                  {campaignNote}
+                </div>
+              )}
+            </div>
+          )}
+
           <div>
             <label style={labelStyle} htmlFor="affectedEstimate">
               {AFFECTED_QUESTION} <span style={{ textTransform: "none", letterSpacing: 0 }}>(optional)</span>
@@ -381,7 +464,7 @@ export default function NewChallengePage() {
               style={{ width: "100%" }}
               value={namespaceId}
               onChange={(e) => {
-                setNamespaceId(e.target.value);
+                changeNamespace(e.target.value);
                 void recheckCoAuthors(variantFor(e.target.value, visibility));
               }}
               required

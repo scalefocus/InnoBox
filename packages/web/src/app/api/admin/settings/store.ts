@@ -217,7 +217,7 @@ export async function setFeatureIdeasEnabled(pool: Pool, enabled: boolean, actor
   });
 }
 
-// ── Stuck-item alerts (§50.4) ────────────────────────────────────────────────────────────
+// ── Stuck-item alerts (§52.4) ────────────────────────────────────────────────────────────
 
 export { getStatusTargets, getStuckReportEnabled } from "@innobox/shared";
 
@@ -244,7 +244,7 @@ export async function setStatusTargets(pool: Pool, targets: StatusTargets, actor
 export type SetStuckReportResult = { status: "ok" } | { status: "no_email_transport" };
 
 /** The weekly e-mail's switch. Switching it ON needs an e-mail transport, and stamps the watermark
- *  with the latest slot that has passed, so the first e-mail goes on the following Monday (§50.6).
+ *  with the latest slot that has passed, so the first e-mail goes on the following Monday (§52.6).
  *  A flip is audited as `settings.stuck_report_enabled_changed`; a no-op writes nothing. */
 export async function setStuckReportEnabled(
   pool: Pool,

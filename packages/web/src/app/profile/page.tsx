@@ -57,7 +57,7 @@ interface OwnProfile {
   /** §23.6 — null while gamification is off. */
   gamification: (LevelData & { leading: LeaderBadge[]; earned: EarnedBadgeData[]; locked: LockedBadgeData[] }) | null;
   gamificationPreferences: GamificationPreferences | null;
-  /** §50.6: the weekly stuck-items e-mail preference; the switch shows only while available. */
+  /** §52.6: the weekly stuck-items e-mail preference; the switch shows only while available. */
   stuckItems?: boolean;
   stuckItemsAvailable?: boolean;
 }
@@ -92,6 +92,8 @@ export default function ProfilePage() {
   const [surveyOpen, setSurveyOpen] = useState(false);
   // The on-demand survey: null while the platform switch is off, else the cooldown's end.
   const [selfSurvey, setSelfSurvey] = useState<{ nextAt: string | null } | null>(null);
+  // §51.7: the Namespace pulse toggle shows only to admins and committee members while the pulse is on.
+  const [pulsePreference, setPulsePreference] = useState(false);
   // §34.6: the active topics with the viewer's follow state; null until loaded.
   const [topics, setTopics] = useState<TopicItem[] | null>(null);
   const [topicErrors, setTopicErrors] = useState<Record<string, string | undefined>>({});
@@ -116,10 +118,11 @@ export default function ProfilePage() {
 
   useEffect(() => {
     const readOffer = () => {
-      cachedGet<{ openSurvey?: unknown; selfSurvey?: { nextAt: string | null } | null }>("/api/me")
+      cachedGet<{ openSurvey?: unknown; selfSurvey?: { nextAt: string | null } | null; pulse?: { preference: boolean } }>("/api/me")
         .then((me) => {
           setSurveyOpen(Boolean(me.openSurvey));
           setSelfSurvey(me.selfSurvey ?? null);
+          setPulsePreference(me.pulse?.preference === true);
         })
         .catch(() => {});
     };
@@ -242,7 +245,7 @@ export default function ProfilePage() {
     }
   };
 
-  // §50.6: the weekly stuck-items e-mail — the same optimistic flip and slide-back as above.
+  // §52.6: the weekly stuck-items e-mail — the same optimistic flip and slide-back as above.
   const toggleStuckItems = async () => {
     if (!profile) return;
     const previous = profile.stuckItems ?? true;
@@ -375,7 +378,7 @@ export default function ProfilePage() {
             ))}
           </div>
         </div>
-        {NOTIFICATION_PREFERENCES.map((key) => {
+        {NOTIFICATION_PREFERENCES.filter((key) => key !== "pulse" || pulsePreference).map((key) => {
           const on = profile.notificationPreferences[key];
           const label = NOTIFICATION_PREFERENCE_LABEL[key];
           return (

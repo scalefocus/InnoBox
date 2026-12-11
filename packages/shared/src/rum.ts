@@ -127,6 +127,8 @@ export const RUM_ROUTES: readonly { template: string; name: string }[] = [
   { template: "/implementation", name: "Implementation board" },
   { template: "/search", name: "Search" },
   { template: "/topics", name: "Topics" },
+  { template: "/campaigns", name: "Campaigns" },
+  { template: "/campaigns/[id]", name: "Campaign" },
   { template: "/leaderboard", name: "Leaderboard" },
   { template: "/profile", name: "Profile" },
   { template: "/profile/[userId]", name: "User profile" },
@@ -144,6 +146,7 @@ export const RUM_ROUTES: readonly { template: string; name: string }[] = [
   { template: "/admin/public-submissions", name: "Public submissions" },
   { template: "/admin/feature-ideas", name: "Feature ideas" },
   { template: "/admin/monitoring", name: "Real user monitoring" },
+  { template: "/admin/pulse", name: "Namespace pulse" },
 ];
 
 /** Pages deliberately outside the registry: unauthenticated surfaces that carry no collector. */

@@ -1,4 +1,4 @@
-// GET /api/admin/triage/over-target (INNOBOX_SPEC.md §50.5, §50.10): every challenge and solution
+// GET /api/admin/triage/over-target (INNOBOX_SPEC.md §52.5, §52.10): every challenge and solution
 // that is over target in the viewer's namespaces (platform admins: all), most days over first.
 // Namespace and platform admins only. `count=1` answers `{ unfilteredTotal }` alone — the tab label
 // and the console card.

@@ -3,7 +3,7 @@ import { isDateFormat, isSupportedCurrency, parseStatusTargets, validatePrivacyN
 import type { AttachmentLimits } from "./store";
 import { parseFeaturedLimit } from "../../challenges/featured-rules";
 
-/** `httpStatus` 422 marks a well-formed request whose values the settings refuse (§50.10). */
+/** `httpStatus` 422 marks a well-formed request whose values the settings refuse (§52.10). */
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string; httpStatus?: 422 };
 
 function fail(error: string): { ok: false; error: string } {
@@ -33,9 +33,9 @@ export interface SettingsPatch {
   impactCurrency?: string;
   /** §24.2 the public submissions card: the switch and/or the privacy notice. */
   publicSubmissions?: { enabled?: boolean; privacyNotice?: string };
-  /** §50.4 the status targets — the whole set. */
+  /** §52.4 the status targets — the whole set. */
   statusTargets?: StatusTargets;
-  /** §50.4 the weekly stuck-items e-mail switch. */
+  /** §52.4 the weekly stuck-items e-mail switch. */
   stuckReportEnabled?: boolean;
 }
 

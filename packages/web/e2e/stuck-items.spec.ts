@@ -1,4 +1,4 @@
-// Stuck-item alerts e2e (INNOBOX_SPEC.md §50). The e2e stack has no database handle, and the
+// Stuck-item alerts e2e (INNOBOX_SPEC.md §52). The e2e stack has no database handle, and the
 // smallest target is one day, so nothing here can be made over target: the over-target paths (the
 // chip, the Over target rows, the e-mail) are covered by the store and worker dbtests. This drives
 // what a browser can reach — the waiting time a reviewer sees and a member does not, the triage

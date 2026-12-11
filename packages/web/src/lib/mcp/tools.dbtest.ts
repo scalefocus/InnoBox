@@ -1,4 +1,4 @@
-// Live-DB integration test (gated) for the 15 MCP tools (INNOBOX_SPEC.md §25.4–§25.8, §25.12):
+// Live-DB integration test (gated) for the 15 MCP tools (INNOBOX_SPEC.md §25.4–§25.8, §25.12, §50.10):
 //   • RBAC and visibility, negative cases included: a namespace-restricted challenge is invisible to
 //     every tool for an outsider, and to everyone while the restricted switch is off;
 //   • anonymous authors are masked in every result; the "via agent" client name is masked on an
@@ -268,6 +268,114 @@ test(
       assert.ok(!(data(await call(ctx(outsider, false), "get_reference_data")).namespaces as { id: string }[]).some((n) => n.id === nsId), "only namespaces the person may submit to");
       assert.deepEqual(await call(ctx(member, true), "get_challenge", { number: "abc" }), { ok: false, status: 400, message: "number must be a challenge number such as CH-12" });
       assert.equal(statusOf(await call(ctx(member, true), "search_challenges", { pageSize: 26 })), 400, "at most 25 per page");
+    } finally {
+      await pool.end();
+    }
+  },
+);
+
+test(
+  "MCP tools and campaigns: reference data, submit/edit campaignId, search filter, campaign on hits, restricted namespace campaigns",
+  { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" },
+  async () => {
+    const { Pool } = await import("pg");
+    const { randomUUID } = await import("node:crypto");
+    const { buildRoleSet, DEFAULT_MCP_SETTINGS, CAMPAIGN_MESSAGES } = await import("@innobox/shared");
+    const store = await import("../../app/api/challenges/store");
+    const { findTool, runTool } = await import("./tools");
+    type ToolContext = import("./tools").ToolContext;
+
+    const pool = new Pool({ connectionString: url });
+    try {
+      const stamp = randomUUID().slice(0, 8);
+      const { rows: g } = await pool.query<{ id: string }>(`select id from namespaces where slug = 'global'`);
+      const globalId = g[0]!.id;
+      const mkNs = async (label: string) =>
+        (await pool.query<{ id: string }>(`insert into namespaces (slug, display_name) values ($1, $2) returning id`, [`dbtest-mcpk-${label}-${stamp}`, `Dbtest MCPK ${label}`])).rows[0]!.id;
+      const nsId = await mkNs("main");
+      const nsOther = await mkNs("other");
+      const { rows: u } = await pool.query<{ id: string }>(`insert into users (external_id, user_name, display_name) values ($1, $2, $3) returning id`, [
+        `dbtest-mcpk-member-${stamp}`,
+        `dbtest-mcpk-member-${stamp}@example.test`,
+        `Dbtest mcpk member ${stamp}`,
+      ]);
+      const member = { userId: u[0]!.id, roles: buildRoleSet([{ role: "member", namespaceId: nsId }], { globalNamespaceId: globalId }) };
+      const ctx = (restrictedShared: boolean): ToolContext => ({
+        pool,
+        viewer: { ...member, orgVisibleOnly: !restrictedShared },
+        principal: { userId: member.userId, grantId: randomUUID(), clientRowId: randomUUID(), clientName: `Dbtest Client ${stamp}` },
+        settings: { ...DEFAULT_MCP_SETTINGS, enabled: true, restrictedContentEnabled: restrictedShared },
+        baseUrl: "https://innobox.example.com",
+        resolveRoles: async () => member.roles,
+      });
+      const call = async (c: ToolContext, name: string, args: Record<string, unknown> = {}) => runTool(findTool(`innobox_${name}`)!, c, args);
+      const data = (r: Awaited<ReturnType<typeof call>>) => {
+        assert.ok(r.ok, r.ok ? "" : `${r.status} ${r.message}`);
+        return (r as { ok: true; data: Record<string, unknown> }).data;
+      };
+      const mkCampaign = async (title: string, scope: "org" | "namespace", namespaceId: string | null, startsAt: string, endsAt: string) =>
+        (
+          await pool.query<{ id: string }>(
+            `insert into campaigns (scope, namespace_id, title, summary, starts_at, ends_at) values ($1, $2, $3, $4, now() + $5::interval, now() + $6::interval) returning id`,
+            [scope, namespaceId, title, `Summary of ${title}`, startsAt, endsAt],
+          )
+        ).rows[0]!.id;
+      const orgRun = await mkCampaign(`Org run ${stamp}`, "org", null, "-1 hour", "5 days");
+      const nsRun = await mkCampaign(`Ns run ${stamp}`, "namespace", nsId, "-1 hour", "5 days");
+      const otherRun = await mkCampaign(`Other run ${stamp}`, "namespace", nsOther, "-1 hour", "5 days");
+      const closedRun = await mkCampaign(`Closed ${stamp}`, "org", null, "-10 days", "-1 day");
+      const areas = await store.listActiveImpactAreas(pool);
+      const internal = areas.find((a) => a.name === "Internal")!;
+
+      // ── get_reference_data: running campaigns the person can see; a namespace one only while shared ──
+      type RefCampaign = { id: string; title: string; summary: string; endsAt: string; scope: string; namespace?: { id: string; slug: string; name: string } };
+      const refOn = data(await call(ctx(true), "get_reference_data")).campaigns as RefCampaign[];
+      const org = refOn.find((c) => c.id === orgRun)!;
+      assert.equal(org.summary, `Summary of Org run ${stamp}`);
+      assert.equal(org.scope, "org");
+      assert.equal(org.namespace, undefined);
+      assert.equal(typeof org.endsAt, "string");
+      assert.deepEqual(refOn.find((c) => c.id === nsRun)?.namespace, { id: nsId, slug: `dbtest-mcpk-main-${stamp}`, name: "Dbtest MCPK main" });
+      assert.ok(!refOn.some((c) => c.id === otherRun), "another namespace's campaign is not visible");
+      assert.ok(!refOn.some((c) => c.id === closedRun), "running only");
+      const refOff = data(await call(ctx(false), "get_reference_data")).campaigns as RefCampaign[];
+      assert.ok(refOff.some((c) => c.id === orgRun));
+      assert.ok(!refOff.some((c) => c.id === nsRun), "a namespace campaign is restricted content");
+
+      // ── submit_challenge: a running campaign; refusals answer as unknown ──
+      const submit = (c: ToolContext, title: string, campaignId: unknown) =>
+        call(c, "submit_challenge", { title, description: "Through MCP", impactAreaId: internal.id, namespaceId: nsId, campaignId });
+      const sub = data(await submit(ctx(false), `MCPK org ${stamp}`, orgRun));
+      const subNum = String(sub.number).replace("CH-", "");
+      assert.deepEqual(await submit(ctx(false), `MCPK ns off ${stamp}`, nsRun), { ok: false, status: 422, message: CAMPAIGN_MESSAGES.notOpen });
+      assert.deepEqual(await submit(ctx(true), `MCPK closed ${stamp}`, closedRun), { ok: false, status: 422, message: CAMPAIGN_MESSAGES.notOpen });
+      assert.deepEqual(await submit(ctx(true), `MCPK other ${stamp}`, otherRun), { ok: false, status: 422, message: CAMPAIGN_MESSAGES.notOpen });
+      assert.deepEqual(await submit(ctx(true), `MCPK unknown ${stamp}`, randomUUID()), { ok: false, status: 422, message: CAMPAIGN_MESSAGES.notOpen });
+      assert.equal((await submit(ctx(true), `MCPK bad ${stamp}`, "cloud")).ok, false);
+
+      // ── get_challenge and search_challenges carry the campaign; the search filter narrows ──
+      const detail = data(await call(ctx(false), "get_challenge", { number: subNum }));
+      assert.deepEqual(detail.campaign, { id: orgRun, title: `Org run ${stamp}`, state: "running" });
+      const hits = data(await call(ctx(false), "search_challenges", { query: "", campaign: orgRun })).challenges as { number: string; campaign: { id: string } | null }[];
+      assert.ok(hits.some((h) => h.number === sub.number));
+      assert.ok(hits.every((h) => h.campaign?.id === orgRun));
+      assert.equal((data(await call(ctx(false), "search_challenges", { query: "", campaign: otherRun })).challenges as unknown[]).length, 0, "an invisible campaign filters to nothing");
+
+      // ── edit_challenge: absent keeps, an id moves, null clears ──
+      const editedAt = async () => (await store.getChallengeByNumber(pool, member, subNum))!.editedAt;
+      data(await call(ctx(true), "edit_challenge", { number: subNum, baseEditedAt: await editedAt(), title: `MCPK org renamed ${stamp}` }));
+      assert.equal((data(await call(ctx(true), "get_challenge", { number: subNum })).campaign as { id: string }).id, orgRun, "absent keeps it");
+      data(await call(ctx(true), "edit_challenge", { number: subNum, baseEditedAt: await editedAt(), campaignId: nsRun }));
+      assert.equal((data(await call(ctx(true), "get_challenge", { number: subNum })).campaign as { id: string }).id, nsRun);
+      // While restricted content is off, the namespace campaign is absent from the result.
+      assert.equal(data(await call(ctx(false), "get_challenge", { number: subNum })).campaign, null);
+      assert.deepEqual(await call(ctx(true), "edit_challenge", { number: subNum, baseEditedAt: await editedAt(), campaignId: otherRun }), {
+        ok: false,
+        status: 422,
+        message: CAMPAIGN_MESSAGES.notOpen,
+      });
+      data(await call(ctx(true), "edit_challenge", { number: subNum, baseEditedAt: await editedAt(), campaignId: null }));
+      assert.equal(data(await call(ctx(true), "get_challenge", { number: subNum })).campaign, null, "null clears it");
     } finally {
       await pool.end();
     }

@@ -1,4 +1,4 @@
-// Stuck-item alerts (INNOBOX_SPEC.md §50) — pure and CLIENT-SAFE (also exposed at
+// Stuck-item alerts (INNOBOX_SPEC.md §52) — pure and CLIENT-SAFE (also exposed at
 // `@innobox/shared/status-targets` for the settings card, the triage queue, the detail page and the
 // implementation board). Every open status of a challenge and of a solution can have a target in
 // days; the people who review an item see how long it has waited in its status, and a wait past the
@@ -19,7 +19,7 @@ import { DELETED_USER_DISPLAY_NAME } from "./avatars.js";
 import { latestDigestSlot, nextDigestSlot } from "./email-digest.js";
 import type { RoleSet } from "./rbac.js";
 
-// ── The open statuses (§50.2) ────────────────────────────────────────────────────────────
+// ── The open statuses (§52.2) ────────────────────────────────────────────────────────────
 
 /** The challenge statuses with a waiting time, in lifecycle order — the order of the card. */
 export const OPEN_CHALLENGE_STATUSES = [
@@ -84,7 +84,7 @@ export function openStatusLabel(kind: StatusTargetKind, status: string): string 
   return (OPEN_STATUS_LABEL[kind] as Record<string, string>)[status] ?? status;
 }
 
-// ── Targets (§50.2) ──────────────────────────────────────────────────────────────────────
+// ── Targets (§52.2) ──────────────────────────────────────────────────────────────────────
 
 /** A target is a whole number of days in this range, or none (`null`). */
 export const STATUS_TARGET_MIN = 1;
@@ -117,12 +117,12 @@ export const DEFAULT_STATUS_TARGETS: StatusTargets = {
   },
 };
 
-/** The `platform_settings` keys (§50.9). None is seeded. */
+/** The `platform_settings` keys (§52.9). None is seeded. */
 export const STATUS_TARGETS_KEY = "status_targets";
 export const STUCK_REPORT_ENABLED_KEY = "stuck_report_enabled";
 export const STUCK_REPORT_LAST_SLOT_KEY = "stuck_report_last_slot";
 
-/** The outbox row type of the weekly e-mail (event 35). */
+/** The outbox row type of the weekly e-mail (event 40). */
 export const STUCK_REPORT_OUTBOX_TYPE = "stuck_items_report";
 
 function isTargetValue(v: unknown): v is number | null {
@@ -183,7 +183,7 @@ export function targetFor(targets: StatusTargets, kind: StatusTargetKind, status
 }
 
 /** The targets that differ, keyed `challenge.in_review`, `solution.valid` and so on — the audit
- *  row's `before` and `after` (§50.10). */
+ *  row's `before` and `after` (§52.10). */
 export function changedStatusTargets(before: StatusTargets, after: StatusTargets): { before: Record<string, number | null>; after: Record<string, number | null> } {
   const diff = { before: {} as Record<string, number | null>, after: {} as Record<string, number | null> };
   const kinds: [StatusTargetKind, readonly string[]][] = [
@@ -211,7 +211,7 @@ export function parseTargetField(text: string): { ok: true; value: number | null
   return isTargetValue(n) ? { ok: true, value: n } : { ok: false };
 }
 
-// ── The arithmetic (§50.2) ───────────────────────────────────────────────────────────────
+// ── The arithmetic (§52.2) ───────────────────────────────────────────────────────────────
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -281,7 +281,7 @@ export function solutionWaiting(
   return { days, targetDays, daysOver: daysOverTarget(days, targetDays) };
 }
 
-// ── Reviewers (§50.3) ────────────────────────────────────────────────────────────────────
+// ── Reviewers (§52.3) ────────────────────────────────────────────────────────────────────
 
 /**
  * The reviewer rule, on resolved facts: someone who can see the item and is a platform admin or a
@@ -317,20 +317,20 @@ export function isSolutionReviewer(viewer: ViewerContext, challenge: ChallengeVi
   });
 }
 
-/** §50.6: a candidate BY ROLE for the weekly e-mail — a platform admin, a namespace admin or a
+/** §52.6: a candidate BY ROLE for the weekly e-mail — a platform admin, a namespace admin or a
  *  committee member of any namespace, or the assignee of at least one challenge in an open status. */
 export function isStuckReportCandidateByRole(roles: Pick<RoleSet, "isPlatformAdmin" | "grants">, assigneeOfOpenChallenge: boolean): boolean {
   if (roles.isPlatformAdmin || assigneeOfOpenChallenge) return true;
   return roles.grants.some((g) => g.role === "namespace_admin" || g.role === "committee");
 }
 
-/** §50.6: the profile switch is shown only while the platform switch is on and the person is a
+/** §52.6: the profile switch is shown only while the platform switch is on and the person is a
  *  candidate by role. The stored preference is kept while it is hidden. */
 export function stuckItemsPreferenceShown(input: { platformEnabled: boolean; candidateByRole: boolean }): boolean {
   return input.platformEnabled && input.candidateByRole;
 }
 
-// ── Wording (§50.5) ──────────────────────────────────────────────────────────────────────
+// ── Wording (§52.5) ──────────────────────────────────────────────────────────────────────
 
 const daysText = (n: number): string => (n === 1 ? "1 day" : `${n} days`);
 
@@ -397,7 +397,7 @@ export function overTargetItemPath(item: { type: StatusTargetKind; number: strin
 export const OVER_TARGET_TAB_PATH = "/admin/triage?tab=over-target";
 
 export const STATUS_TARGETS_COPY = {
-  // The Status targets card (§50.4).
+  // The Status targets card (§52.4).
   cardTitle: "Status targets",
   cardSubtitle: "How many days an item may wait in a status before it counts as over target. Leave a status empty and nothing in it is ever over target.",
   challengesGroup: "Challenges",
@@ -416,7 +416,7 @@ export const STATUS_TARGETS_COPY = {
   previewSent: "Preview sent to your mailbox.",
   previewEmpty: "Nothing you review is over target, so there is nothing to preview.",
   emailOff: "Your e-mail notifications are switched off on your profile.",
-  // The triage queue (§50.5).
+  // The triage queue (§52.5).
   waitingColumn: "Waiting",
   noWaitingTime: "—",
   waitingFilter: "Waiting",
@@ -439,12 +439,12 @@ export const STATUS_TARGETS_COPY = {
   emptyOverTargetFiltered: "Nothing over target matches these filters.",
   csvWaitingDays: "Waiting days",
   csvDaysOver: "Days over target",
-  // The profile preference (§50.6).
+  // The profile preference (§52.6).
   preferenceTitle: "Weekly stuck-items e-mail",
   preferenceSub: "A Monday summary of the items you review that have waited past their target.",
 } as const;
 
-// ── The weekly slot (§50.6) ──────────────────────────────────────────────────────────────
+// ── The weekly slot (§52.6) ──────────────────────────────────────────────────────────────
 
 /** The latest slot that has passed — Monday 06:00 UTC, the weekly digest's. A slot has passed from
  *  its own instant on. */
@@ -468,7 +468,7 @@ export function stuckReportSlotDue(lastSlot: Date | null, now: Date): Date | nul
   return lastSlot === null || lastSlot.getTime() < latest.getTime() ? latest : null;
 }
 
-// ── The list and the e-mail (§50.5, §50.6) ───────────────────────────────────────────────
+// ── The list and the e-mail (§52.5, §52.6) ───────────────────────────────────────────────
 
 /** One over-target item, as the Over target tab and the e-mail list it. It names no author. */
 export interface OverTargetEntry {

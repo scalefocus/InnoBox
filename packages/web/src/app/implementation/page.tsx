@@ -721,7 +721,7 @@ function BoardCard({
       <div className="impl-card-stage muted" title={fmt.dateTime(card.statusChangedAt)}>
         {card.status === "implemented" ? `Implemented on ${fmt.date(card.statusChangedAt)}` : timeInStageText(card.statusChangedAt, now)}
       </div>
-      {/* §50.5: a reviewer's chip, from the same days the text above shows. */}
+      {/* §52.5: a reviewer's chip, from the same days the text above shows. */}
       {card.status !== "implemented" && card.targetDays !== undefined && waitingDays(card.statusChangedAt, now) > card.targetDays && (
         <div className="impl-card-over">
           <OverTargetChip

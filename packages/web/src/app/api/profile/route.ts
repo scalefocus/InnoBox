@@ -33,7 +33,7 @@ async function handleGET(): Promise<Response> {
     getOwnProfile(pool, { userId: gate.user.id, roles: gate.user.roles }),
     getSurveyEnabled(pool),
     isGamificationOn(pool),
-    // §50.6: the weekly stuck-items e-mail preference, and whether the switch is shown.
+    // §52.6: the weekly stuck-items e-mail preference, and whether the switch is shown.
     getStuckItemsPreference(pool, { userId: gate.user.id, roles: gate.user.roles }),
   ]);
   if (!profile) return Response.json({ error: "profile not found" }, { status: 404 });
@@ -57,7 +57,7 @@ async function handlePATCH(req: Request): Promise<Response> {
   // §13.10: the survey opt-out, and §23.7/§23.9 the two gamification switches, travel alone or
   // beside the notification preferences.
   const { surveysEnabled, featureIdeasNamed, stuckItems, ...rest } = read.value;
-  // §50.6: the weekly stuck-items e-mail preference, likewise — accepted from anyone.
+  // §52.6: the weekly stuck-items e-mail preference, likewise — accepted from anyone.
   if (stuckItems !== undefined && typeof stuckItems !== "boolean") {
     return Response.json({ error: "stuckItems must be a boolean" }, { status: 400 });
   }

@@ -19,6 +19,8 @@ import { HypeCount } from "@/components/Hype";
 import { ReachCount } from "@/components/Affected";
 import { TopicChips, type TopicChipData } from "@/components/TopicChips";
 import { TopicFollowButton } from "@/components/TopicFollowButton";
+import { CampaignChip } from "@/components/CampaignChip";
+import type { CampaignRef } from "@innobox/shared/campaigns";
 import { cachedGet } from "@/lib/ui";
 
 interface ChallengeListItem {
@@ -32,6 +34,8 @@ interface ChallengeListItem {
   impactAreaName: string;
   /** §34.6: alphabetical; a retired one is muted but still filters. */
   topics: TopicChipData[];
+  /** §50.10: null unless the viewer can see the campaign. */
+  campaign?: CampaignRef | null;
   status: string;
   createdAt: string;
   likeCount: number;
@@ -160,10 +164,21 @@ function ChallengesGallery() {
     writeChallengesView(v);
   };
 
-  const allFilters = useMemo(() => ({ ...filters, topicId }), [filters, topicId]);
+  // §50.10: the campaign filter is the URL's too (`campaign=<id>`); an id the viewer cannot resolve
+  // is dropped by the filter row, and the gallery renders unfiltered.
+  const campaignId = params.get("campaign") ?? "";
+  const setCampaign = (id: string) => {
+    const next = new URLSearchParams(window.location.search);
+    if (id) next.set("campaign", id);
+    else next.delete("campaign");
+    const qs = next.toString();
+    router.replace(qs ? `/challenges?${qs}` : "/challenges", { scroll: false });
+  };
+  const allFilters = useMemo(() => ({ ...filters, topicId, campaignId }), [filters, topicId, campaignId]);
   const onFiltersChange = (next: GalleryFilterValues) => {
     if (next.topicId !== topicId) setTopic(next.topicId);
-    setFilters({ ...next, topicId: "" });
+    else if (next.campaignId !== campaignId) setCampaign(next.campaignId);
+    setFilters({ ...next, topicId: "", campaignId: "" });
   };
   const queryString = useMemo(() => applyGalleryFilters(new URLSearchParams({ tab, sort }), allFilters).toString(), [tab, sort, allFilters]);
 
@@ -293,6 +308,8 @@ function ChallengeCard({ challenge }: { challenge: ChallengeListItem }) {
         <span className="chip">{challenge.impactAreaName}</span>
         {/* §34.6: inside the card's own link, so the chips navigate themselves. */}
         <TopicChips topics={challenge.topics ?? []} insideLink />
+        {/* §50.10: one chip after the topics — only when the viewer can see the campaign. */}
+        <CampaignChip campaign={challenge.campaign} insideLink />
         <ChallengeStateBadges challenge={challenge} />
       </div>
       <h3>{challenge.title}</h3>

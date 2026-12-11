@@ -17,6 +17,7 @@
 import { appendAudit } from "./audit.js";
 import { notificationLinkScope, parentStatusAfterSolutionDelete, type ChallengeStatus, type SolutionStatus } from "./challenges.js";
 import { deleteAiResults } from "./ai.js";
+import { scrubPulseForDeletion } from "./namespace-pulse-db.js";
 import { CONTACT_RETENTION_DAYS } from "./public-intake.js";
 import type { DbClient, DbPool } from "./email-graph.js";
 
@@ -55,6 +56,8 @@ export interface CascadeCounts {
   /** §41.7: the challenge's "affects me too" marks, current and taken back — none for a solution
    *  purge. */
   affectedMarks: number;
+  /** §51.8: the stored namespace pulse briefs rewritten to drop the subtree. */
+  pulseBriefs: number;
 }
 
 /** Who asked for the purge and why (§10.3 audit). `manual` is Delete permanently — from the
@@ -240,6 +243,9 @@ async function deleteChildren(
   // here first lets the audit row count them).
   const affectedMarks = await client.query(`delete from challenge_affected where challenge_id = any($1::uuid[])`, [subtree.challengeIds]);
 
+  // §51.8: the namespace pulse cites items by id (no FK): stored briefs drop them, dismissals go.
+  const pulseBriefs = await scrubPulseForDeletion(client, subtree.challengeIds, subtree.solutionIds);
+
   // §12.1: no inbox item may survive pointing at an entity that no longer exists; unsent e-mail
   // about it never goes out.
   // Inbox rows carry what they are about as columns (§5, migration 0051 — a solution row carries its
@@ -269,6 +275,7 @@ async function deleteChildren(
       invitations: invitations.rowCount ?? 0,
       invitationDismissals: invitationDismissals.rowCount ?? 0,
       affectedMarks: affectedMarks.rowCount ?? 0,
+      pulseBriefs,
       notifications: inbox.rowCount ?? 0,
       outbox: outbox.rowCount ?? 0,
     },

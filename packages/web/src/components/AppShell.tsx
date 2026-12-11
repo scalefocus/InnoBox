@@ -55,6 +55,8 @@ interface MeResponse {
   agentsMenu?: boolean;
   /** §49.7: the account menu's Year in review item — null while the feature is off. */
   yearInReview?: { year: number | null } | null;
+  /** §51.5: a namespace pulse brief the caller can read exists. */
+  pulse?: { canRead: boolean; preference: boolean };
   /** §14.12: whether this tab starts the monitoring collector, and at what sample rate. */
   rum?: RumConfig | null;
 }
@@ -96,6 +98,8 @@ const BASE_NAV: NavItem[] = [
   { href: "/implementation", label: "Implementation", icon: <ImplementationIcon /> },
   // §34.6: every signed-in user; no count bubble.
   { href: "/topics", label: "Topics", icon: <TopicsIcon /> },
+  // §50.6: every signed-in user, between Topics and Leaderboard; no count bubble.
+  { href: "/campaigns", label: "Campaigns", icon: <CampaignsIcon /> },
   { href: "/leaderboard", label: "Leaderboard", icon: <TrophyIcon /> },
 ];
 
@@ -642,7 +646,7 @@ function AccountMenu({
   onGiveFeedback,
   onNotify,
 }: {
-  me: Pick<MeResponse, "user" | "gamification" | "agentsMenu" | "yearInReview"> | null;
+  me: Pick<MeResponse, "user" | "gamification" | "agentsMenu" | "yearInReview" | "roles" | "pulse"> | null;
   /** §13.10: while an offer is open, "Take the survey" leads the menu. */
   survey: SurveyOfferPayload | null;
   onTakeSurvey: () => void;
@@ -715,6 +719,14 @@ function AccountMenu({
             <Link className="user-menu-item" role="menuitem" href="/agents" data-testid="menu-ai-agents" onClick={() => setOpen(false)}>
               <AgentIcon />
               AI agents
+            </Link>
+          )}
+          {/* §51.5: a committee member has no Administration console, so the namespace pulse is
+              reached from here while they can read a brief. Admins use the console card. */}
+          {me?.pulse?.canRead === true && !me.roles.platformAdmin && me.roles.namespaceAdmin.length === 0 && (
+            <Link className="user-menu-item" role="menuitem" href="/admin/pulse" data-testid="menu-namespace-pulse" onClick={() => setOpen(false)}>
+              <PulseIcon />
+              Namespace pulse
             </Link>
           )}
           <Link className="user-menu-item" role="menuitem" href="/whats-new" onClick={() => setOpen(false)}>
@@ -894,6 +906,17 @@ function TopicsIcon() {
   );
 }
 
+function CampaignsIcon() {
+  // A megaphone — "a call for challenges on one theme" (§50). Outline, rounded, monochrome (SF icon rule).
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 10v4a1 1 0 0 0 1 1h3l8 4.5V4.5L8 9H5a1 1 0 0 0-1 1Z" />
+      <path d="M8 15l1.2 4.2a1 1 0 0 0 1 .8h1.3" />
+      <path d="M19.5 9.5a3.5 3.5 0 0 1 0 5" />
+    </svg>
+  );
+}
+
 function TrophyIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -975,6 +998,14 @@ function AgentIcon() {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <rect x="5" y="8" width="14" height="11" rx="2.5" />
       <path d="M12 4v4M9.5 13h.01M14.5 13h.01M9.5 16.5h5M3 12.5v2.5M21 12.5v2.5" />
+    </svg>
+  );
+}
+
+function PulseIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
     </svg>
   );
 }

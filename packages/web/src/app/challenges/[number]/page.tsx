@@ -35,6 +35,9 @@ import { AFFECTED_ESTIMATE_HINT, AFFECTED_HEADCOUNT_MAX, AFFECTED_HEADCOUNT_MIN,
 import { invalidateApi } from "@/lib/ui";
 import { TopicChips } from "@/components/TopicChips";
 import { TopicPicker, useActiveTopics, type TopicTag } from "@/components/TopicPicker";
+import { CampaignChip } from "@/components/CampaignChip";
+import type { CampaignRef } from "@innobox/shared/campaigns";
+import { adminCampaignChoices, campaignOptionLabel, eligiblePickable, type ListedCampaign, type PickableCampaign } from "@/lib/campaigns-client";
 import { TeamBubbles } from "@/components/TeamByline";
 import { ANONYMOUS_NO_COAUTHORS_HINT, CoAuthorPicker, TeamFullNames, TeamPanel, type TeamMember } from "@/components/TeamPanel";
 import type { UserResult } from "@/components/UserResultButton";
@@ -94,7 +97,7 @@ interface SolutionItem extends Partial<HypeFields>, ImpactFields {
   authors?: TeamMember[];
   isMine: boolean;
   status: string;
-  /** §50.10: the waiting time — sent to a reviewer of the solution only, while it has one. */
+  /** §52.10: the waiting time — sent to a reviewer of the solution only, while it has one. */
   waiting?: Waiting;
   statusChangedAt?: string;
   createdAt: string;
@@ -143,12 +146,18 @@ interface ChallengeDetail extends Partial<HypeFields>, AffectedBlock {
   topics: TopicTag[];
   /** §34.3: the challenge's namespace admins and platform admins — curation, any status. */
   canEditTopics: boolean;
+  /** §50.10: the challenge's campaign — null unless the viewer can see it. */
+  campaign?: CampaignRef | null;
+  /** §50.4 Edit campaign: the challenge's namespace admins and platform admins — curation. */
+  canEditCampaign?: boolean;
+  /** §50.4: the author's edit form carries the Campaign field. */
+  canAuthorChangeCampaign?: boolean;
   clientName: string | null;
   visibility: "org" | "namespace" | "people";
   /** §4.3: the access list of a `people` challenge — sent to its admins only, null otherwise. */
   access: AccessEntryView[] | null;
   status: string;
-  /** §50.10: the waiting time — sent to a reviewer of the challenge only, while it has one. */
+  /** §52.10: the waiting time — sent to a reviewer of the challenge only, while it has one. */
   waiting?: Waiting;
   statusChangedAt?: string;
   createdAt: string;
@@ -650,7 +659,7 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
           </>
         )}
       </div>
-      {/* §50.5: a reviewer's waiting line under the solution's status. */}
+      {/* §52.5: a reviewer's waiting line under the solution's status. */}
       {s.waiting && (
         <div style={{ marginTop: 6 }}>
           <WaitingLine waiting={s.waiting} statusChangedAt={s.statusChangedAt} kind="solution" status={s.status} />
@@ -822,7 +831,7 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
             {challenge.visibility === "org" ? "Organization-wide" : challenge.visibility === "namespace" ? "Namespace-only" : PEOPLE_VISIBILITY_LABEL}
           </span>
         </div>
-        {/* §50.5: a reviewer's waiting line under the challenge's status. */}
+        {/* §52.5: a reviewer's waiting line under the challenge's status. */}
         {challenge.waiting && (
           <div style={{ marginTop: 8 }}>
             <WaitingLine waiting={challenge.waiting} statusChangedAt={challenge.statusChangedAt} kind="challenge" status={challenge.status} />
@@ -830,6 +839,8 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
         )}
         {/* §34.6: keyed on the server's topics, so a re-read resets any local edit state. */}
         <ChallengeTopicsRow key={(challenge.topics ?? []).map((t) => t.id).join(",")} challenge={challenge} onSaved={onChanged} />
+        {/* §50.10: the Campaign row under Topics, keyed so a re-read resets any local edit state. */}
+        <ChallengeCampaignRow key={challenge.campaign?.id ?? "none"} challenge={challenge} onSaved={onChanged} />
         {/* §42.5: on an original, the duplicates the viewer can see. */}
         <AlsoRaisedAs duplicates={challenge.duplicates ?? []} />
       </div>
@@ -1674,6 +1685,127 @@ function ChallengeTopicsRow({ challenge, onSaved }: { challenge: ChallengeDetail
   );
 }
 
+// §50.4/§50.10: the detail page's Campaign row — the chip, then, for the challenge's namespace admins
+// and platform admins, Edit campaign: *No campaign*, every running campaign the challenge is eligible
+// for, and every closed one during whose run it was created — never a scheduled one. The choices are
+// read from GET /api/campaigns when the editor opens; the server re-checks the pick. Saved through
+// PUT /api/challenges/:number/campaign — curation, not a content edit. Absent when the viewer sees
+// no campaign on the challenge and may not edit it; the read-only trashed view has no editor.
+function ChallengeCampaignRow({ challenge, onSaved }: { challenge: ChallengeDetail; onSaved: () => Promise<void> }) {
+  const campaign = challenge.campaign ?? null;
+  const canEdit = challenge.canEditCampaign === true && !challenge.trashed;
+  const [editing, setEditing] = useState(false);
+  const [choices, setChoices] = useState<ListedCampaign[] | null>(null);
+  const [draft, setDraft] = useState(campaign?.id ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!campaign && !canEdit) return null;
+
+  const open = async () => {
+    setDraft(campaign?.id ?? "");
+    setError(null);
+    setEditing(true);
+    setChoices(null);
+    try {
+      const created = new Date(challenge.createdAt).getTime();
+      const all: ListedCampaign[] = [];
+      let cursor: string | null = null;
+      // Closed campaigns arrive most recently closed first: once one ended before the challenge was
+      // created, no later page can hold one it was created during.
+      for (let page = 0; page < 20; page++) {
+        const res: Response = await fetch(`/api/campaigns${cursor !== null ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { headers: { accept: "application/json" } });
+        const json = await readJson(res);
+        if (!res.ok) throw new Error(json.error ?? "Could not load the campaigns");
+        const closed = (json.closed as { items: ListedCampaign[]; nextCursor: string | number | null } | undefined) ?? { items: [], nextCursor: null };
+        if (page === 0) all.push(...((json.running as ListedCampaign[]) ?? []));
+        all.push(...closed.items);
+        const last = closed.items[closed.items.length - 1];
+        if (closed.nextCursor === null || !last || new Date(last.endsAt).getTime() <= created) break;
+        cursor = String(closed.nextCursor);
+      }
+      setChoices(adminCampaignChoices(all, { namespaceId: challenge.namespaceId, createdAt: challenge.createdAt }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load the campaigns");
+      setChoices([]);
+    }
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/challenges/${challenge.number.replace("CH-", "")}/campaign`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ campaignId: draft === "" ? null : draft }),
+      });
+      const json = await readJson(res);
+      if (!res.ok) throw new Error(json.error ?? "Could not save the campaign");
+      setEditing(false);
+      await onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the campaign");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // The current campaign stays offered even when it is no longer a valid new pick (a closed one).
+  const options = choices ?? [];
+  const currentMissing = campaign && !options.some((c) => c.id === campaign.id);
+
+  return (
+    <div className="ch-topics ch-campaign">
+      <span className="ch-topics-label">Campaign</span>
+      {!editing && (
+        <>
+          {campaign ? <CampaignChip campaign={campaign} /> : <span className="muted ch-topics-none">No campaign</span>}
+          {canEdit && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void open()}>
+              Edit campaign
+            </button>
+          )}
+        </>
+      )}
+      {editing && (
+        <div className="ch-topics-edit">
+          <select
+            className="field"
+            style={{ width: "100%" }}
+            aria-label="Campaign"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            disabled={saving || choices === null}
+          >
+            <option value="">No campaign</option>
+            {currentMissing && <option value={campaign!.id}>{campaign!.title}</option>}
+            {options.map((c) => (
+              <option key={c.id} value={c.id}>
+                {campaignOptionLabel(c)}
+                {c.state === "closed" ? " (closed)" : ""}
+              </option>
+            ))}
+          </select>
+          {choices === null && <div className="sub" style={{ marginTop: 4 }}>Loading campaigns…</div>}
+          {error && (
+            <div className="tag-error" role="alert">
+              {error}
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <button type="button" className="btn btn-primary btn-sm" disabled={saving || choices === null || draft === (campaign?.id ?? "")} onClick={save}>
+              {saving ? "Saving…" : "Save campaign"}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The picker with the active topics loaded — mounted only while editing, so a reader who never
  *  edits never fetches the list. */
 function ActiveTopicPicker(props: { id: string; value: TopicTag[]; onChange: (next: TopicTag[]) => void; disabled: boolean }) {
@@ -1703,6 +1835,21 @@ function ChallengeEditForm({
   // §34.3: topics are an editable field like impact area; the same picker as on submit.
   const [topics, setTopics] = useState<TopicTag[]>(challenge.topics ?? []);
   const topicOptions = useActiveTopics();
+  // §50.4: while the challenge has no campaign or its campaign still runs, the author may pick
+  // another running one or none; once it has closed it shows as plain text; an author who cannot
+  // see it has no field, and the save leaves it as it is (the field is then never sent).
+  const initialCampaignId = challenge.campaign?.id ?? "";
+  const [campaignId, setCampaignId] = useState(initialCampaignId);
+  const [pickable, setPickable] = useState<PickableCampaign[]>([]);
+  const authorCampaign = challenge.canAuthorChangeCampaign === true;
+  useEffect(() => {
+    if (!authorCampaign) return;
+    fetch("/api/campaigns/options", { headers: { accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : { pickable: [] }))
+      .then((j: { pickable?: PickableCampaign[] }) => setPickable(Array.isArray(j.pickable) ? j.pickable : []))
+      .catch(() => {});
+  }, [authorCampaign]);
+  const campaignChoices = eligiblePickable(pickable, challenge.namespaceId);
   // §41.2: the authors' estimate — empty means "not given".
   const [estimate, setEstimate] = useState(challenge.affectedEstimate === null ? "" : String(challenge.affectedEstimate));
   const [submitting, setSubmitting] = useState(false);
@@ -1731,6 +1878,8 @@ function ChallengeEditForm({
           impactAreaId,
           clientName: isClient ? clientName : null,
           topicIds: topics.map((t) => t.id),
+          // §50.4: absent leaves the campaign as it is; null clears it.
+          ...(authorCampaign && campaignId !== initialCampaignId ? { campaignId: campaignId === "" ? null : campaignId } : {}),
           affectedEstimate: estimate.trim() === "" ? null : Number(estimate),
           baseEditedAt: challenge.editedAt,
         }),
@@ -1770,6 +1919,30 @@ function ChallengeEditForm({
             Topics
           </label>
           <TopicPicker id="challenge-edit-topics" value={topics} onChange={setTopics} options={topicOptions} disabled={submitting} />
+        </>
+      )}
+      {authorCampaign && (campaignChoices.length > 0 || initialCampaignId !== "") && (
+        <>
+          <label style={EDIT_LABEL} htmlFor="challenge-edit-campaign">
+            Campaign
+          </label>
+          <select id="challenge-edit-campaign" className="field" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} disabled={submitting}>
+            <option value="">No campaign</option>
+            {challenge.campaign && !campaignChoices.some((c) => c.id === challenge.campaign!.id) && <option value={challenge.campaign.id}>{challenge.campaign.title}</option>}
+            {campaignChoices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {campaignOptionLabel(c)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {!authorCampaign && challenge.campaign && (
+        <>
+          <span style={EDIT_LABEL}>Campaign</span>
+          <span className="sub" data-testid="challenge-edit-campaign-fixed">
+            {challenge.campaign.title}
+          </span>
         </>
       )}
       <label style={EDIT_LABEL} htmlFor="challenge-edit-affected">

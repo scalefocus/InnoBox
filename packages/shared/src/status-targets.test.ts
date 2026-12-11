@@ -1,4 +1,4 @@
-// Unit tests for stuck-item alerts (INNOBOX_SPEC.md §50): the arithmetic at its edges, the open
+// Unit tests for stuck-item alerts (INNOBOX_SPEC.md §52): the arithmetic at its edges, the open
 // statuses, the valid-challenge rule, the reviewer rule for every role, target validation, the
 // defaults, every wording, the weekly slot and watermark, and the e-mail. The rows, the settings and
 // the job are integration-tested.
