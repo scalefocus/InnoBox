@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isChallengeStatus } from "@innobox/shared";
-import { parseBulkAssignBody, parseBulkStatusBody, parseBulkTopicBody, parseTriageFilters, parseTriagePagination } from "./validation.js";
+import { parseBulkAssignBody, parseBulkCampaignBody, parseBulkStatusBody, parseBulkTopicBody, parseTriageFilters, parseTriagePagination } from "./validation.js";
 import { TRIAGE_SORTS, triageOrderBy } from "./store.js";
 
 test("parseTriageFilters: empty query yields no filters", () => {
@@ -110,6 +110,30 @@ test("parseBulkAssignBody: rejects a non-uuid assigneeUserId", () => {
 test("parseBulkAssignBody: rejects an array over the 500-item cap (DoS guard)", () => {
   const numbers = Array.from({ length: 501 }, (_, i) => String(i));
   assert.equal(parseBulkAssignBody({ numbers, assigneeUserId: null }).ok, false);
+});
+
+test("parseTriageFilters: the §50.10 campaign filter — a campaign id or 'none'", () => {
+  const id = "4b0c8a3e-2f1d-4c6b-9a7e-1d2c3b4a5f60";
+  assert.deepEqual(parseTriageFilters(new URLSearchParams(`campaign=${id.toUpperCase()}`)), { ok: true, value: { campaignId: id } });
+  assert.deepEqual(parseTriageFilters(new URLSearchParams("campaign=none")), { ok: true, value: { campaignId: "none" } });
+  assert.equal(parseTriageFilters(new URLSearchParams("campaign=cloud")).ok, false);
+});
+
+test("parseBulkCampaignBody: add needs a campaign id; remove takes none", () => {
+  const id = "4b0c8a3e-2f1d-4c6b-9a7e-1d2c3b4a5f60";
+  assert.deepEqual(parseBulkCampaignBody({ numbers: ["CH-12", "13"], action: "add", campaignId: id.toUpperCase() }), {
+    ok: true,
+    value: { numbers: ["12", "13"], action: "add", campaignId: id },
+  });
+  assert.deepEqual(parseBulkCampaignBody({ numbers: ["ch-7"], action: "remove" }), { ok: true, value: { numbers: ["7"], action: "remove", campaignId: null } });
+  // A campaign id beside a remove is ignored: removing takes each challenge out of its campaign.
+  assert.deepEqual(parseBulkCampaignBody({ numbers: ["7"], action: "remove", campaignId: id }), { ok: true, value: { numbers: ["7"], action: "remove", campaignId: null } });
+  assert.equal(parseBulkCampaignBody({ numbers: ["12"], action: "add" }).ok, false);
+  assert.equal(parseBulkCampaignBody({ numbers: ["12"], action: "add", campaignId: "cloud" }).ok, false);
+  assert.equal(parseBulkCampaignBody({ numbers: ["12"], action: "remove", campaignId: 5 }).ok, false);
+  assert.equal(parseBulkCampaignBody({ numbers: [], action: "add", campaignId: id }).ok, false);
+  assert.equal(parseBulkCampaignBody({ numbers: ["12"], action: "toggle", campaignId: id }).ok, false);
+  assert.equal(parseBulkCampaignBody({ numbers: Array.from({ length: 501 }, (_, i) => String(i + 1)), action: "remove" }).ok, false);
 });
 
 test("triageOrderBy: reach then newest; people then reach then newest; newest by default (§41.5)", () => {

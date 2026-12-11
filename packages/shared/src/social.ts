@@ -142,6 +142,16 @@ export const NOTIFICATION_TYPES = [
   // worker's daily announcement job. Immediate, never digested, not mutable; names no item and no
   // number.
   "year_in_review",
+  // §12.1 events 35 / 36 / 38 / §50.9: a campaign launched, closes soon, or closed with results —
+  // written once per campaign by the worker's campaign sweep; follower-type (digestable). 35 and 36
+  // are muted by the Campaign announcements preference; 38 has none. Rows carry the campaign in
+  // `notifications.campaign_id` for the read-time gate.
+  "campaign_launched",
+  "campaign_closing",
+  "campaign_results",
+  // §12.1 event 37 / §50.9: a challenge in a campaign the recipient follows opened for solutions —
+  // the campaign twin of event 18, sharing its `topic_notices` marker; digestable.
+  "campaign_challenge",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

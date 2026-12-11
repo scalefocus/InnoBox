@@ -122,6 +122,10 @@
       "types": "./dist/topics.d.ts",
       "default": "./dist/topics.js"
     },
+    "./campaigns": {
+      "types": "./dist/campaigns.d.ts",
+      "default": "./dist/campaigns.js"
+    },
     "./coauthors": {
       "types": "./dist/coauthors.d.ts",
       "default": "./dist/coauthors.js"

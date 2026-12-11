@@ -112,6 +112,10 @@ export * from "./hype.js";
 // §34 topics: the field limits, the tagging rules, the bulk outcomes and the event-18 copy
 // (client-safe, also at `@innobox/shared/topics`).
 export * from "./topics.js";
+// §50 campaigns: the field and date rules, the state, the cap, visibility, eligibility, the
+// results rules, the notice copy and the closing-note prompt (client-safe, also at
+// `@innobox/shared/campaigns`).
+export * from "./campaigns.js";
 // §39 co-authors: the team cap, the joining window, the team-change decision, the masked team and
 // its compact and text forms (client-safe, also at `@innobox/shared/coauthors`).
 export * from "./coauthors.js";
