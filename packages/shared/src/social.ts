@@ -152,6 +152,10 @@ export const NOTIFICATION_TYPES = [
   // §12.1 event 37 / §50.9: a challenge in a campaign the recipient follows opened for solutions —
   // the campaign twin of event 18, sharing its `topic_notices` marker; digestable.
   "campaign_challenge",
+  // §12.1 event 39 / §51.7: this week's namespace pulse is ready — the namespace admins and committee
+  // members who see at least one entry, one combined row per person per week. Immediate, never
+  // digested, muted by the Namespace pulse preference. Written by the worker; names no item.
+  "pulse_ready",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

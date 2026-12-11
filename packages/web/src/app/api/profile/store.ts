@@ -114,11 +114,12 @@ export async function getOwnProfile(pool: Pool, viewer: Viewer): Promise<OwnProf
     notify_invitations: boolean;
     notify_mentions: boolean;
     notify_campaigns: boolean;
+    notify_pulse: boolean;
     surveys_enabled: boolean;
     feature_ideas_named: boolean;
   }>(
     `select id, display_name, email, department, job_title, office_location, email_notifications_enabled, email_delivery,
-            notify_followed_comments, notify_followed_status, notify_followed_solutions, notify_invitations, notify_mentions, notify_campaigns,
+            notify_followed_comments, notify_followed_status, notify_followed_solutions, notify_invitations, notify_mentions, notify_campaigns, notify_pulse,
             surveys_enabled, feature_ideas_named
        from users where id = $1`,
     [userId],
@@ -215,6 +216,7 @@ export async function getOwnProfile(pool: Pool, viewer: Viewer): Promise<OwnProf
       invitations: userRow.notify_invitations, // §40.6
       mentions: userRow.notify_mentions, // §43.6
       campaigns: userRow.notify_campaigns, // §50.9
+      pulse: userRow.notify_pulse, // §51.7
     },
     surveysEnabled: userRow.surveys_enabled,
     featureIdeasNamed: userRow.feature_ideas_named,

@@ -14,6 +14,7 @@ import {
   buildSmtpEnv,
   encryptionKeysStartupCheck,
   parseEmailTokenKey,
+  prunePulseBriefs,
   publicBaseUrl,
   publicBaseUrlStartupViolation,
   sweepOauth,
@@ -47,6 +48,7 @@ import { createScimEventRecorder, trimSystemEvents } from "./system-log/record.j
 import { runSystemLogAlertSweep } from "./system-log/alert.js";
 import { startWebhookSweeps } from "./webhooks/deliver.js";
 import { startTriageAssistSweeps } from "./ai/triage.js";
+import { startPulseSweeps } from "./ai/pulse.js";
 import { runGamificationBackfill } from "./gamification/backfill.js";
 import { TRASH_PURGE_INTERVAL_MS, runTrashPurgeSweep } from "./trash/purge.js";
 import { YEAR_IN_REVIEW_CHECK_MS, createDailyAnnouncer } from "./year-in-review/announce.js";
@@ -178,6 +180,7 @@ let campaignInterval: NodeJS.Timeout | null = null;
 let yearInReviewInterval: NodeJS.Timeout | null = null;
 let stopWebhookSweeps: (() => void) | null = null;
 let stopTriageAssistSweeps: (() => void) | null = null;
+let stopPulseSweeps: (() => void) | null = null;
 
 const leaderElection = startLeaderElection(dbUrl, {
   lockKey: WORKER_LEADER_LOCK_KEY,
@@ -240,6 +243,13 @@ const leaderElection = startLeaderElection(dbUrl, {
         if (pruned) console.log(JSON.stringify({ level: "info", msg: "ai usage prune", pruned }));
       } catch (err) {
         console.error(JSON.stringify({ level: "error", msg: "ai usage prune failed", error: String(err) }));
+      }
+      // §51.8 retention: each namespace keeps its 12 newest pulse briefs. Pure DB work.
+      try {
+        const pruned = await prunePulseBriefs(pool);
+        if (pruned) console.log(JSON.stringify({ level: "info", msg: "namespace pulse prune", pruned }));
+      } catch (err) {
+        console.error(JSON.stringify({ level: "error", msg: "namespace pulse prune failed", error: String(err) }));
       }
       // §24.8 public submissions: unconfirmed rows go after 7 days, contact details 90 days after the
       // decline or the challenge's close. Pure DB work — it runs whether or not the form is on.
@@ -352,7 +362,7 @@ const leaderElection = startLeaderElection(dbUrl, {
     // helper client is rebuilt per sweep so AI_TOKEN_ENC_KEY (and AI_ALLOWED_PRIVATE_HOSTS, §22.2)
     // is read like every other key; ignored allowlist entries are warned about once, here.
     warnAiAllowedPrivateHosts();
-    stopTriageAssistSweeps = startTriageAssistSweeps(pool, () =>
+    const workerAi = () =>
       createAiClient({
         db: pool,
         key: parseAiKey(process.env.AI_TOKEN_ENC_KEY),
@@ -361,8 +371,11 @@ const leaderElection = startLeaderElection(dbUrl, {
           allowLocalhost: aiLocalhostAllowed(process.env.NODE_ENV),
           allowedPrivateHosts: aiAllowedPrivateHosts(process.env.AI_ALLOWED_PRIVATE_HOSTS).hosts,
         },
-      }),
-    );
+      });
+    stopTriageAssistSweeps = startTriageAssistSweeps(pool, workerAi);
+    // §51.6 namespace pulse (every five minutes): the Monday run once per week, then event 39, and the
+    // hourly AI back-fill — idle unless its switch is on and AI is available.
+    stopPulseSweeps = startPulseSweeps(pool, workerAi, () => process.env.INNOBOX_BOOTSTRAP_ADMIN_GROUP || null);
 
     // Notification dispatch sweep (§12): frequent, since delivery is immediate unless the
     // recipient chose a digest. Transport availability (Graph via the separate e-mail app
@@ -525,6 +538,8 @@ const leaderElection = startLeaderElection(dbUrl, {
     stopWebhookSweeps = null;
     stopTriageAssistSweeps?.();
     stopTriageAssistSweeps = null;
+    stopPulseSweeps?.();
+    stopPulseSweeps = null;
     console.log(JSON.stringify({ level: "info", msg: "lost leader lock" }));
   },
 });
@@ -543,6 +558,7 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
     if (yearInReviewInterval) clearInterval(yearInReviewInterval);
     stopWebhookSweeps?.();
     stopTriageAssistSweeps?.();
+    stopPulseSweeps?.();
     await leaderElection.stop();
     await pool.end();
     server.close(() => process.exit(0));

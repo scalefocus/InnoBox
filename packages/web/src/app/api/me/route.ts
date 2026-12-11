@@ -12,6 +12,9 @@ import { pool } from "@/lib/db";
 import { getDateFormat } from "@/app/api/admin/settings/store";
 import { getAiDisplayNameSetting } from "@/app/api/admin/ai/store";
 import { boardHasActiveMember } from "@/app/api/admin/innovation-board/store";
+import { canReadAnyPulse, hasPulseRole } from "@/app/api/pulse/store";
+import { pulseEffective } from "@innobox/shared";
+import { webAi } from "@/lib/ai";
 import { aiDisplayName } from "@innobox/shared/ai";
 import { APP_VERSION } from "@innobox/shared/version";
 import { markQuickStartSeen, markWhatsNewSeen } from "./store";
@@ -30,7 +33,8 @@ async function handleGET(): Promise<Response> {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "unauthenticated" }, { status: 401 });
 
-  const [dateFormat, aiName, openSurvey, selfSurvey, bugReports, gamification, achievements, mcp, connected, hypeOn, rum, boardActive, yearInReview] = await Promise.all([
+  const pulseRole = hasPulseRole(user.roles);
+  const [dateFormat, aiName, openSurvey, selfSurvey, bugReports, gamification, achievements, mcp, connected, hypeOn, rum, boardActive, yearInReview, pulseRead, pulseOn] = await Promise.all([
     getDateFormat(pool),
     getAiDisplayNameSetting(pool),
     readOpenSurvey(pool, user.id),
@@ -44,6 +48,8 @@ async function handleGET(): Promise<Response> {
     getRumSettings(pool),
     boardHasActiveMember(pool),
     meYearInReview(pool, user.id),
+    canReadAnyPulse(pool, user.roles),
+    pulseRole ? pulseEffective(pool, webAi()) : Promise.resolve(false),
   ]);
   // §26.11: the hype button's initial budget — null while hype is off.
   const hype = hypeOn ? { enabled: true, hypesLeft: (await viewerHypeBudget(pool, user.id)).hypesLeft } : null;
@@ -94,6 +100,9 @@ async function handleGET(): Promise<Response> {
     // §49.7: the account menu's Year in review item — null while the feature is off, else the
     // caller's latest year (null while they have none).
     yearInReview,
+    // §51.5: the console card and the account-menu item (a brief the caller can read exists), and
+    // §51.7 the profile's Namespace pulse toggle (an admin or committee role while the pulse is on).
+    pulse: { canRead: pulseRead, preference: pulseRole && pulseOn },
   });
 }
 

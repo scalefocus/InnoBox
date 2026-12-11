@@ -16,6 +16,9 @@ export * from "./email-template.js";
 // Phase 1 identity (ENTRA_AUTH_SPEC.md §5): layer-3 RBAC resolution and the shared
 // append-only audit writer (packages/web/src/lib/audit.ts re-exports the latter).
 export * from "./rbac.js";
+export * from "./role-resolution-db.js";
+export * from "./namespace-pulse.js";
+export * from "./namespace-pulse-db.js";
 export * from "./audit.js";
 
 // Phase 2 first slice (INNOBOX_SPEC.md §13.1): challenge/solution status vocab,

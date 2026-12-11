@@ -146,6 +146,7 @@ export const RUM_ROUTES: readonly { template: string; name: string }[] = [
   { template: "/admin/public-submissions", name: "Public submissions" },
   { template: "/admin/feature-ideas", name: "Feature ideas" },
   { template: "/admin/monitoring", name: "Real user monitoring" },
+  { template: "/admin/pulse", name: "Namespace pulse" },
 ];
 
 /** Pages deliberately outside the registry: unauthenticated surfaces that carry no collector. */

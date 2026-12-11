@@ -296,6 +296,7 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
               notify_invitations = default,    -- §40.6
               notify_mentions = default,       -- §43.6
               notify_campaigns = default,      -- §50.9 Campaign announcements
+              notify_pulse = default,          -- §51.8
               -- §13.10: the per-user survey state goes too. Responses are untouched — they
               -- reference no one, so there is nothing of this user in them to erase.
               surveys_enabled = default,
@@ -376,6 +377,9 @@ export async function scrubUser(pool: Pool, adminUserId: string, userId: string,
     // and is told nothing — and the entries they added as an admin lose who added them.
     const board = await client.query(`delete from innovation_board_members where user_id = $1`, [userId]);
     await client.query(`update innovation_board_members set added_by = null where added_by = $1`, [userId]);
+    // §51.8: the pulse keeps its dismissals and briefs, but loses who dismissed or regenerated them.
+    await client.query(`update pulse_dismissed_pairs set dismissed_by = null where dismissed_by = $1`, [userId]);
+    await client.query(`update pulse_briefs set regenerated_by = null where regenerated_by = $1`, [userId]);
     // §25.13: the person's AI agent grants are revoked (audited, reason "erased") and deleted —
     // their tokens and pending authorizations cascade. mcp_client_name is not personal data.
     await eraseUserGrants(client, userId, adminUserId);

@@ -39,6 +39,7 @@ const PLATFORM_STATE_SPECS = [
   "hype.spec.ts",
   "innovation-board.spec.ts",
   "invite-solver.spec.ts",
+  "namespace-pulse.spec.ts", // switches the namespace pulse AI task on and off
   "public-submissions.spec.ts",
   "survey.spec.ts",
   "topics.spec.ts",
