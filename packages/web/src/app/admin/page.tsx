@@ -72,7 +72,7 @@ const ROLE_LABEL: Record<Role, string> = {
 };
 
 
-/** §49.5: the console's Triage queue card. Its "12 over target" line is the Over target tab's
+/** §50.5: the console's Triage queue card. Its "12 over target" line is the Over target tab's
  *  unfiltered count for the viewer, read when the console loads (never on the pulse), and is absent
  *  at zero. Two links, never one inside the other. */
 function TriageQueueCard() {

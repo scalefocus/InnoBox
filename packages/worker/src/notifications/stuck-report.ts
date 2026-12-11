@@ -1,4 +1,4 @@
-// The weekly stuck-items e-mail (INNOBOX_SPEC.md §49.6, §12.1 event 34). Two halves, both run by the
+// The weekly stuck-items e-mail (INNOBOX_SPEC.md §50.6, §12.1 event 35). Two halves, both run by the
 // leader in the notification loop after the digest job:
 //
 //  - the JOB: while the platform switch is on and the watermark is earlier than the latest Monday
@@ -49,7 +49,7 @@ export interface StuckReportJobResult {
   transport: boolean;
 }
 
-/** The weekly job (§49.6). Idempotent per slot: the watermark is read and advanced under a lock, in
+/** The weekly job (§50.6). Idempotent per slot: the watermark is read and advanced under a lock, in
  *  the same transaction as the rows. */
 export async function runStuckReportJob(
   pool: Pool,
@@ -76,7 +76,7 @@ export async function runStuckReportJob(
     const rows = opts.transportAvailable ? await insertStuckReportRows(client, slot, opts.bootstrapAdminGroup) : 0;
     await client.query(UPSERT_SETTING_SQL, [STUCK_REPORT_LAST_SLOT_KEY, JSON.stringify(slot.toISOString()), null]);
     await client.query("commit");
-    // §49.10: one structured line per slot — counts only, no names.
+    // §50.10: one structured line per slot — counts only, no names.
     log("info", "stuck-items report", { slot: slot.toISOString(), rows, transport: opts.transportAvailable });
     return { slot: slot.toISOString(), rows, transport: opts.transportAvailable };
   } catch (err) {

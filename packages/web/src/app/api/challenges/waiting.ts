@@ -1,5 +1,5 @@
-// The detail page's waiting times (INNOBOX_SPEC.md §49.5, §49.10): `waiting` on the challenge and on
-// each solution, for a reviewer of that item (§49.3) and only while it has a waiting time. Everyone
+// The detail page's waiting times (INNOBOX_SPEC.md §50.5, §50.10): `waiting` on the challenge and on
+// each solution, for a reviewer of that item (§50.3) and only while it has a waiting time. Everyone
 // else gets the payload exactly as before — the fields are absent, never null, so nothing says a
 // target exists or who reviews the item. Runs after the store has already decided the viewer can
 // open the challenge. Imports stay relative so the gated dbtest can run under the node runner.

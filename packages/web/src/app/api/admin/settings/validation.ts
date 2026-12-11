@@ -3,7 +3,7 @@ import { isDateFormat, isSupportedCurrency, parseStatusTargets, validatePrivacyN
 import type { AttachmentLimits } from "./store";
 import { parseFeaturedLimit } from "../../challenges/featured-rules";
 
-/** `httpStatus` 422 marks a well-formed request whose values the settings refuse (§49.10). */
+/** `httpStatus` 422 marks a well-formed request whose values the settings refuse (§50.10). */
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string; httpStatus?: 422 };
 
 function fail(error: string): { ok: false; error: string } {
@@ -23,6 +23,8 @@ export interface SettingsPatch {
   gamificationEnabled?: boolean;
   /** §26.8 the hype switch. */
   hypeEnabled?: boolean;
+  /** §49.9 the year in review switch. */
+  yearInReviewEnabled?: boolean;
   /** §38.11 the feature-ideas switch. */
   featureIdeasEnabled?: boolean;
   /** §48.10 the impact tracking switch. */
@@ -31,9 +33,9 @@ export interface SettingsPatch {
   impactCurrency?: string;
   /** §24.2 the public submissions card: the switch and/or the privacy notice. */
   publicSubmissions?: { enabled?: boolean; privacyNotice?: string };
-  /** §49.4 the status targets — the whole set. */
+  /** §50.4 the status targets — the whole set. */
   statusTargets?: StatusTargets;
-  /** §49.4 the weekly stuck-items e-mail switch. */
+  /** §50.4 the weekly stuck-items e-mail switch. */
   stuckReportEnabled?: boolean;
 }
 
@@ -109,6 +111,11 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.hypeEnabled = rec.hypeEnabled;
   }
 
+  if (rec.yearInReviewEnabled !== undefined) {
+    if (typeof rec.yearInReviewEnabled !== "boolean") return fail("yearInReviewEnabled must be a boolean");
+    value.yearInReviewEnabled = rec.yearInReviewEnabled;
+  }
+
   if (rec.featureIdeasEnabled !== undefined) {
     if (typeof rec.featureIdeasEnabled !== "boolean") return fail("featureIdeasEnabled must be a boolean");
     value.featureIdeasEnabled = rec.featureIdeasEnabled;
@@ -161,6 +168,7 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.bugReportsEnabled === undefined &&
     value.gamificationEnabled === undefined &&
     value.hypeEnabled === undefined &&
+    value.yearInReviewEnabled === undefined &&
     value.featureIdeasEnabled === undefined &&
     value.impactEnabled === undefined &&
     value.impactCurrency === undefined &&
@@ -169,7 +177,7 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.stuckReportEnabled === undefined
   ) {
     return fail(
-      "request must include at least one of: dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, featureIdeasEnabled, impactEnabled, impactCurrency, publicSubmissions, statusTargets, stuckReportEnabled",
+      "request must include at least one of: dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, yearInReviewEnabled, featureIdeasEnabled, impactEnabled, impactCurrency, publicSubmissions, statusTargets, stuckReportEnabled",
     );
   }
 

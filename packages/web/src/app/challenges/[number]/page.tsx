@@ -94,7 +94,7 @@ interface SolutionItem extends Partial<HypeFields>, ImpactFields {
   authors?: TeamMember[];
   isMine: boolean;
   status: string;
-  /** §49.10: the waiting time — sent to a reviewer of the solution only, while it has one. */
+  /** §50.10: the waiting time — sent to a reviewer of the solution only, while it has one. */
   waiting?: Waiting;
   statusChangedAt?: string;
   createdAt: string;
@@ -148,7 +148,7 @@ interface ChallengeDetail extends Partial<HypeFields>, AffectedBlock {
   /** §4.3: the access list of a `people` challenge — sent to its admins only, null otherwise. */
   access: AccessEntryView[] | null;
   status: string;
-  /** §49.10: the waiting time — sent to a reviewer of the challenge only, while it has one. */
+  /** §50.10: the waiting time — sent to a reviewer of the challenge only, while it has one. */
   waiting?: Waiting;
   statusChangedAt?: string;
   createdAt: string;
@@ -650,7 +650,7 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
           </>
         )}
       </div>
-      {/* §49.5: a reviewer's waiting line under the solution's status. */}
+      {/* §50.5: a reviewer's waiting line under the solution's status. */}
       {s.waiting && (
         <div style={{ marginTop: 6 }}>
           <WaitingLine waiting={s.waiting} statusChangedAt={s.statusChangedAt} kind="solution" status={s.status} />
@@ -822,7 +822,7 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
             {challenge.visibility === "org" ? "Organization-wide" : challenge.visibility === "namespace" ? "Namespace-only" : PEOPLE_VISIBILITY_LABEL}
           </span>
         </div>
-        {/* §49.5: a reviewer's waiting line under the challenge's status. */}
+        {/* §50.5: a reviewer's waiting line under the challenge's status. */}
         {challenge.waiting && (
           <div style={{ marginTop: 8 }}>
             <WaitingLine waiting={challenge.waiting} statusChangedAt={challenge.statusChangedAt} kind="challenge" status={challenge.status} />

@@ -1,6 +1,6 @@
--- 0068_stuck_item_alerts.sql — stuck-item alerts (INNOBOX_SPEC.md §49, §49.9).
+-- 0069_stuck_item_alerts.sql — stuck-item alerts (INNOBOX_SPEC.md §50, §50.9).
 --
---   users.notify_stuck_items — the *Weekly stuck-items e-mail* preference on the profile (§49.6),
+--   users.notify_stuck_items — the *Weekly stuck-items e-mail* preference on the profile (§50.6),
 --       on by default; existing users are backfilled on by the default. Kept while the switch is
 --       hidden, so a person who muted it and later regains a role is still muted.
 --
@@ -14,7 +14,7 @@
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_stuck_items boolean NOT NULL DEFAULT true;
 
--- The over-target reads (§49.5) scan only items in an open status that are not in the trash.
+-- The over-target reads (§50.5) scan only items in an open status that are not in the trash.
 CREATE INDEX IF NOT EXISTS challenges_open_status_wait_idx
   ON challenges (status, status_changed_at)
   WHERE trashed_at IS NULL

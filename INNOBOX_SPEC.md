@@ -4,7 +4,7 @@
 > is reviewed and approved, and only then gets implemented. Code follows spec, never
 > the reverse. `§n` references are internal to this document.
 >
-> Status: **v0.38 — draft for review** (2026-12-11; v0.2 added the UI and CI/CD
+> Status: **v0.39 — draft for review** (2026-12-11; v0.2 added the UI and CI/CD
 > sections; v0.3 pinned every externally-referenced convention inline, so the
 > document is fully self-contained; v0.4 pinned the canonical production URL as
 > deployment configuration (`PUBLIC_BASE_URL`), aligned §12.1 with the bundled
@@ -179,15 +179,25 @@
 > counts one per author** instead of 1 for the whole team — while marks stay closed
 > before triage, stay named, and are still told to the authors alone (§41, §14.1,
 > §42.4); v0.38
+> (2026-12-11) specified the **year in review** as a new-feature gap — a private page
+> per calendar year, on UTC boundaries, that opens on 1 December and stays available
+> afterwards, showing what a person raised and solved, their likes, hypes and comments,
+> up to four named highlights, the points, level and badges they earned, and their place
+> in the year's top 10 by the leaderboard's own rule; it counts the person's anonymous
+> and restricted work because nobody else can open it, is computed live with nothing
+> stored, is announced once a year in-app, by one e-mail that carries only a link (event
+> 34) and by a card on Home until 31 January, to people with something to show, and has
+> its own platform switch, on by default — with no sharing, no reviewer tallies and
+> nothing through MCP (§49; the retired §36 stays unused); v0.39
 > (2026-12-11) specified **stuck-item alerts** — every open status
 > of a challenge and of a solution gets a platform-wide target in days, set by platform
 > admins and shipped with defaults; the people who review an item — admins, the
 > committee and the assignee, never its authors — see how long it has waited in its
 > status, highlighted once past the target, in the triage queue, on the detail page and
 > on the implementation board; the queue gains an *Over target* tab and the console a
-> count; and a weekly e-mail (event 34), off until a platform admin switches it on and
+> count; and a weekly e-mail (event 35), off until a platform admin switches it on and
 > mutable on the profile, tells each reviewer on Monday which of their items are over
-> target — with no inbox line, no reminder to authors and nothing stored per item (§49;
+> target — with no inbox line, no reminder to authors and nothing stored per item (§50;
 > the retired §31 stays unused)).
 > Derived from the legacy
 > Power Apps "InnoBox" canvas app (solution export `innobox-solution-master@e67e8ca94e4`)
@@ -250,9 +260,10 @@ TypeScript monorepo (pnpm workspaces — `@innobox/shared`, `@innobox/web`,
   reconciliation, ClamAV scan pipeline, notification dispatch (outbox), channel-webhook
   delivery (§12.4). **Singleton, leader-locked** via Postgres advisory lock. Its
   leader-only sweeps include the notification and webhook-delivery sweeps (every 30 s —
-  the notification sweep also runs the §12.1 digest job and the §49.6 weekly report job),
+  the notification sweep also runs the §12.1 digest job and the §50.6 weekly report job),
   the first directory sync for new users (every 30 s, §3),
-  the system-log alert (every 5 min, §14.7), and the **hourly housekeeping sweep**
+  the system-log alert (every 5 min, §14.7), the year-in-review announcement (daily at
+  06:00 UTC from 1 December to 31 January, pure-DB, §49.8), and the **hourly housekeeping sweep**
   (presence rollup and daily snapshot §14.5, system-log trim §14.7, webhook-delivery trim §12.4, stale
   upload sessions §11, the real-user-monitoring rollup and trims §14.12). Pure-DB sweeps are scheduled before the Entra-credential check,
   so a missing Graph/S3 configuration never skips them. Only work that calls Microsoft
@@ -433,7 +444,8 @@ including theme-aware scrollbars and form controls. Pinned values:
     the account menu
     (display name + initials avatar, with My profile / Quick start / What's new /
     Sign out / **Sign out everywhere** (§3; the last item, below Sign out) — plus the
-    §25.9 **AI agents** item above What's new while agent access is
+    §49.7 **Year in review** item directly below My profile while that feature is on,
+    plus the §25.9 **AI agents** item above What's new while agent access is
     on or the user still holds a connection, plus the §13.10 **Take the survey** as the first item while a survey
     offer is open, and **Give feedback** above Sign out when an on-demand survey can
     start) in the sidebar foot, and the topbar search + notification bell +
@@ -1218,6 +1230,8 @@ Entra runbook); on conflict this document wins.
   solution or comment text is rewritten: a mention of them reads *"@Deleted User"* from
   then on, §43.8, §44.8), deletes the user's §45
   `innovation_board_members` row and nulls `added_by` on the rows they added (§45.8),
+  nulls the two §49 year-in-review markers (`year_in_review_announced`,
+  `year_in_review_seen`),
   and resets the notification
   preferences (`email_notifications_enabled` to false, since no address is left; the
   three `notify_followed_*` columns, `notify_invitations` and `notify_mentions`, which
@@ -1506,11 +1520,13 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   default true — the §12.1 per-event preferences), **notify_invitations** (boolean,
   not null, default true — the §40.6 invitation preference), **notify_mentions** (boolean,
   not null, default true — the *Mentions* preference of §43.6 and §44.6), **notify_stuck_items**
-  (boolean, not null, default true — the §49.6 weekly e-mail preference), **email_delivery** (`immediate |
+  (boolean, not null, default true — the §50.6 weekly e-mail preference), **email_delivery** (`immediate |
   daily | weekly`, not null, default `immediate` — the §12.1 digest choice),
   **gamification_public** /
   **notify_achievements** / **achievements_seen_at** (the §23 opt-out, achievement
-  notification preference and toast marker), deactivated_at.
+  notification preference and toast marker), **year_in_review_announced** /
+  **year_in_review_seen** (nullable smallint each — the latest year the person was told
+  about and the latest whose page they opened, §49.11), deactivated_at.
 - **`groups`** — id, external_id (Entra group object id), display_name,
   **scim_synced** (boolean, not null, default false; set true by every SCIM group
   create/replace/patch and left untouched by reconciliation's mirroring of mapped
@@ -1545,7 +1561,7 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   chars), impact_area_id, client_name (**required iff impact area = Client**, hidden
   otherwise), is_anonymous, author_id, assignee_id (nullable), status (§7.1),
   status_changed_at (defaults to created_at at genesis, bumped on every transition —
-  drives the §14.4 attention badge and the §49 waiting time), created_at, updated_at,
+  drives the §14.4 attention badge and the §50 waiting time), created_at, updated_at,
   edited_at, resolved_at,
   **first_valid_at** (nullable timestamptz; set on
   the challenge's first transition into `valid`, never cleared — it pins the §12.4
@@ -1584,7 +1600,7 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   cost_vs_benefits (≤ 5 000, optional), is_anonymous, author_id, status (§8.1),
   status_changed_at (as challenges, §14.4; on the implementation board it is also a
   card's time in stage, its place in its column and the start of an implemented card's
-  90 days, §46.2; it is also the §49 waiting time), created_at, updated_at, edited_at,
+  90 days, §46.2; it is also the §50 waiting time), created_at, updated_at, edited_at,
   trashed_at + trashed_by + trash_reason (as challenges, §10.4).
   The two text columns hold **stored text**: a §43 mention is a token carrying the
   person's id, never their name; every response carries the display text instead, and
@@ -1738,8 +1754,8 @@ Entities (Postgres; key fields only — types/constraints finalized in migration
   `system_banner` singleton (§14.6), the `system_log_notify_at` watermark (§14.7), the
   `featured_limit` (§13.2, §14.3), the **`scim_last_request_at`** stamp (ISO UTC;
   written by the worker on accepted SCIM requests, at most once a minute — §14.10),
-  the §14.12 `rum_enabled` / `rum_sample_rate` pair, and the §49 `status_targets`,
-  `stuck_report_enabled` and `stuck_report_last_slot` keys (§49.9).
+  the §14.12 `rum_enabled` / `rum_sample_rate` pair, and the §50 `status_targets`,
+  `stuck_report_enabled` and `stuck_report_last_slot` keys (§50.9).
 - **`audit_log`** — append-only (§15): id, actor_user_id, action, target_type,
   target_id, before, after, created_at, plus the hash-chain columns **chain_seq**
   (bigint, unique where set), **prev_hash** and **row_hash** (hex SHA-256). All three
@@ -2177,6 +2193,10 @@ people its text mentions once they can see it.
 - **Gamification exclusion:** the same holds for §23 points, levels and badges — no
   award exists for an anonymous item's author, and a self-reveal replays the item's
   awards in its own transaction (§23.2).
+- **The author's own year in review (§49)** counts their anonymous items and may name
+  one, tagged *Anonymous*. Nobody else can request that page, so the masking above is
+  untouched; the year's rankings on it leave anonymous work out, as the leaderboard does
+  (§49.6).
 
 *Implementation note:* the §13.1 Challenges page ships full masking — anonymous items
 always show "Anonymous" to every viewer, no exceptions. Both the audited admin
@@ -2977,7 +2997,8 @@ no account and no profile. The per-user e-mail opt-out (§13.5) is honored at di
 | 31 | Asked to record impact (§48.9) | The challenge's assignee and the implemented solution's authors — never the person who made the status change. Once per solution, at its entry into `implemented`, only while impact tracking is on and no impact is recorded. Actionable: immediate, never digested, not mutable |
 | 32 | Impact recorded, changed or cleared (§48.9) | The challenge's assignee and the admins of its namespace — never the actor, the solution's authors or platform admins as such. Names nobody and carries no figures. Follower-type: honors the e-mail opt-out and the digest choice; coalesced per solution in the inbox like events 6 and 16 |
 | 33 | "Affects me too" mark removed by an admin (§41.11) | The marker only — never the admin, the challenge's authors or its followers. **In-app only**: no outbox row, so no e-mail; no preference. Carries the admin's reason and never their name; one row per removal, never coalesced |
-| 34 | Weekly stuck-items report (§49.6) | Each reviewer — namespace and platform admins, committee members and assignees — with at least one over-target item they review, while the platform switch is on and their *Weekly stuck-items e-mail* preference is on. **E-mail only**: an outbox row and no inbox item. Sent at the weekly slot whatever the digest choice, never held |
+| 34 | Year in review ready (§49.8) | Each active person with something to show for the year, once per person per year, at the first daily run from 1 December to 31 January while the feature is on. Names no item and carries no number; immediate, never digested, not mutable |
+| 35 | Weekly stuck-items report (§50.6) | Each reviewer — namespace and platform admins, committee members and assignees — with at least one over-target item they review, while the platform switch is on and their *Weekly stuck-items e-mail* preference is on. **E-mail only**: an outbox row and no inbox item. Sent at the weekly slot whatever the digest choice, never held |
 
 **Authors are teams (§39).** Wherever this matrix names the *item author*, the
 *challenge author* or the *authors of `not_selected` siblings*, every member of that
@@ -2985,8 +3006,8 @@ item's co-author team is a recipient. An e-mail or inbox line that names an item
 author names its first member plus *"and N others"* (§39.7).
 
 Events 13, 23 and 31 are the exceptions to "an e-mail and an in-app inbox item" above:
-they are in-app only, by design (§23.1, §40.1, §41.11). Event 34 is the opposite
-exception — an e-mail with no inbox item — also by design (§49.1).
+they are in-app only, by design (§23.1, §40.1, §41.11). Event 35 is the opposite
+exception — an e-mail with no inbox item — also by design (§50.1).
 
 Event 15's subject is *"A challenge has been shared with you"*; the body carries the
 number, the title and the author (masked per §9, or *"External submission"*, §24.6),
@@ -3009,7 +3030,7 @@ comes back if access returns, exactly as rows about the trash are kept but hidde
 row is about — the row's `challenge_id` column (§5), joined to `challenges` by primary
 key — and the trash filter looks up `challenge_id` and `solution_id` the same way; rows
 that name no item (both columns null — achievements, scan failures, the §38 feature-idea
-events) are unaffected.
+events, the §49 year-in-review notice) are unaffected.
 **Since v1.18 neither gate matches on payload keys or the deep link**, so each costs one
 index lookup per row rather than a scan of the challenges table. The web inbox list,
 the §12.2 pulse count and the §25.6 agent view share this one predicate, so they can
@@ -3052,9 +3073,10 @@ a day or a week.
   — for the assignee and followers). Everything
   else stays **immediate** whatever the choice: the admin attention events (1, 2, 9,
   10, 14 and 29 to admins), and the actionable author and assignee events (4, 5, 7, 11,
-  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer). Events 13, 23
-  and 31 have no e-mail at all. Event 34 is never held either: it is a weekly e-mail of
-  its own, sent at the weekly slot below whatever the recipient's choice (§49.6).
+  12, 21, 22, 25 to an author, 26, 27, 28, 30, and 19 to a proposer), and the yearly
+  event 34 (§49.8). Events 13, 23 and 31 have no e-mail at all. Event 35 is never held
+  either: it is a weekly e-mail of its own, sent at the weekly slot below whatever the
+  recipient's choice (§50.6).
 - **Hold, don't send.** When a covered event's outbox row is written for a recipient
   on `daily` or `weekly`, it gets `digest_due_at` = the recipient's next send slot,
   and the dispatcher skips it until then. The inbox row is written and shown exactly as
@@ -3119,8 +3141,8 @@ A fourth toggle, *Invitations to propose a solution* (`notify_invitations`, defa
 three are the only actionable events a person can mute, because anyone who can see a
 challenge may send one.
 
-A sixth, *Weekly stuck-items e-mail* (`notify_stuck_items`, default **on**, §49.6),
-gates **event 34**: with it off, no report row is written for that person. It mutes a
+A sixth, *Weekly stuck-items e-mail* (`notify_stuck_items`, default **on**, §50.6),
+gates **event 35**: with it off, no report row is written for that person. It mutes a
 weekly summary, not a duty — the admin attention events below still arrive.
 
 These are **row-level, applied at insert time**: an opted-out recipient is removed
@@ -3688,8 +3710,8 @@ whole visit, and the next visit flags only genuinely newer items.
     for the control, not a second permission. Rejecting it, sending it back to `valid`
     and moving it out of `implemented` stay here, and these controls ask no
     confirmation, as before.
-- **Waiting time** (§49.5): under the status of the challenge, and of each solution in
-  an open status, a reviewer of that item (§49.3) reads how long it has waited there —
+- **Waiting time** (§50.5): under the status of the challenge, and of each solution in
+  an open status, a reviewer of that item (§50.3) reads how long it has waited there —
   *"12 days in this status"* — followed, when it is past its target, by the chip *"5 days
   over target"*. Nobody else sees either, the item's authors included.
 - **Mark as duplicate** (§42.3): beside the status control, rendered from
@@ -3718,6 +3740,9 @@ The Home route (`/`) is the landing for **both** authenticated and unauthenticat
 visitors — it is the app's only public page (§2.1 invariant 2, §2.2).
 
 **Authenticated** — the dashboard:
+- **Year in review** (§49.7), first, only from the day a person is told their recap is
+  ready until they open it or the window closes on 31 January: one card with **See your
+  year**. Absent for everyone else, with no heading and no empty state.
 - **Featured** (*Featured challenges*, below): the challenges a platform admin has
   pinned, newest pin first, filtered per viewer. A viewer who can see none of them gets
   no section at all, with no heading and no empty state.
@@ -3854,6 +3879,10 @@ board, so it is not the per-viewer §4.3 predicate.
 metric. A member's contribution time is the later of the event's time and the moment
 they joined, so a late joiner is never backdated into a window (§39.9).
 
+**A calendar year** is not a window of this page. The year in review (§49.6) computes a
+year's boards by this same rule only to show each person their own place, from 1 to 10;
+nobody sees a year's board.
+
 ### §13.4 Search
 
 Postgres `tsvector` full-text search over challenge
@@ -3941,7 +3970,7 @@ in the viewer's local time, through `useDateFmt()`), disabled while the e-mail s
 I follow*, *Status changes on items I follow*, *New solutions on challenges I
 follow* — the §40.6 *Invitations to propose a solution* toggle, the *Mentions*
 toggle (§43.6, §44.6: mentions in solutions and in comments) and, for a person the
-weekly report can reach, the *Weekly stuck-items e-mail* toggle (§49.6), all rendered as the
+weekly report can reach, the *Weekly stuck-items e-mail* toggle (§50.6), all rendered as the
 same pill switch with the same on-left travel, optimistic flip and inline-error
 revert), then the §34.6 **Topics** section (a pill switch of the
 same kind per active topic: follow or unfollow it), followed by the §13.10 **Feedback** section (*Ask me for
@@ -5148,7 +5177,7 @@ page's access gate** (`gate === "ok"`) — never on the loading or restricted
 the existing brand link tokens; the separator is a `›` glyph.
 
 The console's **Triage queue** card also carries the viewer's count of over-target
-items, linked to the queue's *Over target* tab (§49.5).
+items, linked to the queue's *Over target* tab (§50.5).
 
 ### §14.1 Namespace triage queue (namespace admins; platform admins everywhere)
 
@@ -5157,17 +5186,17 @@ A filterable queue of the namespace's challenges: columns number, title, author
 §39.7), status, impact area, **topics** (§34.6), assignee, hype (the
 §26 number, while hype is on), **reach** (the §41.4 number), **people** (the §41.4
 people count), created, and **waiting** — the days the challenge has spent in its
-status, with the over-target chip once it is past its target (§49.5).
+status, with the over-target chip once it is past its target (§50.5).
 **Sort:** newest first by default; the **Reach** and **People** column headers each
 sort by their number, descending, and pressing the active one again restores newest
 first — a server-side `sort` parameter, because the queue is paginated (§41.5). The
-**Waiting** column header sorts the same way, longest wait first (§49.5). These are the
+**Waiting** column header sorts the same way, longest wait first (§50.5). These are the
 queue's only sorts.
 Filters: author name (matches non-anonymous items only, and any member of a co-author
 team, §39), **assignee — Any,
 "Unassigned", "Assigned to me", or a specific person (searchable)**, status, number,
 **topic — Any, "No topic", or a topic** (retired ones included and marked, §34.6),
-**waiting — Any or "Over target"** (§49.5).
+**waiting — Any or "Over target"** (§50.5).
 
 **Row interaction — the whole row opens the item.** Clicking anywhere on a row
 navigates to the item exactly as its title link does (a challenge's detail page here;
@@ -5216,7 +5245,7 @@ that the people count (§41.5); a **Duplicate of**
 column after those carries a duplicate's original, when the exporter can see it (§42.5);
 three columns after it carry the impact of the challenge's implemented solution, while
 impact tracking is on (§48.8); **Waiting days** and **Days over target** columns follow
-them (§49.5);
+them (§50.5);
 the rows follow the queue's current sort; every export is audited (who, filter, row
 count).
 
@@ -5246,11 +5275,11 @@ their namespace(s), platform admins everywhere; invariants 2–3). Bulk actions 
 export remain challenge-only in v1. Dates on every tab render through the shared
 formatter (EU/US, §14.3).
 
-**A third tab, Over target** (§49.5), lists every challenge and solution in the viewer's
+**A third tab, Over target** (§50.5), lists every challenge and solution in the viewer's
 namespaces that has waited past the target of its status, most days over first, with
 filters for type and assignee and no bulk action or export. The Solutions tab carries
 the same **waiting** column as the Challenges tab, without the sort or the filter. The
-page's `tab` address parameter opens a tab directly (§49.5).
+page's `tab` address parameter opens a tab directly (§50.5).
 
 ### §14.2 Moderation
 
@@ -5310,7 +5339,7 @@ delegated per namespace.**
   active, each row with its challenge and follower counts. No seed. Audited as
   `topic.*`.
 - Date display format: EU (dd/mm/yyyy, 24-hour) or US (mm/dd/yyyy, AM/PM).
-- **Status targets** — the §49.4 card: how many days an item may wait in each open
+- **Status targets** — the §50.4 card: how many days an item may wait in each open
   status of a challenge and of a solution (1–365, or none), shipped with defaults; the
   *Weekly stuck-items e-mail* switch (**off** by default, and switched on only with an
   e-mail transport available); and **Send me a preview**. Audited as
@@ -5351,6 +5380,9 @@ delegated per namespace.**
 - **Hype** — one switch, *Weekly hype*, **off by default** (§26.8): shows or hides
   every §26 surface and closes the hype route; existing hypes, awards and badges are
   kept. Audited as `settings.hype_enabled_changed`.
+- **Year in review** — one switch, *Year in review*, **on by default** (§49.9): shows or
+  hides the recap page, its account-menu item and Home card, and starts or stops the
+  yearly announcement (event 34). Audited as `settings.year_in_review_enabled_changed`.
 - **Real user monitoring** — the `rum_enabled` switch (**off** by default) and the
   `rum_sample_rate` (100 / 50 / 25 / 10 / 1 %, default 100). Both are edited on the
   monitoring page itself (`/admin/monitoring`, §14.12), not here; the settings page
@@ -6357,7 +6389,7 @@ anomalies. Since v0.10 also:
   no user ids, so a read discloses nothing about anyone;
 - **stuck-item alerts** — `settings.status_targets_changed` (`before` and `after` carry
   the targets that changed and nothing else) and `settings.stuck_report_enabled_changed`
-  (`after: { enabled }`, §49.10). The weekly job, a preview, event 34 and the profile
+  (`after: { enabled }`, §50.10). The weekly job, a preview, event 35 and the profile
   preference are not audited;
 - **topics** — `topic.created`, `topic.updated`, `topic.retired`, `topic.reactivated`
   and `topic.deleted` (§34.2), and `challenge.topics_changed` for an admin's re-tagging
@@ -6574,7 +6606,7 @@ optional and composable (each an additional `AND`):
   (`user.*`, `scim.*`, `role_mapping.*`, `recon.*`) / Admin (`settings.*`,
   `namespace.*`, `impact_area.*`, `topic.*`, `system_banner.*`, `presence.*`, `email.*`,
   `audit.*`, `webhook.*`, `survey.*`, `ai.*`, `public_submission.*`,
-  `innovation_board.*`, every
+  `innovation_board.*`, `year_in_review.*`, every
   `*.exported`) / **Anonymity** (`anonymity.*` — admin
   reveals and self-reveals, the most sensitive reads to review). The curation events (`challenge.featured` /
   `challenge.unfeatured`) fall under Challenges by prefix; `like.*` rows appear under
@@ -6691,7 +6723,7 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   trashed 409 and the 403 and before the 422 of an illegal move; without them the call
   answers as before, and with or without them it judges the rows it reads under a lock,
   §46.8)
-- stuck-item alerts (§49.10): `admin/triage/over-target` (`GET` — namespace and platform
+- stuck-item alerts (§50.10): `admin/triage/over-target` (`GET` — namespace and platform
   admins; every over-target challenge and solution in the caller's namespaces, most days
   over first, with `type` and `assignee` filters, paginated, and `count=1` for the total
   alone); triage rows carry `waiting: { days, targetDays, daysOver }`, and the triage
@@ -6737,14 +6769,17 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   `me/survey/start`, `me/survey/close`, `me/survey/responses` and `me/survey/bug` drive
   the §13.10 feedback survey and bug reports, and `GET` carries `openSurvey`,
   `selfSurvey` and `bugReports`, plus the §23
-  `gamification` block and `newAchievements`, the §14.12 `rum: { enabled, sampleRate }`
-  and the §45.10 `innovationBoard: { member, active }`;
+  `gamification` block and `newAchievements`, the §14.12 `rum: { enabled, sampleRate }`,
+  the §45.10 `innovationBoard: { member, active }` and the §49.12 `yearInReview: { year }
+  | null`; `me/year-in-review/:year` `GET` is the caller's own recap and
+  `me/year-in-review/:year/seen` `POST` records it as opened (404 while the feature is
+  off or for a year that is not one of the caller's, §49.12);
   `me/achievements-seen` `POST` advances the
   §23.7 toast marker), `rum` (`POST` — the §14.12 beacon: any signed-in user, `text/plain`
   JSON, **204**, never a row with a user id), `profile` (own and other users'
   profiles, §13.5, each with its §23 gamification block; `PATCH` carries the e-mail switch, the §12.1
   `emailDelivery` choice, the three §12.1 per-event
-  toggles, the §40.6 `notifyInvitations` toggle, the §43.6 `mentions` toggle, the §49.6
+  toggles, the §40.6 `notifyInvitations` toggle, the §43.6 `mentions` toggle, the §50.6
   `stuckItems` toggle, the §13.10
   `surveysEnabled` switch and
   the §23 `gamificationPublic` and `notifyAchievements` switches)
@@ -6752,8 +6787,9 @@ REST under `/api`, session-authenticated, JSON, UTC ISO timestamps. Resource gro
   `users/:id/card` (directory hover card — any authenticated user; 404 on unknown or
   malformed id, §13.8)
 - `leaderboards` (incl. `metric=points` and each row's level, §23.12), `dashboard` (KPIs, spotlights, **featured** — visibility-filtered
-  pins, §13.2 — and **`hyped`**, the per-viewer "Hyped this week" board with the
-  viewer's budget, `null` while hype is off, §26.5)
+  pins, §13.2 — **`hyped`**, the per-viewer "Hyped this week" board with the
+  viewer's budget, `null` while hype is off, §26.5 — and **`yearInReview`**, set only
+  while the caller's Home card is due, §49.7)
 - `admin/*` (queue incl. proposed-solutions tab, bulk — including the §34.6 `triage/bulk-topic` — export, settings, namespaces, role-mappings, audit; **triage mark-seen**, §14.4 — the attention count rides on `me/pulse`;
   **`admin/presence?window=5m|1h|8h|24h|30d` → `{ asOf, dau, wau, mau, total, users[] }`
   and `admin/presence/history?range=7d|30d|90d|all` → `{ range, enoughHistory,
@@ -6957,11 +6993,19 @@ for a solution at or before `valid`, no manual order and no drop position inside
 column, no reject, no move back to `valid` and no move out of *Implemented* on the
 board, no undo, no bulk move, no swimlanes, work-in-progress limits, due dates or
 estimates, no target or alert of the board's own on the time in stage (the over-target
-chip a reviewer sees there is §49's), no liking, hyping,
+chip a reviewer sees there is §50's), no liking, hyping,
 following or commenting from a card, no saved filters, no export, no dragging on
 touch, no tile on Home, nothing through MCP, and no new notification, points, badge,
 webhook event or platform switch;
-for stuck-item alerts (§49): no targets per namespace, impact area or item, no working-day
+for the year in review (§49): no view of anyone else's recap, for any role, and no
+organization-wide recap; no share card, image, export, download or public link; no
+slideshow or animation; no stored or frozen numbers; no tallies of reviewer work by
+committee members or admins; no percentile, no place below 10 and no year window on
+`/leaderboard`; no comparison with an earlier year; no AI-written summary; no per-user
+time zone or year boundary; no announcement outside 1 December to 31 January, and none
+to a person with nothing to show; no numbers or item names in its e-mail; no preference,
+points or badge; and nothing through MCP;
+for stuck-item alerts (§50): no targets per namespace, impact area or item, no working-day
 or holiday calendar, no *nearing* level before the target, no pause, snooze or exemption
 for an item, no restart of the clock by a comment or an assignment, no waiting time or
 target shown to authors or other viewers, no reminder to an author, no list page for
@@ -7948,6 +7992,10 @@ When the feature is **off** (§23.10) none of this renders and the payloads belo
   scrubbed bubble, nor for a hidden user when someone else is looking. The ring is
   decorative; the bubble's `aria-label` gains *", level 4"*. It does not animate under
   `prefers-reduced-motion: reduce`.
+- **Year in review (§49.4).** The person's own recap shows the points earned in a year,
+  the level at its start and end, and the badges earned in it — to them alone, whatever
+  their opt-out, and only while gamification is on. Like the profile it names no item
+  behind an award; its named highlights come from the items themselves (§49.5).
 - **Nothing ever names the item behind an award** — not the profile, the card, the
   ledger API or a notification. That is what lets restricted work count (decision 5).
 
@@ -13181,7 +13229,7 @@ In this section *the board* is the implementation board. It is not the innovatio
 | 12 | **A move made from an out-of-date card is refused.** The board sends the two statuses that put the card where it was, and the route judges them under a lock. | An admin's override is legal from any status. Without the check, a stale drag could pull a card back out of *Implemented*, or solve a challenge an admin had just rejected. |
 | 13 | **An open board re-reads itself every 30 seconds** while its tab is visible. | Several reviewers work at once. It is the cadence of the pulse (§12.2) and of *Coming soon* (§38.3). |
 | 14 | **A card shows what is needed to follow the work** — the challenge's title, both numbers, the namespace, the solution's author, time in stage, the challenge's assignee, the solution's likes and hype, the challenge's impact area and topics — **and holds one control that changes the item, *Move to…*.** Otherwise it behaves as a gallery card does: it opens the solution, a topic chip filters the board, and a person's bubble carries the directory card. | Liking, hyping, following and commenting stay on the detail page, where the item can be read first. Opening, filtering by a chip and the directory card change nothing and are what a card already does elsewhere (§14.1, §13.8). |
-| 15 | **Time in stage is plain text, with no target or alert of the board's own.** A reviewer of the card sees the §49 over-target chip beside it; nobody else does. A card in *Implemented* shows the date it was implemented instead. | Thresholds and alerts are a feature of their own, with their own decisions (§49). *Implemented* has no next stage to wait for, and the date is what orders the column and counts its 90 days. |
+| 15 | **Time in stage is plain text, with no target or alert of the board's own.** A reviewer of the card sees the §50 over-target chip beside it; nobody else does. A card in *Implemented* shows the date it was implemented instead. | Thresholds and alerts are a feature of their own, with their own decisions (§50). *Implemented* has no next stage to wait for, and the date is what orders the column and counts its 90 days. |
 | 16 | **Filters for namespace, impact area, topic, *Involving me* and *Following*, all carried in the URL.** | A filtered board can be shared. The two toggles name nobody, so each reader of a shared link gets their own cards. |
 | 17 | **Every count is per viewer and follows the filters.** | Invariant 2. Home's tiles follow their own rule and may show a different number (§13.2). |
 | 18 | **Home gets one link and no tile** (§13.2), and Quick start one sentence and the same link (§13.7). | The spotlights already show the latest of each kind; the board is where the rest is. |
@@ -13332,9 +13380,9 @@ Top to bottom:
   and not again between reads, so the wording takes the current instant as an argument.
   Its `title` is that moment's date and time through `useDateFmt()`. A card in
   *Implemented* reads *"Implemented on <date>"* instead, through the same formatter. It
-  is plain muted text. For a reviewer of the card (§49.3), a card past the target of its
+  is plain muted text. For a reviewer of the card (§50.3), a card past the target of its
   column is followed by the over-target chip — *"5 days over target"* — worked out from
-  the same whole number of periods, so the text and the chip never disagree (§49.5);
+  the same whole number of periods, so the text and the chip never disagree (§50.5);
   every other viewer's card is as before (decision 15). For a solution that has not
   moved since status times were first recorded, the clock starts at its creation.
 - **Topic chips** set the board's Topic filter (§46.5) and do not open the card, as a
@@ -13712,7 +13760,7 @@ as before. Still 15 tools. No AI task (§22) reads the board.
     active }]`, the gallery row's shape, §34.9) and `assigneeId` /
     `assigneeDisplayName` / `assigneeActive` / `assigneeScrubbed`. For a reviewer of the
     card, and only in a column whose status has a target, it also carries `targetDays`
-    (§49.10); the field is absent for everyone else.
+    (§50.10); the field is absent for everyone else.
   - `PATCH /api/solutions/:number` accepts the optional `baseStatus` and
     `baseChallengeStatus` (§46.8). Without them its answers are unchanged; with or
     without them it reads under the §46.8 lock.
@@ -14900,7 +14948,395 @@ same figures at once.
     figures and no **Edit**; Home shows *1,200* under *Hours saved per year*; the admin
     clears the impact, and the Home card is gone.
 
-## §49 Stuck-item alerts
+---
+
+## §49 Year in review
+
+Once a year InnoBox gives each person a **private recap** of their calendar year: what
+they raised, what they solved, the recognition they earned and where they finished among
+colleagues. It opens on 1 December, keeps counting until the year ends, and stays
+available afterwards as a past year. Only the person themself ever reads it, which is
+what lets it count everything they did — their anonymous and restricted-namespace work
+included. It is recognition and nothing else: it stores no numbers and decides no
+ranking, status or permission.
+
+### §49.1 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **A calendar year, on UTC boundaries.** | The leaderboard windows, the daily caps and the digest slots are all UTC (§13.3, §23.2, §12.1), and the platform has no per-user time zone (§19). One boundary for everyone also keeps the year's rankings comparable. |
+| 2 | **It opens on 1 December**, keeps updating until the year ends, then stays available as a past year. | A fixed date makes it an occasion and gives the announcement something to announce. Opening before the year ends means December still counts. |
+| 3 | **Private.** Only the person themself; no public view, no admin view, no view of anyone else's. | One set of numbers, and no second "public-safe" set to keep in step with it. It is also what makes decision 4 safe. |
+| 4 | **The person's own anonymous items count, and can be named, tagged *Anonymous*.** Points and badges still exclude them until a self-reveal (§23). | The one reader already knows what they wrote, so leaving it out would only understate their year. The tag is a warning before a screenshot. Invariant 3 is about everyone else, and nobody else can open the page. |
+| 5 | **An item that did not succeed counts in the totals and is never spotlighted.** A withdrawn one counts nowhere. | It is recognition, not a report card. A withdrawal is the author taking the item back. |
+| 6 | **Computed live on every read; nothing is stored.** A past year can still change. | No snapshot table, nothing extra to erase, and no highlight left pointing at an item that has since gone. Levels are computed on read for the same reason (§23.3). |
+| 7 | **Rank is the person's place in the year's top 10, by the leaderboard's own rule — or nothing.** | A top-10 place is good news; anything lower would discourage. The public rule is forced: see §49.6. |
+| 8 | **"What you solved" covers authors and the assignee.** No tallies for committee members or admins. | It matches §23, which rewards the assignee and deliberately gives nothing for moving a status. |
+| 9 | **One scrolling page per year**, with a year picker. | Static, accessible and cheap to test. No slideshow. |
+| 10 | **Announced once per person per year** — in-app, by one e-mail and by a card on Home until 31 January — **and only to people with something to show.** | E-mail reaches people who have not opened InnoBox for months. Nobody is mailed a recap of nothing. |
+| 11 | **The e-mail carries a link and nothing else** — no number, no item, no name. | It can be forwarded or read on a shared screen, and the page it links to holds anonymous work. |
+| 12 | **The announcement is sent on any day from 1 December to 31 January**, at the first daily run on which the person has something to show. | A deployment that upgrades, or turns the switch on, inside the window still announces. Outside it nothing is sent and the page is simply there. |
+| 13 | **Its own platform switch, on by default.** The points, level and badge parts follow the gamification switch, and the hype parts the hype switch. | It notifies a large part of the organization at once, so a platform admin must be able to stop it. Gamification is off by default, and the recap must not depend on it. |
+| 14 | **No sharing.** No share card, export, download or public link. | A shared version would need the second set of numbers decision 3 avoids. A person can take a screenshot. |
+| 15 | **No preference, no points, no badge, nothing through MCP.** | It happens once a year, and the e-mail switch already governs its one e-mail. Rewarding a page view would be noise. |
+
+### §49.2 The year, and when it opens
+
+- **The year** `Y` runs from `Y-01-01T00:00:00Z` up to, but not including,
+  `(Y+1)-01-01T00:00:00Z`. Every date test in this section uses these bounds — never the
+  viewer's time zone.
+- **Open.** A year is open from `Y-12-01T00:00:00Z`, and stays open for good. Before
+  that moment it does not exist: the page and the API answer as for an unknown year.
+- **So far, then final.** Until the year ends its page is marked *so far*: the header
+  carries the muted line *"So far — this page keeps counting until 31 December."* From
+  1 January the line is gone. The numbers are computed the same way in both states.
+- **A person's years** are every open year from the year their account was created
+  (`users.created_at`, in UTC) to the latest open one, newest first. A year before that
+  is unknown. Someone whose account was created this year sees no year until 1 December.
+- **Live** (decision 6). Every number is computed at read time from the rows as they are
+  now, under the rules below. A past year therefore changes when its rows do: an item
+  that is trashed (§10.4) or hard-deleted (§10.3) leaves it, and a restore brings it
+  back; a self-reveal (§9) adds the item's backdated awards to the year they were earned
+  in (§23.2); a person who leaves a co-author team stops counting that item (§39.9); a
+  like that is taken back is no longer counted. Nothing is snapshotted on 1 January.
+
+### §49.3 What is counted
+
+Two definitions serve every number.
+
+- **Your items** are the challenges and solutions you are an author of today — the
+  creator, or a member of the co-author team, read live as the leaderboard reads it
+  (§39.9) — that are neither `withdrawn` nor in the trash. A solution is also left out
+  while its challenge is in the trash. They include your **anonymous** items
+  (decision 4) and your items in **restricted** namespaces, in whatever status.
+- **In the year.** An event counts in the year its time falls in. For a member of a team
+  the time is the later of the event's time and the moment they joined, so a late joiner
+  is never backdated into a year (§13.3).
+
+| Number | Counts | Time |
+|---|---|---|
+| **Challenges raised** | your challenges | `created_at` |
+| **Challenges validated** | your challenges that have reached `valid` | `first_valid_at` (§5) |
+| **Challenges solved** | your challenges that are `solved` now | `resolved_at` (§7.2) |
+| **Solutions proposed** | your solutions | `created_at` |
+| **Solutions validated** | your solutions that have entered `valid` | their first entry into `valid`, found from the status audit rows as §39.9 finds it |
+| **Solutions implemented** | your solutions that are `implemented` now | `status_changed_at` — the §13.3 rule |
+| **Solved as assignee** | your `assignment_solved` ledger rows (§23.2) | `occurred_at` |
+| **Likes received** | likes on your items from people outside the item's team | the like's `created_at` |
+| **Hypes received** | hypes on your items (§26) — the number of hypes, not their weight | the hype's `created_at` |
+| **Comments posted** | your comments that are not deleted (§10.2), on an item that is not in the trash | `created_at` |
+| **Challenges that affect you** | your current "this affects me too" marks (§41.3) | the first mark's `created_at` |
+| **Invitations that paid off** | your `invite_fulfilled` ledger rows (§40.5) | `occurred_at` |
+
+- **Raised and proposed include what did not succeed** (decision 5): an item that is
+  `rejected`, a `duplicate` or `not_selected` counts, as one still `awaiting_triage` or
+  `proposed` does. No tile reports those outcomes.
+- **Each outcome counts in the year it happened**, whenever the item was created. A
+  challenge raised last year and solved this year counts under *solved* this year. The
+  copy therefore never says "of them": the outcome tiles are not a breakdown of the
+  first tile.
+- **The two ledger numbers** — *solved as assignee* and *invitations that paid off* —
+  read the ledger because it is the only record of who held an assignment at the solve
+  and of which invitation paid off (§23.8). They are counted whether gamification is on
+  or off, since accrual does not depend on the switch (§23.8), and they outlive a deleted
+  item, as the ledger does (§23 decision 3).
+- **Every other number reads the items themselves**, not the ledger. That is why an
+  anonymous item counts here while it earns no points (§23.2), and why the totals on this
+  page can be higher than the person's public profile shows (§13.5).
+
+### §49.4 The page — `/year-in-review/:year`
+
+Auth-required like every page. `/year-in-review` opens the person's latest year; while
+they have none, it shows *"Your year in review opens on 1 December."* An unknown year
+(§49.2) shows the generic not-found state.
+
+- **Header.** The title **"Your 2026 in InnoBox"**; the *so far* line while the year is
+  running (§49.2); a **year picker** listing the person's years, shown only when there is
+  more than one; and the muted line *"Only you can see this page."* When the totals
+  include anonymous items the line continues *"It includes 2 items you submitted
+  anonymously."* (*"1 item"* for one).
+- **Sections**, in this order, each a card with a heading and a row of stat tiles in the
+  §13.2 KPI-tile style (no new visual token):
+  1. **What you raised** — *Challenges raised*, *Validated*, *Solved*.
+  2. **What you solved** — *Solutions proposed*, *Validated*, *Implemented*, *Solved as
+     assignee*.
+  3. **Highlights** — up to four named items (§49.5).
+  4. **Along the way** — *Likes received*, *Hypes received*, *Comments posted*,
+     *Challenges that affect you*, *Invitations that paid off*.
+  5. **Recognition** — points, level and badges (below).
+  6. **Where you finished** — the person's top-10 places (§49.6).
+- **Nothing at zero.** A tile whose number is 0 is not rendered. A section with nothing
+  to render is left out, heading included. When no section is left the page shows the
+  **empty state** in their place: *"Nothing to look back on for 2026 yet."* with a
+  **Raise a challenge** link to `/challenges/new` while the year is running, and
+  *"Nothing to look back on for 2026."* with no link once it is over. This test — at
+  least one thing to render — is what §49.8 means by *something to show*.
+- **Recognition**, rendered only while gamification is on (§49.9):
+  - **Points earned** — the sum of the person's ledger points with `occurred_at` in the
+    year: every row, as the level total counts them (§23.2).
+  - **Level** — the level the person held when the year ended (from every point with
+    `occurred_at` before the year's end; for a running year, up to now) beside the level
+    they held when it began. It reads *"Explorer → Innovator"* when the two differ and
+    *"Innovator"* alone when they do not. Both are computed, as a level always is
+    (§23.3).
+  - **Badges earned** — the person's `user_badges` rows with `earned_at` in the year: one
+    tile per badge, showing the highest tier earned in the year and its date (through
+    `useDateFmt()`), newest first. No locked badges, no progress and no leader badges,
+    which describe the present (§23.5).
+  - The person sees all of it whatever their §23.9 opt-out, as on their own profile.
+- **Plain.** Numbers are text; a tile's number and label form one accessible name. No
+  count-up or reveal animation. Below the tablet width the tiles wrap two to a row.
+
+### §49.5 Highlights
+
+Up to four rows, in this order, each present only when it has a winner.
+
+| Highlight | The winner | The figure shown |
+|---|---|---|
+| **Most liked** | of the items counted under *Challenges raised* and *Solutions proposed*, the one with the most likes from people outside its team — at least 1 | its like count |
+| **First implemented** | of the solutions counted under *Solutions implemented*, the one with the earliest `status_changed_at` | that date, through `useDateFmt()` |
+| **Widest reach** | of the challenges counted under *Challenges raised* that are past triage, the one with the highest reach (§41.4) — at least 2 | *"About N people affected"* |
+| **Most hyped** | of the items counted under *Challenges raised* and *Solutions proposed*, the one with the highest hype number (§26.4) — at least 1 | its hype number |
+
+- **Which items compete** is settled by the year, as the table says. **The figure is the
+  item's current one**, as its own page shows it — not only what it gathered inside the
+  year. A tie goes to the item created first.
+- **Never a setback** (decision 5): an item that is `rejected`, a `duplicate` or
+  `not_selected` cannot win a highlight.
+- **Only an item the person can still see** (§4.3 — and, for a solution, its challenge
+  too). An item they have lost sight of is skipped and the next one takes its place, as
+  the profile's followed items already behave (§13.5).
+- **A row** shows the typed number (`CH-12` / `SOL-34`), the title — for a solution the
+  first 120 characters of its description, with its challenge's title muted below, as on
+  the Home hype board (§26.5) — and the figure. The whole row links to the item by the
+  §12.1 deep links.
+- **The Anonymous tag.** A row for an anonymous item carries a muted **Anonymous** tag,
+  with the tooltip *"You submitted this anonymously. Only you see it here."*
+- One item may win more than one highlight.
+- *Most hyped* exists only while hype is on (§49.9).
+
+### §49.6 Where you finished
+
+- **The year's boards.** For each §13.3 metric — solutions implemented, challenges
+  submitted, solutions proposed, likes received and, while gamification is on, points —
+  the year's board is computed **exactly as §13.3 computes a window**, with the year as
+  the window: org-visible, non-anonymous contributions that are neither rejected nor a
+  duplicate; the same contribution times, co-author rule and tie-break; and, for points,
+  the same exclusion of people who hide their gamification (§23.9).
+- **A place, or nothing.** The person's place is their position on that board. A line is
+  shown only for a place from 1 to 10: *"#4 for solutions implemented"*. Below the top 10
+  nothing is shown for that metric — no place, no percentile, no "not ranked". With no
+  line at all the section is left out.
+- **Heading.** **"Where you finished"**; while the year is running, **"Where you stand
+  so far"**.
+- **The note**, under the lines whenever the section shows: *"Rankings count only work
+  that everyone in the organization can see, so they may count fewer items than the
+  numbers above."*
+- **Why the public rule is binding.** The totals above count the person's anonymous and
+  restricted work; a colleague's totals would count theirs. A place computed from
+  everyone's full totals could be compared with the public leaderboard, and the
+  difference would say that colleagues have hidden work (invariants 2 and 3). The year's
+  board therefore counts for every person only what the leaderboard would count.
+- **Hidden gamification.** A person who hides their level and badges (§23.9) is left out
+  of the Points ranking, so they have no points place. Their other four are unaffected.
+- **Nobody sees the board.** `/leaderboard` gains no year window, the API returns only
+  the caller's own places, and no leader badge is given for a year (§23.5). The five
+  boards of a year are cached as the leaderboard's are.
+
+### §49.7 Finding it
+
+- **Account menu.** A **Year in review** item directly below **My profile**, shown while
+  the feature is on (§49.9). It opens `/year-in-review`.
+- **Home card.** A card at the top of the authenticated Home dashboard, above Featured
+  (§13.2): **"Your 2026 in InnoBox is ready"**, the line *"See what you raised, what you
+  solved and what you earned this year."* and the button **See your year**. It is shown
+  while **all** of these hold: the feature is on; the announcement window of that year is
+  open (§49.8); the person has been told about that year (`year_in_review_announced`);
+  and they have not opened its page yet (`year_in_review_seen`). There is no dismiss
+  control: opening the page removes the card, and it goes on 1 February in any case.
+- **Opening a year's page** records it as seen — `year_in_review_seen` becomes that year
+  unless it already holds a later one — and marks the person's event-34 row for that
+  year read.
+- **Nowhere else.** No tile on the profile, no nav item, no Quick start step, and no
+  mention on anyone's public profile or hover card.
+
+### §49.8 Notifications — event 34
+
+**Event 34 — "Year in review ready."** A new row of the §12.1 matrix.
+
+- **The window** of year `Y` runs from `Y-12-01T00:00:00Z` up to, but not including,
+  `(Y+1)-02-01T00:00:00Z`. Only one year's window is ever open.
+- **The job.** A daily worker job, leader-only and pure-DB, runs at the first pass at or
+  after **06:00 UTC** (the §12.1 daily slot) on every day of the window while the feature
+  is on.
+- **Recipients.** Every active, not-erased person whose `year_in_review_announced` is not
+  `Y` and whose recap for `Y` has **something to show** at that moment (§49.4) — judged
+  by the same shared rule the page uses, under the same switches (§49.9).
+- **Once per person per year.** The marker is set to `Y` in the transaction that writes
+  the rows, so a retried or overlapping run tells nobody twice.
+- **What follows from that** (decision 12):
+  - someone whose first activity of the year comes on 15 December is told the next
+    morning;
+  - a deployment that upgrades to this release, or turns the switch on, inside the window
+    announces at the next run;
+  - one that does so after 31 January announces nothing for that year. The page is there
+    all the same.
+- **In-app:** *"Your 2026 in InnoBox is ready. See what you raised, what you solved and
+  what you earned."*, linked to `/year-in-review/2026`.
+- **E-mail:** a standard outbox row. Subject *"Your 2026 in InnoBox is ready"*; the body
+  is the same sentence and the link. **It carries no number, no item and no name**
+  (decision 11), so there is nothing in it to mask. The e-mail switch applies, and the
+  *Manage email notifications* footer is appended as on every mail.
+- **Immediate, never digested, not mutable.** It is not about anything the person
+  follows, so the digest choice does not hold it, and it has no preference of its own
+  (decision 15).
+- **It names no item**, so the read-time gates leave it alone and the §10.3 cascade never
+  removes it.
+- **Not written** while the feature is off, for a person with nothing to show, or to a
+  deactivated or erased person (§12.1). No channel webhook (§12.4 is unchanged).
+
+### §49.9 The switches
+
+- **Year in review.** A **Year in review** card on `/admin/settings` with one switch,
+  **"Year in review"**, **on by default**, and the line *"Each December everyone gets a
+  private recap of their year, and is told when it is ready: in the app and by one
+  e-mail."* Audited as `settings.year_in_review_enabled_changed` (`after: { enabled }`).
+  **Off:** the account-menu item and the Home card are gone, the page and its API answer
+  404, and the daily job writes nothing. The two markers are kept, so turning it back on
+  inside a window tells only the people who have not been told.
+- **Gamification off (§23.10).** The *Recognition* section and the points place are left
+  out, and neither counts as something to show. Everything else is unchanged; *solved as
+  assignee* and *invitations that paid off* still count (§49.3).
+- **Hype off (§26.8).** The *Hypes received* tile and the *Most hyped* highlight are left
+  out.
+- The feature needs neither of the other two switches.
+
+### §49.10 Visibility, anonymity and lifecycle
+
+- **Invariant 2.** No route takes a user id: the page and its API return the caller's own
+  recap and nothing else, for every role. The totals count the caller's own items, which
+  they wrote. A highlight names an item only while the caller can see it (§49.5). The
+  rank follows the public rule (§49.6). The e-mail and the inbox line carry no content
+  (§49.8).
+- **Invariant 3.** An anonymous item appears here only to its own author, on a page
+  nobody else can request; no reveal is involved and none is recorded. The feature writes
+  nothing that could tie a person to an anonymous item: no ledger row, no badge, no
+  per-person audit row, and a notification that names no item. Being told that a recap is
+  ready says only that the person did something in the year.
+- **Restricted namespaces.** The totals count restricted work in full, to the person who
+  did it. A person who has since left a namespace keeps the counts and loses the named
+  highlights of items they can no longer see.
+- **Trash, delete, withdrawal and restore** take effect on the next read (§49.2). The two
+  ledger numbers are the exception: they outlive a deleted item (§49.3).
+- **Self-reveal (§9).** The item loses its *Anonymous* tag, and its replayed awards join
+  the points and badges of the years they were earned in (§23.2). The year's boards count
+  it from then on.
+- **Co-authors (§39).** A join and a leave are read live. A joiner counts an item from
+  the moment they joined; a person who has left counts it nowhere, and keeps the points it
+  earned them (§39.9).
+- **Marked as a duplicate (§42).** The challenge still counts under *Challenges raised*
+  and wins no highlight (§49.5).
+- **Deactivation (§3).** A deactivated person cannot sign in and is not told (§12.1). If
+  they are reactivated inside the window they are told at the next run.
+- **Erasure (§3)** resets the two markers. Nothing else of this feature is stored; the
+  ledger rows and badges go with the §23 erasure, and an erased person has no recap.
+- **Agents (§25).** No tool reads or opens a recap; there are still 16 tools. Event 34
+  appears in `list_my_notifications` like any inbox row, and carries no content.
+
+### §49.11 Data model (migration 0068)
+
+- **`users`** gains **`year_in_review_announced`** and **`year_in_review_seen`** — both
+  smallint, nullable: the latest year the person was told about, and the latest year
+  whose page they have opened.
+- **`platform_settings`** gains **`year_in_review_enabled`** (default **true**).
+- **`notifications.type`** gains **`year_in_review`** (payload: `year` and the e-mail's
+  `subject`; it names no item, so `challenge_id` and `solution_id` stay null).
+- **No table and no stored number.** No column on `challenges` or `solutions`, no ledger
+  reason, no badge.
+- **`@innobox/shared/year-in-review`** holds the pure rules: the year's bounds, the
+  opening moment, the announcement window, a person's list of years, and the
+  nothing-at-zero test that decides whether there is something to show.
+
+### §49.12 API, audit, tests, release
+
+- **API (§16).**
+  - `GET /api/me/year-in-review/:year` — the caller's recap: `year`, `years` (theirs,
+    newest first), `final`, `empty`, `anonymousItems` (how many anonymous items the
+    totals include), `raised: { challenges, validated, solved }`, `solved: { proposed,
+    validated, implemented, asAssignee }`, `along: { likes, hypes, comments, affected,
+    invitations }` (`hypes` is `null` while hype is off), `highlights: [{ kind, type,
+    number, title, parentTitle, figure, date, anonymous }]` (`figure` a number, or `null`
+    for *First implemented*, which carries `date` instead), `recognition: { points,
+    levelFrom, levelTo, badges: [{ key, tier, earnedAt }] } | null` (`null` while
+    gamification is off) and `ranks: [{ metric, place }]` (places 1–10 only). Session;
+    `Cache-Control: private, no-store`. **404** while the feature is off and for an
+    unknown year — one that is malformed, not open yet, or before the caller's first
+    (§49.2).
+  - `POST /api/me/year-in-review/:year/seen` — records the year as seen and reads its
+    event-34 row (§49.7). **204**; the same 404s. `Origin`-checked, the `mutation`
+    bucket.
+  - `GET /api/me` gains **`yearInReview: { year } | null`** — `null` while the feature is
+    off, otherwise the caller's latest year, itself `null` while they have none.
+  - `GET /api/dashboard` gains **`yearInReview: { year } | null`** — set only while the
+    Home card is due (§49.7).
+  - `PATCH /api/admin/settings` accepts **`yearInReviewEnabled`**.
+  - No route takes a user id, `GET /api/leaderboards` is unchanged, and nothing is added
+    to `/mcp`.
+- **Audit (§15).** `settings.year_in_review_enabled_changed`, and
+  **`year_in_review.announced`** — actor the system, `after: { year, people }`, a count
+  only — one row for each daily run that told at least one person. Both sit under the
+  Admin chip (`year_in_review.*` joins its patterns). Opening a page, the seen marker and
+  event 34 itself are not audited.
+- **Tests.**
+  - *Unit:* the year's bounds at both edges (an event at `23:59:59.999Z` on 31 December
+    and one at `00:00:00Z` on 1 January); the opening moment and the announcement
+    window, including 30 November, 1 December, 31 January and 1 February; a person's
+    list of years from their account's year; the nothing-at-zero rule for a tile, a
+    section and the empty state, with gamification and hype each on and off; the level
+    pair when it changes and when it does not; the highlight rules — the minimum figures,
+    the tie-break, the setback exclusion, and the skip to the next visible item; the
+    place line for places 1, 10 and 11; event 34's class and copy, with no number, item
+    or name in either part.
+  - *Integration:* each number of §49.3 against seeded rows, including a challenge raised
+    in one year and solved in the next, a late joiner counted from the join, and a person
+    who left a team counting nothing; a withdrawn and a trashed item counted nowhere, and
+    a restored one counted again; a rejected and a duplicate item counted under raised
+    and winning no highlight; an anonymous item counted in the totals and in
+    `anonymousItems`, tagged in a highlight, absent from the points and from every board,
+    and present in both after a self-reveal; a restricted-namespace item counted, and its
+    highlight dropped once the person leaves the namespace; a like taken back no longer
+    counted; the two ledger numbers surviving a hard delete and counted with gamification
+    off; a year's board equal to the leaderboard's rule over the same window, a place
+    returned at 10 and withheld at 11, no points place for a person who hides their
+    gamification, and a colleague's anonymous or restricted work never moving the
+    caller's place; `recognition` null with gamification off, and `hypes` null and no
+    *Most hyped* with hype off; 404 with the feature off, for a year not open yet, for a
+    year before the account's, and for a malformed one; the response carries no other
+    person's data; the daily job tells an eligible person once, skips a person with
+    nothing to show and tells them on the run after they gain something, writes nothing
+    outside the window or with the feature off, tells nobody twice across two overlapping
+    runs, and skips a deactivated and an erased person; event 34 honours the e-mail
+    switch and is not held for a digest; the seen call sets the marker, reads the inbox
+    row and removes the Home card, and never lowers a later marker; `me` and `dashboard`
+    carry their blocks; the switch is audited and the job's audit row carries a count
+    only; erasure resets both markers.
+  - *E2e:* with the clock inside the window, a person who has raised a challenge and had
+    a solution implemented sees the Home card, opens **See your year**, finds *What you
+    raised*, *What you solved* and a highlight, and finds the card gone on returning to
+    Home; a person with nothing to show opens **Year in review** from the account menu
+    and sees the empty state; a platform admin turns the switch off and the menu item
+    disappears.
+- **Release.** One **minor** bump. The changelog entry says what the recap shows, that it
+  is private, and when it opens. A platform admin then deletes the *Coming soon* entry
+  with **Notify that it shipped** (§38.5); nothing in code does. **The first year is a
+  short one.** A release that lands between 1 December and 31 January announces the year
+  that has just opened at its next daily run, with the switch on from the start; a
+  platform admin who does not want that announcement turns the switch off before the
+  next 06:00 UTC.
+
+---
+
+## §50 Stuck-item alerts
 
 An item can sit in one status for weeks without anyone being told. The triage queue
 orders by date, the detail page shows a status but not how long it has been held, and the
@@ -14917,9 +15353,9 @@ In this section:
 - a **target** is the number of days an item may wait in one status;
 - an item is **over target** when its waiting time is greater than the target of its
   status, and its **days over** are the difference;
-- a **reviewer** of an item is one of the people who answer for moving it (§49.3).
+- a **reviewer** of an item is one of the people who answer for moving it (§50.3).
 
-### §49.1 Decisions
+### §50.1 Decisions
 
 | # | Decision | Why |
 |---|---|---|
@@ -14936,7 +15372,7 @@ In this section:
 | 11 | **A `valid` challenge is over target only while none of its solutions is open.** | A challenge whose solution is being reviewed or built is not stuck, and that solution has a clock of its own. |
 | 12 | **A solution has a waiting time only while its challenge is `valid` or `solved`.** | The rule of the implementation board (§46 decision 4): work under a rejected or withdrawn challenge is not work in progress. |
 | 13 | **Targets ship with defaults, and the highlights are on from the upgrade.** | They are seen by reviewers only and send nothing, so there is nothing to protect anyone from. |
-| 14 | **A weekly e-mail (event 34), behind a platform switch that is off by default.** | Switched on unasked, the first Monday would mail every reviewer the whole existing backlog. |
+| 14 | **A weekly e-mail (event 35), behind a platform switch that is off by default.** | Switched on unasked, the first Monday would mail every reviewer the whole existing backlog. |
 | 15 | **It goes to every reviewer:** namespace admins, platform admins, committee members and assignees. | Each can move what they are told about. Platform admins are also the net under a namespace with no admin of its own. |
 | 16 | **Monday 06:00 UTC, as an e-mail of its own** — never part of a digest, never held by one. | The weekly digest's slot, so nothing new to schedule, but a different subject for a different job: a person on *Immediately* must get it too. |
 | 17 | **E-mail only.** No inbox line, nav bubble or pulse field. | The Over target tab and the console count are the in-app surfaces. A weekly line in the bell would only repeat them. |
@@ -14948,7 +15384,7 @@ In this section:
 | 23 | **The author is never reminded.** | An over-target *Needs improvement* item shows in its reviewers' list; nudging or closing it is their decision. |
 | 24 | **Nothing else is new:** no points, badge, webhook event, MCP tool, KPI or history of counts. | The feature reports on waits; it rewards and records nothing. |
 
-### §49.2 Waiting time and targets
+### §50.2 Waiting time and targets
 
 **Which items have a waiting time.**
 
@@ -15010,12 +15446,12 @@ shipped defaults, `DEFAULT_STATUS_TARGETS` in `@innobox/shared/status-targets`:
 | External acceptance | 30 days |
 
 - **Defaults live in code, not in a seed.** A deployment that has never saved the card
-  (§49.4) runs on them. A save stores the whole set, and from then on the stored set is
+  (§50.4) runs on them. A save stores the whole set, and from then on the stored set is
   the only source.
 - **A change takes effect at the next read, everywhere,** for items already waiting too.
   Nothing is stored per item, so nothing is recomputed, and nobody is notified.
 
-### §49.3 Reviewers
+### §50.3 Reviewers
 
 A person is a **reviewer of a challenge** when they can see it (§4.3) and are:
 
@@ -15038,10 +15474,10 @@ being on the challenge's team does not bar them from its solutions (§8.2).
   not a reviewer of it or of its solutions.
 - **Innovation board membership (§45) makes nobody a reviewer.**
 - **Everyone else sees nothing new** — the item's authors, its followers and any other
-  viewer. For them every field of §49.10 is absent rather than empty, so nothing on a
+  viewer. For them every field of §50.10 is absent rather than empty, so nothing on a
   page or in a response says that a target exists, what it is, or who reviews the item.
 
-### §49.4 The Status targets card
+### §50.4 The Status targets card
 
 A card **Status targets** on Platform settings (§14.3), platform admins only, below
 *Date display format*. Its subtitle reads *"How many days an item may wait in a status
@@ -15056,7 +15492,7 @@ target."*
 - **Save targets** saves all thirteen at once and is enabled only while something has
   changed and every field is valid; an invalid field carries *"Enter a whole number from
   1 to 365, or leave it empty."* The API refuses the same values (**422**).
-- **Restore defaults** fills the fields with the shipped defaults (§49.2) and saves
+- **Restore defaults** fills the fields with the shipped defaults (§50.2) and saves
   nothing until **Save targets** is pressed.
 - **The weekly e-mail.** Below the targets, a pill switch **Weekly stuck-items e-mail**
   (§2.2 preference switch), **off** by default, with the text *"Every Monday at 06:00
@@ -15068,13 +15504,13 @@ target."*
     otherwise the flip is refused (**409** `no_email_transport`) and the switch slides
     back with *"Connect a mailbox or configure SMTP before switching this on."*
   - Switching it on sends nothing at once: the first e-mail goes at the next slot
-    (§49.6).
+    (§50.6).
 - **Send me a preview** sends the acting admin their own report as it would be built
-  right now, whether or not the switch is on (§49.6). The card then reads *"Preview sent
+  right now, whether or not the switch is on (§50.6). The card then reads *"Preview sent
   to your mailbox."*, or *"Nothing you review is over target, so there is nothing to
   preview."* when the list is empty.
 
-### §49.5 Where the waiting time shows
+### §50.5 Where the waiting time shows
 
 **Wording** — one set of strings in `@innobox/shared/status-targets`:
 
@@ -15138,7 +15574,7 @@ change through `useDateFmt()`.
 solution in an open status, a reviewer of that item reads the long form in muted text,
 followed by the chip when it is over target. A solution in the *Closed solutions*
 section, and any item with no waiting time, shows neither. On a `valid` challenge with a
-solution under way the text shows without the chip, whatever the wait (§49.2).
+solution under way the text shows without the chip, whatever the wait (§50.2).
 
 **Implementation board (§46.4).** For a reviewer of a card, a card past the target of
 its column carries the chip after its time in stage: *"12 days in this stage"* then *"5
@@ -15152,15 +15588,15 @@ as before.
 is the Over target tab's unfiltered count for the viewer, read when the console loads,
 and it is absent at zero. It does not ride the pulse (§12.2).
 
-### §49.6 The weekly e-mail — event 34
+### §50.6 The weekly e-mail — event 35
 
-Off until a platform admin switches it on (§49.4).
+Off until a platform admin switches it on (§50.4).
 
 **The slot** is the weekly digest's: every **Monday at 06:00 UTC** (§12.1), fixed for the
 platform.
 
 **The job** runs in the worker's notification loop, leader only, after the digest job
-(§2). On each pass, while the switch is on and `stuck_report_last_slot` (§49.9) is
+(§2). On each pass, while the switch is on and `stuck_report_last_slot` (§50.9) is
 earlier than the latest slot that has passed, it does two things in one transaction:
 
 1. writes one outbox row of type `stuck_items_report`, with the slot in its payload and
@@ -15183,8 +15619,8 @@ earlier than the latest slot that has passed, it does two things in one transact
   whatever the recipient's `email_delivery`.
 
 **The list is built at send time** (decision 20). When the dispatcher reaches a report
-row it works out the recipient's list at that moment: every over-target item (§49.2) of
-which the recipient is a reviewer (§49.3), each item once however many roles tie them to
+row it works out the recipient's list at that moment: every over-target item (§50.2) of
+which the recipient is a reviewer (§50.3), each item once however many roles tie them to
 it. An empty list closes the row without an e-mail; it is not a failure and is not
 retried. A retry after a failed send builds the list again. A recipient who has been
 deactivated or erased, or has switched their e-mail off, since the row was written is
@@ -15196,7 +15632,7 @@ dropped as for any e-mail (§12.1).
   target"*.
 - **Opening line:** *"These items have waited longer than the target for their status,
   the longest overdue first."*
-- **One entry per item,** in the Over target tab's order (§49.5), at most **25**:
+- **One entry per item,** in the Over target tab's order (§50.5), at most **25**:
   - a linked heading — *"CH-12 · /finance — <title>"* for a challenge, to its page; *"SOL-34
     on CH-12 · /finance — <the challenge's title>"* for a solution, to
     `/challenges/12#SOL-34` (the §12.1 deep links);
@@ -15228,7 +15664,7 @@ their target."*
   regains a role is still muted. Toggling is silent and forward-only, like the other
   preferences (§12.1).
 
-**The preview** (§49.4). `POST /api/admin/stuck-report/preview` queues one report row
+**The preview** (§50.4). `POST /api/admin/stuck-report/preview` queues one report row
 for the calling platform admin, marked as a preview, which the dispatcher sends on its
 next pass exactly as above, with the subject prefixed *"Preview: "*.
 
@@ -15239,7 +15675,7 @@ next pass exactly as above, with the subject prefixed *"Preview: "*.
   (`no_email_transport`) or the caller's own e-mail switch is off (`email_off` —
   *"Your e-mail notifications are switched off on your profile."*).
 
-### §49.7 Visibility, anonymity and lifecycle
+### §50.7 Visibility, anonymity and lifecycle
 
 - **Invariant 2.** Every surface is per viewer. The triage tabs, the Over target tab and
   the console count are scoped to the admin's namespaces by the queue's own predicate;
@@ -15249,7 +15685,7 @@ next pass exactly as above, with the subject prefixed *"Preview: "*.
 - **Restricted content.** An over-target item of a `namespace` or `people` challenge
   reaches only its reviewers, all of whom can open it. Its title appears in their
   e-mail, as it does in every other notification they get about it.
-- **Invariant 3.** Nothing here names an author. The committee bar (§49.3) means a
+- **Invariant 3.** Nothing here names an author. The committee bar (§50.3) means a
   committee member sees no waiting time on an item of their own, anonymous or not; that
   difference shows only on their own screen, as a missing **Move to…** does (§46.10).
 - **Targets are not secret, but are shown to reviewers only** (decision 6): no response
@@ -15273,23 +15709,23 @@ next pass exactly as above, with the subject prefixed *"Preview: "*.
   so the first read after the upgrade shows the existing backlog against the defaults.
 - **Gamification, hype, webhooks (§23, §26, §12.4):** untouched.
 
-### §49.8 Agents (MCP)
+### §50.8 Agents (MCP)
 
 No tool reads a waiting time, a target or the Over target list, and no tool result
 carries one, whoever the person behind the agent is. Still 15 tools. No AI task (§22)
 reads any of it.
 
-### §49.9 Data model (migration 0068)
+### §50.9 Data model (migration 0069)
 
 - **`users.notify_stuck_items`** — boolean, not null, default **true**; existing users
   are backfilled on by the default.
 - **`platform_settings`** gains three keys, none seeded:
   - **`status_targets`** — `{ challenge: { <status>: days | null }, solution: { <status>:
     days | null } }` with exactly the thirteen open statuses. Absent until the card is
-    first saved; an absent key means the shipped defaults (§49.2).
+    first saved; an absent key means the shipped defaults (§50.2).
   - **`stuck_report_enabled`** — boolean; absent means **false**.
   - **`stuck_report_last_slot`** — the UTC instant of the last slot the job handled
-    (§49.6); written by the worker and by the switch.
+    (§50.6); written by the worker and by the switch.
 - **Indexes.** Two partial indexes serve the over-target reads: `challenges (status,
   status_changed_at)` and `solutions (status, status_changed_at)`, each `WHERE
   trashed_at IS NULL` and restricted to the open statuses.
@@ -15297,11 +15733,11 @@ reads any of it.
   `{ slot }` or `{ preview: true }`. No column, and no row in `notifications`.
 - **`@innobox/shared/status-targets`** holds the open statuses of both kinds, the
   defaults, the range, the arithmetic, the reviewer rule, the three wordings and every
-  string of §49.4–§49.6. The slot arithmetic is the digest's (§12.1), shared.
+  string of §50.4–§50.6. The slot arithmetic is the digest's (§12.1), shared.
 - **No grant** beyond the column: the app role already reads and writes `users`,
   `platform_settings` and the outbox.
 
-### §49.10 API, audit, tests
+### §50.10 API, audit, tests
 
 - **API (§16).**
   - **`waiting`** — `{ days, targetDays, daysOver }`, where `targetDays` is `null` for a
@@ -15329,15 +15765,15 @@ reads any of it.
     without a transport). Platform admins only, as for every key there.
   - `POST /api/admin/stuck-report/preview` — platform admin. **202** `{ queued: true,
     count }`; **200** `{ queued: false }` when the caller's list is empty; **409** with
-    `code: "no_email_transport"` or `"email_off"` (§49.6).
+    `code: "no_email_transport"` or `"email_off"` (§50.6).
   - `GET` and `PATCH /api/profile` carry **`stuckItems`**; `GET` also carries
-    **`stuckItemsAvailable`**, which decides whether the switch is shown (§49.6).
+    **`stuckItemsAvailable`**, which decides whether the switch is shown (§50.6).
     `PATCH` accepts the preference from anyone.
   - Nothing on `/api/me`, the pulse, the gallery, search, the dashboard or `/mcp`.
 - **Audit (§15).** `settings.status_targets_changed` — `before` and `after` carry only
   the targets that changed, keyed `challenge.in_review`, `solution.valid` and so on — and
   `settings.stuck_report_enabled_changed` (`after: { enabled }`). The weekly job, a
-  preview, event 34 and the profile preference are not audited; reads are not audited.
+  preview, event 35 and the profile preference are not audited; reads are not audited.
 - **System log (§14.7).** The job logs one structured line per slot — candidates and
   rows written, no names — and a failure of the job is a worker error like any other.
 - **Tests.**
@@ -15379,7 +15815,7 @@ reads any of it.
     chip, and the **Over target** tab lists it; its author opens the challenge and sees
     no waiting line; the admin moves it to *In review* and it leaves the tab.
 
-### §49.11 Release
+### §50.11 Release
 
 - `APP_VERSION` takes a **minor** bump: a new feature and a migration.
 - The changelog entry tells reviewers where the waiting time now shows, and platform

@@ -1,4 +1,4 @@
-// Live-DB integration test (gated) for stuck-item alerts (INNOBOX_SPEC.md §49) on the web tier: the
+// Live-DB integration test (gated) for stuck-item alerts (INNOBOX_SPEC.md §50) on the web tier: the
 // Status targets settings (save, audit only on a change, the e-mail switch refused without a
 // transport and stamping the watermark when switched on); the triage queue's waiting time, its
 // over-target filter and longest-wait sort; the Over target tab and its count; `waiting` on the
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 const url = process.env.DATABASE_URL;
 
 test(
-  "§49 stuck-item alerts: targets, triage, Over target, detail, board, preview, profile",
+  "§50 stuck-item alerts: targets, triage, Over target, detail, board, preview, profile",
   { skip: url ? false : "DATABASE_URL not set — live-DB suite self-skips" },
   async () => {
     const { Pool } = await import("pg");

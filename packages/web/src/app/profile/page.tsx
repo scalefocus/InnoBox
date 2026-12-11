@@ -57,7 +57,7 @@ interface OwnProfile {
   /** §23.6 — null while gamification is off. */
   gamification: (LevelData & { leading: LeaderBadge[]; earned: EarnedBadgeData[]; locked: LockedBadgeData[] }) | null;
   gamificationPreferences: GamificationPreferences | null;
-  /** §49.6: the weekly stuck-items e-mail preference; the switch shows only while available. */
+  /** §50.6: the weekly stuck-items e-mail preference; the switch shows only while available. */
   stuckItems?: boolean;
   stuckItemsAvailable?: boolean;
 }
@@ -242,7 +242,7 @@ export default function ProfilePage() {
     }
   };
 
-  // §49.6: the weekly stuck-items e-mail — the same optimistic flip and slide-back as above.
+  // §50.6: the weekly stuck-items e-mail — the same optimistic flip and slide-back as above.
   const toggleStuckItems = async () => {
     if (!profile) return;
     const previous = profile.stuckItems ?? true;

@@ -1,4 +1,4 @@
-// Live-DB integration test (gated) for the weekly stuck-items e-mail (INNOBOX_SPEC.md §49.6): the job
+// Live-DB integration test (gated) for the weekly stuck-items e-mail (INNOBOX_SPEC.md §50.6): the job
 // writes one row per candidate for the Monday slot and advances the watermark, once — a second pass
 // owes nothing; with the switch off, or without a transport, it writes nothing; the per-event sweep
 // never touches a report row; and the send builds each list at that moment — a reviewer with an item

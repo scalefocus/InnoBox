@@ -1,4 +1,4 @@
-// Data layer for POST /api/admin/stuck-report/preview (INNOBOX_SPEC.md §49.6): a platform admin
+// Data layer for POST /api/admin/stuck-report/preview (INNOBOX_SPEC.md §50.6): a platform admin
 // queues their own stuck-items report, marked as a preview, whatever the platform switch and their
 // own preference say. The dispatcher builds the list again when it sends, exactly as for the weekly
 // e-mail. Not audited: it mails only the caller. Imports stay relative for the gated dbtest.

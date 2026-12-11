@@ -30,7 +30,7 @@ async function handleGET(req: Request): Promise<Response> {
   const figure = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
   // §41.5: Reach and People columns after Topics; the rows follow the queue's current sort.
   // §42.5: a Duplicate of column after them — the original, when the exporter can see it.
-  // §49.5: Waiting days and Days over target after the impact columns — both empty with no waiting
+  // §50.5: Waiting days and Days over target after the impact columns — both empty with no waiting
   // time, the second empty when the challenge is not over target.
   const header = toCsvRow([
     "Number",

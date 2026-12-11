@@ -44,7 +44,7 @@ async function handleGET(_req: Request, context: { params: Promise<{ number: str
   const affected = await affectedDetailFields(pool, viewer, challenge);
   // §26.11: the hype fields ride on this payload only, and only while hype is on.
   const hyped = (await getHypeEnabled(pool)) ? await decorateDetailWithHype(pool, viewer, challenge) : challenge;
-  // §49.10: `waiting` on the challenge and each solution — for a reviewer of that item only.
+  // §50.10: `waiting` on the challenge and each solution — for a reviewer of that item only.
   const detail = await decorateDetailWithWaiting(pool, viewer, hyped);
   // §43.11: the viewer's room for mentions — today across every solution, and on each solution they
   // may edit — rides on this payload only.

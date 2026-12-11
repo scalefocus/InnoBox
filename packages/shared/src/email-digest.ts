@@ -73,7 +73,7 @@ export function nextDigestSlot(cadence: DigestCadence, now: Date): Date {
 }
 
 /** The latest send slot at or before `now` — a slot has passed from its own instant on. The weekly
- *  stuck-items e-mail (§49.6) reads the slot it owes from it. */
+ *  stuck-items e-mail (§50.6) reads the slot it owes from it. */
 export function latestDigestSlot(cadence: DigestCadence, now: Date): Date {
   const slot = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), DIGEST_SLOT_HOUR_UTC));
   if (slot.getTime() > now.getTime()) slot.setUTCDate(slot.getUTCDate() - 1);

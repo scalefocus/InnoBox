@@ -120,14 +120,14 @@ test("triageOrderBy: reach then newest; people then reach then newest; newest by
   assert.deepEqual([...TRIAGE_SORTS], ["newest", "widest_reach", "most_people", "longest_wait"]);
 });
 
-test("parseTriageFilters: sort=longest_wait and overTarget=1; any other overTarget value is refused (§49.10)", () => {
+test("parseTriageFilters: sort=longest_wait and overTarget=1; any other overTarget value is refused (§50.10)", () => {
   const parsed = parseTriageFilters(new URLSearchParams("sort=longest_wait&overTarget=1"));
   assert.equal(parsed.ok, true);
   if (parsed.ok) assert.deepEqual(parsed.value, { sort: "longest_wait", overTarget: true });
   for (const bad of ["0", "true", "yes", ""]) assert.equal(parseTriageFilters(new URLSearchParams({ overTarget: bad })).ok, false, bad);
 });
 
-test("parseOverTargetFilters: type and assignee take their listed values only (§49.10)", () => {
+test("parseOverTargetFilters: type and assignee take their listed values only (§50.10)", () => {
   const parsed = parseOverTargetFilters(new URLSearchParams("type=solution&assignee=me"));
   assert.equal(parsed.ok, true);
   if (parsed.ok) assert.deepEqual(parsed.value, { type: "solution", assignee: "me" });

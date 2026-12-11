@@ -177,9 +177,13 @@ export * from "./implementation-board.js";
 // the formatting and the copy (client-safe, also at `@innobox/shared/impact`).
 export * from "./impact.js";
 
-// §49 stuck-item alerts: the open statuses, the default targets, the waiting-time arithmetic, the
+// §50 stuck-item alerts: the open statuses, the default targets, the waiting-time arithmetic, the
 // reviewer rule, the wordings and the weekly e-mail (client-safe, also at
 // `@innobox/shared/status-targets`), and the server-only settings, SQL twins, over-target list and
 // job candidates web and worker share.
 export * from "./status-targets.js";
 export * from "./status-targets-db.js";
+// §49 the year in review: the calendar, the nothing-at-zero rule, highlights, ranks and copy
+// (client-safe, also at `@innobox/shared/year-in-review`), and the counting SQL both tiers share.
+export * from "./year-in-review.js";
+export * from "./year-in-review-db.js";

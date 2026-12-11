@@ -72,7 +72,7 @@ export function parseTriageFilters(params: URLSearchParams): Parsed<TriageFilter
     if (sort !== "newest") value.sort = sort as TriageSort;
   }
 
-  // §49.5: the Waiting filter — "1" keeps the challenges that are over target; any other value is refused.
+  // §50.5: the Waiting filter — "1" keeps the challenges that are over target; any other value is refused.
   const overTarget = params.get("overTarget");
   if (overTarget !== null) {
     if (overTarget !== "1") return fail("overTarget must be 1");
@@ -82,7 +82,7 @@ export function parseTriageFilters(params: URLSearchParams): Parsed<TriageFilter
   return { ok: true, value };
 }
 
-/** §49.10: the Over target tab's filters — `type=challenge|solution`, `assignee=unassigned|me`. */
+/** §50.10: the Over target tab's filters — `type=challenge|solution`, `assignee=unassigned|me`. */
 export function parseOverTargetFilters(params: URLSearchParams): Parsed<OverTargetFiltersInput> {
   const value: OverTargetFiltersInput = {};
   const type = params.get("type");

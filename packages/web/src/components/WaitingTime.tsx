@@ -1,5 +1,5 @@
 "use client";
-// Stuck-item alerts (INNOBOX_SPEC.md §49.5): the waiting time and the over-target chip, as every
+// Stuck-item alerts (INNOBOX_SPEC.md §50.5): the waiting time and the over-target chip, as every
 // surface shows them — a table cell (short form + "5 over"), a line under a status (long form + "5
 // days over target") and the chip alone (the implementation board, the Over target tab). The words
 // carry the meaning; the red is never the only signal, and the clock glyph is aria-hidden. Only

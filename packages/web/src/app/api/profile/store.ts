@@ -405,7 +405,7 @@ export async function getPublicProfile(pool: Pool, userId: string): Promise<Publ
   };
 }
 
-/** §49.6: the *Weekly stuck-items e-mail* preference, and whether the profile shows it — only while
+/** §50.6: the *Weekly stuck-items e-mail* preference, and whether the profile shows it — only while
  *  the platform switch is on and the person is a candidate by role (an admin or committee member of
  *  any namespace, or the assignee of a challenge in an open status). The stored value is kept while
  *  the switch is hidden. */

@@ -1,5 +1,5 @@
 "use client";
-// Platform settings → Status targets (INNOBOX_SPEC.md §49.4). One number field per open status of a
+// Platform settings → Status targets (INNOBOX_SPEC.md §50.4). One number field per open status of a
 // challenge and of a solution (1–365 days, or empty for no target), saved together; Restore defaults
 // only fills the fields. Below them the *Weekly stuck-items e-mail* switch — the same pill switch,
 // optimistic flip and slide-back as the Hype card — with its next send in the viewer's local time,

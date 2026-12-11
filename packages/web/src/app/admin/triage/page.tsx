@@ -33,7 +33,7 @@ import {
 } from "@innobox/shared/status-targets";
 import { SOLUTION_STATUS_LABEL } from "@/app/challenges/status";
 
-/** §41.5, §49.5: the queue's sorts. Each of the Reach, People and Waiting headers switches its own on
+/** §41.5, §50.5: the queue's sorts. Each of the Reach, People and Waiting headers switches its own on
  *  and, pressed again, returns to newest first. */
 type TriageSort = "newest" | "widest_reach" | "most_people" | "longest_wait";
 const TRIAGE_SORT_HEADERS = [
@@ -79,14 +79,14 @@ interface TriageRow {
   /** §41.4: about how many people it affects, and how many colleagues said so. */
   reach: number;
   affectedPeople: number;
-  /** §49.10: the waiting time — absent when the challenge has none. */
+  /** §50.10: the waiting time — absent when the challenge has none. */
   waiting?: Waiting;
   statusChangedAt?: string;
 }
 
 type Tab = "challenges" | "solutions" | "over-target";
 
-/** §49.5: the `tab` address parameter — `solutions` and `over-target` open those tabs; anything else
+/** §50.5: the `tab` address parameter — `solutions` and `over-target` open those tabs; anything else
  *  opens Challenges. */
 function tabFromAddress(): Tab {
   if (typeof window === "undefined") return "challenges";
@@ -122,7 +122,7 @@ export default function AdminTriagePage() {
   const [gate, setGate] = useState<"loading" | "forbidden" | "ok">("loading");
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const [tab, setTabState] = useState<Tab>("challenges");
-  // §49.5: the Over target tab's label carries the unfiltered count while it is not zero.
+  // §50.5: the Over target tab's label carries the unfiltered count while it is not zero.
   const [overTargetCount, setOverTargetCount] = useState(0);
 
   // The address decides the first tab; choosing a tab replaces the history entry.
@@ -233,10 +233,10 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
   const [assignee, setAssignee] = useState("");
   // §34.6: "" (any), "none" (no topic) or a topic id.
   const [topic, setTopic] = useState("");
-  // §41.5, §49.5: the queue's sort — newest first, by reach, by the people count or by longest wait.
+  // §41.5, §50.5: the queue's sort — newest first, by reach, by the people count or by longest wait.
   const [sort, setSort] = useState<TriageSort>("newest");
   const sortByWait = sort === "longest_wait";
-  // §49.5: the Waiting filter — Any, or only the challenges that are over target.
+  // §50.5: the Waiting filter — Any, or only the challenges that are over target.
   const [overTargetOnly, setOverTargetOnly] = useState(false);
   const [topicOptions, setTopicOptions] = useState<TopicOption[]>([]);
   // A picked specific person for the assignee filter (overrides the preset select above).
@@ -522,7 +522,7 @@ function TriageQueue({ myUserId, onChanged }: { myUserId: string | null; onChang
               </option>
             ))}
           </select>
-          {/* §49.5: Waiting — Any or "Over target", so the bulk actions can be applied to them. */}
+          {/* §50.5: Waiting — Any or "Over target", so the bulk actions can be applied to them. */}
           <select
             className="field"
             value={overTargetOnly ? "over" : ""}
@@ -784,7 +784,7 @@ interface TriageSolutionRow {
   viaAgent?: ViaAgent;
   /** §26.5: all-time hype points — present only while hype is on. */
   hype?: number;
-  /** §49.10: the waiting time — absent when the solution has none. */
+  /** §50.10: the waiting time — absent when the solution has none. */
   waiting?: Waiting;
   statusChangedAt?: string;
 }
@@ -908,7 +908,7 @@ interface OverTargetItem {
   assigneeScrubbed: boolean | null;
 }
 
-// Over target tab (§49.5): every challenge and solution over target in the namespaces the admin
+// Over target tab (§50.5): every challenge and solution over target in the namespaces the admin
 // administers, most days over first. Navigational only — no checkbox, bulk action, export, inline
 // assignee or author.
 function OverTargetQueue({ myUserId }: { myUserId: string | null }) {

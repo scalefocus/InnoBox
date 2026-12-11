@@ -12,6 +12,7 @@ import { Breadcrumb, adminCrumbs } from "@/components/Breadcrumb";
 import { FeaturedLimitCard } from "@/components/FeaturedLimitCard";
 import { GamificationSettingsCard } from "@/components/GamificationSettingsCard";
 import { HypeSettingsCard } from "@/components/HypeSettingsCard";
+import { YearInReviewSettingsCard } from "@/components/YearInReviewSettingsCard";
 import { ImpactSettingsCard } from "@/components/ImpactSettingsCard";
 import { InnovationBoardCard } from "@/components/InnovationBoardCard";
 import { TopicsSettingsCard } from "@/components/TopicsSettingsCard";
@@ -83,10 +84,12 @@ interface SettingsData {
   featuredLimit: number;
   gamificationEnabled: boolean;
   hypeEnabled: boolean;
+  /** §49.9 the year in review switch. */
+  yearInReviewEnabled: boolean;
   /** §48.10: the impact tracking switch and the platform currency. */
   impactEnabled: boolean;
   impactCurrency: string;
-  /** §49.4: the Status targets card. */
+  /** §50.4: the Status targets card. */
   statusTargets: StatusTargets;
   stuckReportEnabled: boolean;
   stuckReportNextAt: string | null;
@@ -168,7 +171,7 @@ function SettingsConsole() {
       <InnovationBoardCard onNotice={notify} />
       <AttachmentLimitsCard limits={data.attachmentLimits} onChanged={refresh} onError={notify} />
       <DateFormatCard current={data.dateFormat} onChanged={refresh} onError={notify} />
-      {/* §49.4: below Date display format. */}
+      {/* §50.4: below Date display format. */}
       <StatusTargetsCard
         key={`targets-${String(data.stuckReportEnabled)}`}
         targets={data.statusTargets}
@@ -180,6 +183,7 @@ function SettingsConsole() {
       <FeaturedLimitCard key={data.featuredLimit} limit={data.featuredLimit} onChanged={refresh} onError={notify} />
       <GamificationSettingsCard key={String(data.gamificationEnabled)} enabled={data.gamificationEnabled} onChanged={refresh} onError={notify} />
       <HypeSettingsCard key={`hype-${String(data.hypeEnabled)}`} enabled={data.hypeEnabled} onChanged={refresh} onError={notify} />
+      <YearInReviewSettingsCard key={`yir-${String(data.yearInReviewEnabled)}`} enabled={data.yearInReviewEnabled} onChanged={refresh} onError={notify} />
       <ImpactSettingsCard
         key={`impact-${String(data.impactEnabled)}-${data.impactCurrency}`}
         enabled={data.impactEnabled}

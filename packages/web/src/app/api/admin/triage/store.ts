@@ -87,14 +87,14 @@ export interface TriageRow {
   duplicateOf: DuplicateRef | null;
   /** §48.8: the counting impact of the challenge's implemented solution — set by the export only. */
   impact?: ImpactFigures | null;
-  /** §49.10: the waiting time against the targets — present only while the challenge has one. Every
-   *  viewer of the queue administers the row's namespace and so reviews it (§49.3). */
+  /** §50.10: the waiting time against the targets — present only while the challenge has one. Every
+   *  viewer of the queue administers the row's namespace and so reviews it (§50.3). */
   waiting?: Waiting;
-  /** §49.5: the status change the wait counts from — present exactly when `waiting` is. */
+  /** §50.5: the status change the wait counts from — present exactly when `waiting` is. */
   statusChangedAt?: string;
 }
 
-/** §41.5, §49.5: the queue's sorts — newest first (the default), by reach, by the people count, or by
+/** §41.5, §50.5: the queue's sorts — newest first (the default), by reach, by the people count, or by
  *  longest wait. */
 export const TRIAGE_SORTS = ["newest", "widest_reach", "most_people", "longest_wait"] as const;
 export type TriageSort = (typeof TRIAGE_SORTS)[number];
@@ -109,11 +109,11 @@ export interface TriageFilters {
   topicId?: string | "none";
   /** §41.5: absent means newest first. Carried here so the export follows the queue's order. */
   sort?: TriageSort;
-  /** §49.5: only the challenges that are over target (`overTarget=1`). */
+  /** §50.5: only the challenges that are over target (`overTarget=1`). */
   overTarget?: true;
 }
 
-/** The targets and the clock one read judges every row by (§49.2). */
+/** The targets and the clock one read judges every row by (§50.2). */
 export interface WaitingContext {
   targets: StatusTargets;
   now: Date;
@@ -123,8 +123,8 @@ async function waitingContext(pool: Pool): Promise<WaitingContext> {
   return { targets: await getStatusTargets(pool), now: new Date() };
 }
 
-/** §49.10: `waiting` is absent — not null — on an item with no waiting time. The status change it
- *  counts from rides beside it, for the waiting text's tooltip (§49.5), on the same terms. */
+/** §50.10: `waiting` is absent — not null — on an item with no waiting time. The status change it
+ *  counts from rides beside it, for the waiting text's tooltip (§50.5), on the same terms. */
 function waitingField(waiting: Waiting | null, statusChangedAt: Date): { waiting?: Waiting; statusChangedAt?: string } {
   return waiting ? { waiting, statusChangedAt: statusChangedAt.toISOString() } : {};
 }
@@ -135,7 +135,7 @@ function waitingField(waiting: Waiting | null, statusChangedAt: Date): { waiting
 export function triageOrderBy(sort: TriageSort | undefined, alias: string): string {
   if (sort === "widest_reach") return `${alias}.reach desc, ${alias}.created_at desc`;
   if (sort === "most_people") return `${alias}.affected_people desc, ${alias}.reach desc, ${alias}.created_at desc`;
-  // §49.5: longest wait first — status_changed_at ascending, then the lower number; challenges with
+  // §50.5: longest wait first — status_changed_at ascending, then the lower number; challenges with
   // no waiting time last, newest first. The queue never holds a trashed row, so the status decides.
   if (sort === "longest_wait") {
     const waits = `${alias}.status in ('awaiting_triage', 'in_review', 'needs_improvement', 'meeting_scheduled', 'valid')`;
@@ -193,7 +193,7 @@ function buildTriageQuery(viewer: Viewer, filters: TriageFilters, ctx: WaitingCo
     conditions.push(`exists (select 1 from challenge_topics ct where ct.challenge_id = c.id and ct.topic_id = ${push(filters.topicId)})`);
   }
 
-  // §49.5: the over-target filter — the arithmetic's SQL twin, on this read's targets and clock.
+  // §50.5: the over-target filter — the arithmetic's SQL twin, on this read's targets and clock.
   if (filters.overTarget) conditions.push(challengeOverTargetSql("c", push(JSON.stringify(ctx.targets)), push(ctx.now.toISOString())));
 
   return { whereClause: conditions.length ? `where ${conditions.join(" and ")}` : "", params };
@@ -552,10 +552,10 @@ export interface TriageSolutionRow {
   viaAgent: ViaAgent;
   /** §26.5 the solution's all-time hype points — present only while hype is on. */
   hype?: number;
-  /** §49.10: the waiting time — present only while the solution has one (its challenge `valid` or
+  /** §50.10: the waiting time — present only while the solution has one (its challenge `valid` or
    *  `solved`). */
   waiting?: Waiting;
-  /** §49.5: the status change the wait counts from — present exactly when `waiting` is. */
+  /** §50.5: the status change the wait counts from — present exactly when `waiting` is. */
   statusChangedAt?: string;
 }
 
@@ -664,7 +664,7 @@ export async function listTriageSolutions(
   };
 }
 
-// ── Over target tab (§49.5) ──────────────────────────────────────────────────────────────
+// ── Over target tab (§50.5) ──────────────────────────────────────────────────────────────
 
 export const OVER_TARGET_TYPES = ["challenge", "solution"] as const;
 export const OVER_TARGET_ASSIGNEES = ["unassigned", "me"] as const;
@@ -716,7 +716,7 @@ function overTargetFilters(viewer: Viewer, input: OverTargetFiltersInput): OverT
 /**
  * Every over-target challenge and solution in the viewer's namespaces (a platform admin: all), most
  * days over first. An admin can see every untrashed item of a namespace they administer and so
- * reviews it (§49.3) — the namespace scope is the whole visibility rule here, as on the other tabs.
+ * reviews it (§50.3) — the namespace scope is the whole visibility rule here, as on the other tabs.
  */
 export async function listOverTargetItems(
   pool: Pool,
@@ -757,7 +757,7 @@ export async function listOverTargetItems(
   };
 }
 
-/** The tab's unfiltered count for the viewer — the tab label and the console card (§49.5). */
+/** The tab's unfiltered count for the viewer — the tab label and the console card (§50.5). */
 export async function countOverTargetItems(pool: Pool, viewer: Viewer): Promise<number> {
   const scope = overTargetScope(viewer);
   if (!scope) return 0;

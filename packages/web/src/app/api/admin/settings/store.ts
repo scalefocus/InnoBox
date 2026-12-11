@@ -16,6 +16,7 @@ import {
   STUCK_REPORT_ENABLED_KEY,
   STUCK_REPORT_LAST_SLOT_KEY,
   UPSERT_SETTING_SQL,
+  YEAR_IN_REVIEW_ENABLED_KEY,
   changedStatusTargets,
   getStatusTargets,
   getStuckReportEnabled,
@@ -172,6 +173,26 @@ export async function setImpactCurrency(pool: Pool, currency: string, actorUserI
   });
 }
 
+// ── Year in review switch (§49.9) ────────────────────────────────────────────────────────
+
+export { getYearInReviewEnabled } from "@innobox/shared";
+
+/** One switch, on by default. Off removes the page, the menu item and the Home card and stops the
+ *  daily announcement; the two per-user markers are kept, so turning it back on inside a window
+ *  tells only the people who have not been told. */
+export async function setYearInReviewEnabled(pool: Pool, enabled: boolean, actorUserId: string): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    await writeSetting(client, YEAR_IN_REVIEW_ENABLED_KEY, enabled, actorUserId);
+    await appendAudit(client, {
+      actorUserId,
+      action: "settings.year_in_review_enabled_changed",
+      targetType: "platform_settings",
+      targetId: YEAR_IN_REVIEW_ENABLED_KEY,
+      after: { enabled },
+    });
+  });
+}
+
 // ── Feature ideas switch (§38.11) ────────────────────────────────────────────────────────
 
 export { getFeatureIdeasEnabled } from "@innobox/shared";
@@ -196,7 +217,7 @@ export async function setFeatureIdeasEnabled(pool: Pool, enabled: boolean, actor
   });
 }
 
-// ── Stuck-item alerts (§49.4) ────────────────────────────────────────────────────────────
+// ── Stuck-item alerts (§50.4) ────────────────────────────────────────────────────────────
 
 export { getStatusTargets, getStuckReportEnabled } from "@innobox/shared";
 
@@ -223,7 +244,7 @@ export async function setStatusTargets(pool: Pool, targets: StatusTargets, actor
 export type SetStuckReportResult = { status: "ok" } | { status: "no_email_transport" };
 
 /** The weekly e-mail's switch. Switching it ON needs an e-mail transport, and stamps the watermark
- *  with the latest slot that has passed, so the first e-mail goes on the following Monday (§49.6).
+ *  with the latest slot that has passed, so the first e-mail goes on the following Monday (§50.6).
  *  A flip is audited as `settings.stuck_report_enabled_changed`; a no-op writes nothing. */
 export async function setStuckReportEnabled(
   pool: Pool,
