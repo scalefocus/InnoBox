@@ -1,9 +1,10 @@
 // Pure request-shape parsing for /api/admin/settings (INNOBOX_SPEC.md §14.3).
-import { isDateFormat, isSupportedCurrency, validatePrivacyNotice } from "@innobox/shared";
+import { isDateFormat, isSupportedCurrency, parseStatusTargets, validatePrivacyNotice, type StatusTargets } from "@innobox/shared";
 import type { AttachmentLimits } from "./store";
 import { parseFeaturedLimit } from "../../challenges/featured-rules";
 
-export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
+/** `httpStatus` 422 marks a well-formed request whose values the settings refuse (§52.10). */
+export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string; httpStatus?: 422 };
 
 function fail(error: string): { ok: false; error: string } {
   return { ok: false, error };
@@ -32,6 +33,10 @@ export interface SettingsPatch {
   impactCurrency?: string;
   /** §24.2 the public submissions card: the switch and/or the privacy notice. */
   publicSubmissions?: { enabled?: boolean; privacyNotice?: string };
+  /** §52.4 the status targets — the whole set. */
+  statusTargets?: StatusTargets;
+  /** §52.4 the weekly stuck-items e-mail switch. */
+  stuckReportEnabled?: boolean;
 }
 
 const MAX_ATTACHMENTS_PER_ITEM = 50;
@@ -144,6 +149,17 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.publicSubmissions = out;
   }
 
+  if (rec.statusTargets !== undefined) {
+    const targets = parseStatusTargets(rec.statusTargets);
+    if (!targets.ok) return { ok: false, error: targets.error, httpStatus: 422 };
+    value.statusTargets = targets.value;
+  }
+
+  if (rec.stuckReportEnabled !== undefined) {
+    if (typeof rec.stuckReportEnabled !== "boolean") return fail("stuckReportEnabled must be a boolean");
+    value.stuckReportEnabled = rec.stuckReportEnabled;
+  }
+
   if (
     value.dateFormat === undefined &&
     value.attachmentLimits === undefined &&
@@ -156,10 +172,12 @@ export function parseSettingsPatch(body: unknown): Parsed<SettingsPatch> {
     value.featureIdeasEnabled === undefined &&
     value.impactEnabled === undefined &&
     value.impactCurrency === undefined &&
-    value.publicSubmissions === undefined
+    value.publicSubmissions === undefined &&
+    value.statusTargets === undefined &&
+    value.stuckReportEnabled === undefined
   ) {
     return fail(
-      "request must include at least one of: dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, yearInReviewEnabled, featureIdeasEnabled, impactEnabled, impactCurrency, publicSubmissions",
+      "request must include at least one of: dateFormat, attachmentLimits, featuredLimit, surveyEnabled, bugReportsEnabled, gamificationEnabled, hypeEnabled, yearInReviewEnabled, featureIdeasEnabled, impactEnabled, impactCurrency, publicSubmissions, statusTargets, stuckReportEnabled",
     );
   }
 

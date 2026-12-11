@@ -11,6 +11,13 @@ import type { Pool } from "pg";
 import {
   canAssignAtStatus,
   challengeAffectedPeopleSql,
+  challengeHasOpenSolutionSql,
+  challengeOverTargetSql,
+  challengeWaiting,
+  countOverTarget,
+  getStatusTargets,
+  listOverTarget,
+  solutionWaiting,
   challengeReachSql,
   challengeTeamJsonSql,
   escapeLike,
@@ -23,6 +30,10 @@ import {
   type ChallengeStatus,
   type ImpactFigures,
   type MaskedAuthor,
+  type OverTargetFilters,
+  type OverTargetScope,
+  type StatusTargets,
+  type Waiting,
   type RoleSet,
   type CampaignRef,
   type TeamMemberRow,
@@ -80,10 +91,16 @@ export interface TriageRow {
   duplicateOf: DuplicateRef | null;
   /** §48.8: the counting impact of the challenge's implemented solution — set by the export only. */
   impact?: ImpactFigures | null;
+  /** §52.10: the waiting time against the targets — present only while the challenge has one. Every
+   *  viewer of the queue administers the row's namespace and so reviews it (§52.3). */
+  waiting?: Waiting;
+  /** §52.5: the status change the wait counts from — present exactly when `waiting` is. */
+  statusChangedAt?: string;
 }
 
-/** §41.5: the queue's sorts — newest first (the default), by reach, or by the people count. */
-export const TRIAGE_SORTS = ["newest", "widest_reach", "most_people"] as const;
+/** §41.5, §52.5: the queue's sorts — newest first (the default), by reach, by the people count, or by
+ *  longest wait. */
+export const TRIAGE_SORTS = ["newest", "widest_reach", "most_people", "longest_wait"] as const;
 export type TriageSort = (typeof TRIAGE_SORTS)[number];
 
 export interface TriageFilters {
@@ -98,6 +115,24 @@ export interface TriageFilters {
   campaignId?: string | "none";
   /** §41.5: absent means newest first. Carried here so the export follows the queue's order. */
   sort?: TriageSort;
+  /** §52.5: only the challenges that are over target (`overTarget=1`). */
+  overTarget?: true;
+}
+
+/** The targets and the clock one read judges every row by (§52.2). */
+export interface WaitingContext {
+  targets: StatusTargets;
+  now: Date;
+}
+
+async function waitingContext(pool: Pool): Promise<WaitingContext> {
+  return { targets: await getStatusTargets(pool), now: new Date() };
+}
+
+/** §52.10: `waiting` is absent — not null — on an item with no waiting time. The status change it
+ *  counts from rides beside it, for the waiting text's tooltip (§52.5), on the same terms. */
+function waitingField(waiting: Waiting | null, statusChangedAt: Date): { waiting?: Waiting; statusChangedAt?: string } {
+  return waiting ? { waiting, statusChangedAt: statusChangedAt.toISOString() } : {};
 }
 
 /** The ORDER BY of the queue and its export over the `TRIAGE_SELECT` subquery `alias` (§41.5): reach
@@ -106,6 +141,12 @@ export interface TriageFilters {
 export function triageOrderBy(sort: TriageSort | undefined, alias: string): string {
   if (sort === "widest_reach") return `${alias}.reach desc, ${alias}.created_at desc`;
   if (sort === "most_people") return `${alias}.affected_people desc, ${alias}.reach desc, ${alias}.created_at desc`;
+  // §52.5: longest wait first — status_changed_at ascending, then the lower number; challenges with
+  // no waiting time last, newest first. The queue never holds a trashed row, so the status decides.
+  if (sort === "longest_wait") {
+    const waits = `${alias}.status in ('awaiting_triage', 'in_review', 'needs_improvement', 'meeting_scheduled', 'valid')`;
+    return `(case when ${waits} then 0 else 1 end), (case when ${waits} then ${alias}.status_changed_at end) asc, (case when ${waits} then ${alias}.number::bigint end) asc, ${alias}.created_at desc`;
+  }
   return `${alias}.created_at desc`;
 }
 
@@ -120,7 +161,7 @@ export function adminNamespaceIds(roles: RoleSet): string[] | "all" {
  *  capped) CSV export — one place decides what "matches this filter, for this viewer" means.
  *  `null` return means "viewer has no admin namespace at all" or "requested a namespace they
  *  don't administer" — both fold to an empty result, same anti-oracle treatment as elsewhere. */
-function buildTriageQuery(viewer: Viewer, filters: TriageFilters): { whereClause: string; params: unknown[] } | null {
+function buildTriageQuery(viewer: Viewer, filters: TriageFilters, ctx: WaitingContext): { whereClause: string; params: unknown[] } | null {
   const adminNs = adminNamespaceIds(viewer.roles);
   if (adminNs !== "all" && adminNs.length === 0) return null;
 
@@ -165,6 +206,9 @@ function buildTriageQuery(viewer: Viewer, filters: TriageFilters): { whereClause
     pushCampaignFilter({ campaignId: filters.campaignId }, viewer, push, conditions);
   }
 
+  // §52.5: the over-target filter — the arithmetic's SQL twin, on this read's targets and clock.
+  if (filters.overTarget) conditions.push(challengeOverTargetSql("c", push(JSON.stringify(ctx.targets)), push(ctx.now.toISOString())));
+
   return { whereClause: conditions.length ? `where ${conditions.join(" and ")}` : "", params };
 }
 
@@ -193,6 +237,8 @@ interface TriageQueryRow {
   reach: number;
   affected_people: number;
   duplicate_of_id: string | null;
+  status_changed_at: Date;
+  has_open_solution: boolean;
 }
 
 /** The `author*` fields of a triage row — the first member of the team, masked (§9, §39.7). */
@@ -208,7 +254,7 @@ function authorFields(author: MaskedAuthor) {
   };
 }
 
-function toTriageRow(row: TriageQueryRow, viewer: Viewer, withHype = false): TriageRow {
+function toTriageRow(row: TriageQueryRow, viewer: Viewer, ctx: WaitingContext, withHype = false): TriageRow {
   // The one projection (§9 masking, §24.6 external label, §39.7 team) every author surface uses.
   const authors = maskTeam(
     maskAuthor({
@@ -242,6 +288,10 @@ function toTriageRow(row: TriageQueryRow, viewer: Viewer, withHype = false): Tri
     affectedPeople: row.affected_people,
     // §42.5: resolved per viewer by withDuplicateRefs.
     duplicateOf: null,
+    ...waitingField(
+      challengeWaiting({ status: row.status, statusChangedAt: row.status_changed_at, trashed: false, hasOpenSolution: row.has_open_solution }, ctx.targets, ctx.now),
+      row.status_changed_at,
+    ),
   };
 }
 
@@ -261,7 +311,7 @@ const TRIAGE_SELECT = `
          ${CAMPAIGN_ROW_SQL} as campaign_row,
          (select coalesce(sum(h.weight), 0)::int from hypes h where h.parent_type = 'challenge' and h.parent_id = c.id) as hype_points,
          ${challengeReachSql("c")} as reach, ${challengeAffectedPeopleSql("c")} as affected_people,
-         c.duplicate_of_id
+         c.duplicate_of_id, c.status_changed_at, ${challengeHasOpenSolutionSql("c")} as has_open_solution
     from challenges c
     left join users u on u.id = c.author_id
     left join public_submissions ps on ps.id = c.public_submission_id
@@ -291,7 +341,8 @@ export async function listTriageQueue(
   pagination: { page: number; pageSize: number } = { page: 1, pageSize: TRIAGE_PAGE_SIZE_DEFAULT },
   opts: { hype?: boolean } = {},
 ): Promise<TriagePage> {
-  const query = buildTriageQuery(viewer, filters);
+  const ctx = await waitingContext(pool);
+  const query = buildTriageQuery(viewer, filters, ctx);
   const { page, pageSize } = pagination;
   if (!query) return { rows: [], total: 0, page, pageSize };
 
@@ -310,7 +361,7 @@ export async function listTriageQueue(
   );
 
   return {
-    rows: await withDuplicateRefs(pool, viewer, rows, rows.map((r) => toTriageRow(r, viewer, opts.hype === true))),
+    rows: await withDuplicateRefs(pool, viewer, rows, rows.map((r) => toTriageRow(r, viewer, ctx, opts.hype === true))),
     total: rows.length > 0 ? Number(rows[0]!.total_count) : 0,
     page,
     pageSize,
@@ -422,7 +473,8 @@ export async function exportTriageCsv(
   admin: Viewer,
   filters: TriageFilters,
 ): Promise<{ rows: TriageRow[]; /** §48.8: the platform currency while impact tracking is on, else null — no impact columns. */ impactCurrency: string | null }> {
-  const query = buildTriageQuery(admin, filters);
+  const ctx = await waitingContext(pool);
+  const query = buildTriageQuery(admin, filters, ctx);
   const raw = query
     ? (
         await pool.query<TriageQueryRow>(
@@ -433,7 +485,7 @@ export async function exportTriageCsv(
       ).rows
     : [];
   // §42.5: the Duplicate of column names the original only when the exporter can see it.
-  const rows = await withDuplicateRefs(pool, admin, raw, raw.map((r) => toTriageRow(r, admin)));
+  const rows = await withDuplicateRefs(pool, admin, raw, raw.map((r) => toTriageRow(r, admin, ctx)));
   // §48.8: three columns carry the counting impact of each challenge's implemented solution.
   const impactSettings = await getImpactSettings(pool);
   if (impactSettings.enabled) {
@@ -516,6 +568,11 @@ export interface TriageSolutionRow {
   viaAgent: ViaAgent;
   /** §26.5 the solution's all-time hype points — present only while hype is on. */
   hype?: number;
+  /** §52.10: the waiting time — present only while the solution has one (its challenge `valid` or
+   *  `solved`). */
+  waiting?: Waiting;
+  /** §52.5: the status change the wait counts from — present exactly when `waiting` is. */
+  statusChangedAt?: string;
 }
 
 interface TriageSolutionQueryRow {
@@ -533,9 +590,11 @@ interface TriageSolutionQueryRow {
   created_at: Date;
   mcp_client_name: string | null;
   hype_points: number;
+  status_changed_at: Date;
+  challenge_status: string;
 }
 
-function toTriageSolutionRow(row: TriageSolutionQueryRow, withHype: boolean): TriageSolutionRow {
+function toTriageSolutionRow(row: TriageSolutionQueryRow, ctx: WaitingContext, withHype: boolean): TriageSolutionRow {
   const authors = maskTeam(
     maskAuthor({
       isAnonymous: row.is_anonymous,
@@ -558,6 +617,10 @@ function toTriageSolutionRow(row: TriageSolutionQueryRow, withHype: boolean): Tr
     createdAt: row.created_at.toISOString(),
     viaAgent: viaAgentOf(row.mcp_client_name, row.is_anonymous),
     ...(withHype ? { hype: row.hype_points } : {}),
+    ...waitingField(
+      solutionWaiting({ status: "proposed", statusChangedAt: row.status_changed_at, trashed: false, challengeStatus: row.challenge_status, challengeTrashed: false }, ctx.targets, ctx.now),
+      row.status_changed_at,
+    ),
   };
 }
 
@@ -580,6 +643,7 @@ export async function listTriageSolutions(
   const adminNs = adminNamespaceIds(viewer.roles);
   const { page, pageSize } = pagination;
   if (adminNs !== "all" && adminNs.length === 0) return { rows: [], total: 0, page, pageSize };
+  const ctx = await waitingContext(pool);
 
   const params: unknown[] = [];
   const conditions = [`s.status = 'proposed'`, `s.trashed_at is null`, `c.trashed_at is null`];
@@ -594,7 +658,8 @@ export async function listTriageSolutions(
               s.author_id, u.display_name as author_display_name, u.active as author_active, u.scrubbed_at is not null as author_scrubbed, s.is_anonymous,
               ${solutionTeamJsonSql("s")} as team,
               ia.name as impact_area_name, ns.slug as namespace_slug, s.created_at, s.mcp_client_name,
-              (select coalesce(sum(h.weight), 0)::int from hypes h where h.parent_type = 'solution' and h.parent_id = s.id) as hype_points
+              (select coalesce(sum(h.weight), 0)::int from hypes h where h.parent_type = 'solution' and h.parent_id = s.id) as hype_points,
+              s.status_changed_at, c.status as challenge_status
          from solutions s
          join challenges c on c.id = s.challenge_id
          join users u on u.id = s.author_id
@@ -608,9 +673,109 @@ export async function listTriageSolutions(
   );
 
   return {
-    rows: rows.map((r) => toTriageSolutionRow(r, opts.hype === true)),
+    rows: rows.map((r) => toTriageSolutionRow(r, ctx, opts.hype === true)),
     total: rows.length > 0 ? Number(rows[0]!.total_count) : 0,
     page,
     pageSize,
   };
+}
+
+// ── Over target tab (§52.5) ──────────────────────────────────────────────────────────────
+
+export const OVER_TARGET_TYPES = ["challenge", "solution"] as const;
+export const OVER_TARGET_ASSIGNEES = ["unassigned", "me"] as const;
+
+export interface OverTargetFiltersInput {
+  type?: (typeof OVER_TARGET_TYPES)[number];
+  assignee?: (typeof OVER_TARGET_ASSIGNEES)[number];
+}
+
+/** One row of the tab. No author: the tab names none (decision 21), so there is nothing to mask. */
+export interface OverTargetItem {
+  type: "challenge" | "solution";
+  /** `CH-12`, or `SOL-34` for a solution. */
+  number: string;
+  challengeNumber: string;
+  /** The challenge's title — a solution has none. */
+  title: string;
+  status: string;
+  namespaceSlug: string;
+  statusChangedAt: string;
+  waiting: Waiting;
+  assigneeId: string | null;
+  assigneeDisplayName: string | null;
+  assigneeActive: boolean | null;
+  assigneeScrubbed: boolean | null;
+}
+
+export interface OverTargetPage {
+  total: number;
+  unfilteredTotal: number;
+  page: number;
+  pageSize: number;
+  items: OverTargetItem[];
+}
+
+function overTargetScope(viewer: Viewer): OverTargetScope | null {
+  const adminNs = adminNamespaceIds(viewer.roles);
+  if (adminNs !== "all" && adminNs.length === 0) return null;
+  return { namespaceIds: adminNs };
+}
+
+function overTargetFilters(viewer: Viewer, input: OverTargetFiltersInput): OverTargetFilters {
+  return {
+    ...(input.type ? { type: input.type } : {}),
+    ...(input.assignee === "unassigned" ? { assignee: "unassigned" as const } : input.assignee === "me" ? { assignee: { userId: viewer.userId } } : {}),
+  };
+}
+
+/**
+ * Every over-target challenge and solution in the viewer's namespaces (a platform admin: all), most
+ * days over first. An admin can see every untrashed item of a namespace they administer and so
+ * reviews it (§52.3) — the namespace scope is the whole visibility rule here, as on the other tabs.
+ */
+export async function listOverTargetItems(
+  pool: Pool,
+  viewer: Viewer,
+  input: OverTargetFiltersInput,
+  pagination: { page: number; pageSize: number } = { page: 1, pageSize: TRIAGE_PAGE_SIZE_DEFAULT },
+): Promise<OverTargetPage> {
+  const { page, pageSize } = pagination;
+  const scope = overTargetScope(viewer);
+  if (!scope) return { total: 0, unfilteredTotal: 0, page, pageSize, items: [] };
+  const ctx = await waitingContext(pool);
+  const filters = overTargetFilters(viewer, input);
+  const filtered = Object.keys(filters).length > 0;
+  const [list, total, unfilteredTotal] = await Promise.all([
+    listOverTarget(pool, { ...ctx, scope, filters, page: { limit: pageSize, offset: (page - 1) * pageSize } }),
+    countOverTarget(pool, { ...ctx, scope, filters }),
+    filtered ? countOverTarget(pool, { ...ctx, scope }) : null,
+  ]);
+  return {
+    total,
+    unfilteredTotal: unfilteredTotal ?? total,
+    page,
+    pageSize,
+    items: list.rows.map((r) => ({
+      type: r.type,
+      number: r.type === "solution" ? formatSolutionNumber(r.number) : formatChallengeNumber(r.number),
+      challengeNumber: formatChallengeNumber(r.challengeNumber),
+      title: r.title,
+      status: r.status,
+      namespaceSlug: r.namespaceSlug,
+      statusChangedAt: new Date(r.statusChangedAt).toISOString(),
+      waiting: r.waiting,
+      assigneeId: r.assigneeId,
+      assigneeDisplayName: r.assigneeDisplayName,
+      assigneeActive: r.assigneeActive,
+      assigneeScrubbed: r.assigneeScrubbed,
+    })),
+  };
+}
+
+/** The tab's unfiltered count for the viewer — the tab label and the console card (§52.5). */
+export async function countOverTargetItems(pool: Pool, viewer: Viewer): Promise<number> {
+  const scope = overTargetScope(viewer);
+  if (!scope) return 0;
+  return countOverTarget(pool, { ...(await waitingContext(pool)), scope });
 }

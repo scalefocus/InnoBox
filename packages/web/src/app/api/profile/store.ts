@@ -20,6 +20,10 @@ import {
   type ImpactTotals,
   type NotificationPreferences,
   type SolutionStatus,
+  getStuckReportEnabled,
+  isAssigneeOfOpenChallenge,
+  isStuckReportCandidateByRole,
+  stuckItemsPreferenceShown,
 } from "@innobox/shared";
 import { pushChallengeVisibilityConditions, pushSolutionVisibilityConditions, type Viewer } from "../challenges/store";
 import { displayTextFields } from "../../../lib/mentions";
@@ -403,4 +407,22 @@ export async function getPublicProfile(pool: Pool, userId: string): Promise<Publ
     },
     ...(publicImpact ? { impact: publicImpact } : {}),
   };
+}
+
+/** §52.6: the *Weekly stuck-items e-mail* preference, and whether the profile shows it — only while
+ *  the platform switch is on and the person is a candidate by role (an admin or committee member of
+ *  any namespace, or the assignee of a challenge in an open status). The stored value is kept while
+ *  the switch is hidden. */
+export async function getStuckItemsPreference(pool: Pool, viewer: Viewer): Promise<{ stuckItems: boolean; stuckItemsAvailable: boolean }> {
+  const [{ rows }, platformEnabled] = await Promise.all([
+    pool.query<{ notify_stuck_items: boolean }>(`select notify_stuck_items from users where id = $1`, [viewer.userId]),
+    getStuckReportEnabled(pool),
+  ]);
+  const candidateByRole = platformEnabled && isStuckReportCandidateByRole(viewer.roles, await isAssigneeOfOpenChallenge(pool, viewer.userId));
+  return { stuckItems: rows[0]?.notify_stuck_items ?? true, stuckItemsAvailable: stuckItemsPreferenceShown({ platformEnabled, candidateByRole }) };
+}
+
+/** Silent (not audited) and forward-only, like the §12.1 toggles. Accepted from anyone. */
+export async function setStuckItemsPreference(pool: Pool, userId: string, enabled: boolean): Promise<void> {
+  await pool.query(`update users set notify_stuck_items = $2, updated_at = now() where id = $1`, [userId, enabled]);
 }

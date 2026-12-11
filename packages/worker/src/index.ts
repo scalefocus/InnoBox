@@ -29,6 +29,7 @@ import { runFirstSync, runReconciliation } from "./recon/reconcile.js";
 import { createGraphClient } from "./recon/graph.js";
 import { runNotificationSweep } from "./notifications/dispatch.js";
 import { runDigestSweep } from "./notifications/digest.js";
+import { emailTransportReady, runStuckReportJob, runStuckReportSweep } from "./notifications/stuck-report.js";
 import { createClamavScanner, createWorkerS3Client, runScanSweep, type ScanDeps, type WorkerS3Client } from "./attachments/scan.js";
 import { runDraftGcSweep } from "./attachments/draft-gc.js";
 import { runUploadGcSweep } from "./attachments/upload-gc.js";
@@ -402,6 +403,23 @@ const leaderElection = startLeaderElection(dbUrl, {
         }
       } catch (err) {
         console.error(JSON.stringify({ level: "error", msg: "digest sweep failed", error: String(err) }));
+      }
+      // §52.6: the weekly stuck-items e-mail — the job (rows for the Monday slot, once), then the
+      // send, whose list is built per recipient at that moment.
+      const bootstrapAdminGroup = process.env.INNOBOX_BOOTSTRAP_ADMIN_GROUP;
+      try {
+        await runStuckReportJob(pool, { transportAvailable: await emailTransportReady(pool, transport), bootstrapAdminGroup });
+      } catch (err) {
+        console.error(JSON.stringify({ level: "error", msg: "stuck-items report job failed", error: String(err) }));
+      }
+      try {
+        const summary = await runStuckReportSweep(pool, { ...transport, bootstrapAdminGroup });
+        recordNotificationSweep(summary);
+        if (summary.sent || summary.failed) {
+          console.log(JSON.stringify({ level: "info", msg: "stuck-items report sweep", ...summary }));
+        }
+      } catch (err) {
+        console.error(JSON.stringify({ level: "error", msg: "stuck-items report sweep failed", error: String(err) }));
       }
     };
     void runSweep();

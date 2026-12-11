@@ -120,3 +120,25 @@ test("parseSettingsPatch: bugReportsEnabled is a boolean and may be sent alone (
   if (parsed.ok) assert.deepEqual(parsed.value, { bugReportsEnabled: false });
   for (const bad of ["false", 0, null]) assert.equal(parseSettingsPatch({ bugReportsEnabled: bad }).ok, false, String(bad));
 });
+
+test("parseSettingsPatch: statusTargets takes the whole set; a bad set is a 422, not a 400 (§52.10)", async () => {
+  const { DEFAULT_STATUS_TARGETS } = await import("@innobox/shared/status-targets");
+  const whole = { challenge: { ...DEFAULT_STATUS_TARGETS.challenge, awaiting_triage: 1 }, solution: { ...DEFAULT_STATUS_TARGETS.solution } };
+  const ok = parseSettingsPatch({ statusTargets: whole });
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.equal(ok.value.statusTargets?.challenge.awaiting_triage, 1);
+  for (const bad of [{ ...whole, challenge: { ...whole.challenge, in_review: 0 } }, { challenge: whole.challenge }, "x"]) {
+    const parsed = parseSettingsPatch({ statusTargets: bad });
+    assert.equal(parsed.ok, false);
+    if (!parsed.ok) assert.equal(parsed.httpStatus, 422);
+  }
+});
+
+test("parseSettingsPatch: stuckReportEnabled is a boolean and may be sent alone (§52.4)", () => {
+  const parsed = parseSettingsPatch({ stuckReportEnabled: true });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value, { stuckReportEnabled: true });
+  const bad = parseSettingsPatch({ stuckReportEnabled: "yes" });
+  assert.equal(bad.ok, false);
+  if (!bad.ok) assert.equal(bad.httpStatus, undefined);
+});

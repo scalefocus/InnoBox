@@ -1,6 +1,6 @@
 // GET /api/admin/triage/export (INNOBOX_SPEC.md §14.1): CSV export of the current filtered
 // triage view — anonymous authors masked, audited (who, filter, row count).
-import { impactExportHeaders, teamCsvCell, toCsvRow } from "@innobox/shared";
+import { STATUS_TARGETS_COPY, impactExportHeaders, teamCsvCell, toCsvRow } from "@innobox/shared";
 import { requireUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { adminNamespaceIds, exportTriageCsv } from "../store";
@@ -30,7 +30,26 @@ async function handleGET(req: Request): Promise<Response> {
   const figure = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
   // §50.10: a Campaign column after Topics. §41.5: Reach and People columns after it; the rows follow the queue's current sort.
   // §42.5: a Duplicate of column after them — the original, when the exporter can see it.
-  const header = toCsvRow(["Number", "Title", "Author", "Status", "Impact area", "Topics", "Campaign", "Reach", "People", "Duplicate of", ...impactHeaders, "Namespace", "Assignee", "Created"]);
+  // §52.5: Waiting days and Days over target after the impact columns — both empty with no waiting
+  // time, the second empty when the challenge is not over target.
+  const header = toCsvRow([
+    "Number",
+    "Title",
+    "Author",
+    "Status",
+    "Impact area",
+    "Topics",
+    "Campaign",
+    "Reach",
+    "People",
+    "Duplicate of",
+    ...impactHeaders,
+    STATUS_TARGETS_COPY.csvWaitingDays,
+    STATUS_TARGETS_COPY.csvDaysOver,
+    "Namespace",
+    "Assignee",
+    "Created",
+  ]);
   const body = [
     header,
     ...rows.map((r) =>
@@ -49,6 +68,8 @@ async function handleGET(req: Request): Promise<Response> {
         String(r.affectedPeople),
         r.duplicateOf?.number ?? "",
         ...(impactCurrency ? [figure(r.impact?.hoursSavedPerYear), figure(r.impact?.costAvoidedPerYear), figure(r.impact?.revenuePerYear)] : []),
+        r.waiting ? String(r.waiting.days) : "",
+        r.waiting && r.waiting.daysOver > 0 ? String(r.waiting.daysOver) : "",
         r.namespaceSlug,
         r.assigneeDisplayName ?? "Unassigned",
         r.createdAt,

@@ -1,7 +1,16 @@
 // Pure request-shape parsing for /api/admin/triage (INNOBOX_SPEC.md §14.1).
 import { CHALLENGE_STATUSES, type ChallengeStatus } from "@innobox/shared";
 import { isUuid } from "../../challenges/validation";
-import { TRIAGE_PAGE_SIZE_DEFAULT, TRIAGE_PAGE_SIZE_MAX, TRIAGE_SORTS, type TriageFilters, type TriageSort } from "./store";
+import {
+  OVER_TARGET_ASSIGNEES,
+  OVER_TARGET_TYPES,
+  TRIAGE_PAGE_SIZE_DEFAULT,
+  TRIAGE_PAGE_SIZE_MAX,
+  TRIAGE_SORTS,
+  type OverTargetFiltersInput,
+  type TriageFilters,
+  type TriageSort,
+} from "./store";
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -71,6 +80,29 @@ export function parseTriageFilters(params: URLSearchParams): Parsed<TriageFilter
     if (sort !== "newest") value.sort = sort as TriageSort;
   }
 
+  // §52.5: the Waiting filter — "1" keeps the challenges that are over target; any other value is refused.
+  const overTarget = params.get("overTarget");
+  if (overTarget !== null) {
+    if (overTarget !== "1") return fail("overTarget must be 1");
+    value.overTarget = true;
+  }
+
+  return { ok: true, value };
+}
+
+/** §52.10: the Over target tab's filters — `type=challenge|solution`, `assignee=unassigned|me`. */
+export function parseOverTargetFilters(params: URLSearchParams): Parsed<OverTargetFiltersInput> {
+  const value: OverTargetFiltersInput = {};
+  const type = params.get("type");
+  if (type !== null) {
+    if (!(OVER_TARGET_TYPES as readonly string[]).includes(type)) return fail(`type must be one of: ${OVER_TARGET_TYPES.join(", ")}`);
+    value.type = type as OverTargetFiltersInput["type"];
+  }
+  const assignee = params.get("assignee");
+  if (assignee !== null) {
+    if (!(OVER_TARGET_ASSIGNEES as readonly string[]).includes(assignee)) return fail(`assignee must be one of: ${OVER_TARGET_ASSIGNEES.join(", ")}`);
+    value.assignee = assignee as OverTargetFiltersInput["assignee"];
+  }
   return { ok: true, value };
 }
 

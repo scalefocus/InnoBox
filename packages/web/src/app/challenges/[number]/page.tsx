@@ -49,6 +49,8 @@ import { AlsoRaisedAs, DuplicateBanner, MarkDuplicateButton, type DuplicateRef }
 import { MentionText, MentionTextarea, MentionedRow, mentionedPeople, useMentions, type MentionView } from "@/components/Mentions";
 import type { ChallengeStatus, SolutionStatus } from "@innobox/shared";
 import { ImpactBlock, type ImpactFields } from "@/components/Impact";
+import type { Waiting } from "@innobox/shared/status-targets";
+import { WaitingLine } from "@/components/WaitingTime";
 
 interface MaskedAuthor {
   userId: string | null;
@@ -95,6 +97,9 @@ interface SolutionItem extends Partial<HypeFields>, ImpactFields {
   authors?: TeamMember[];
   isMine: boolean;
   status: string;
+  /** §52.10: the waiting time — sent to a reviewer of the solution only, while it has one. */
+  waiting?: Waiting;
+  statusChangedAt?: string;
   createdAt: string;
   /** §39.5: sent back as `baseEditedAt` on an edit. */
   editedAt: string | null;
@@ -152,6 +157,9 @@ interface ChallengeDetail extends Partial<HypeFields>, AffectedBlock {
   /** §4.3: the access list of a `people` challenge — sent to its admins only, null otherwise. */
   access: AccessEntryView[] | null;
   status: string;
+  /** §52.10: the waiting time — sent to a reviewer of the challenge only, while it has one. */
+  waiting?: Waiting;
+  statusChangedAt?: string;
   createdAt: string;
   updatedAt: string;
   editedAt: string | null;
@@ -651,6 +659,12 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
           </>
         )}
       </div>
+      {/* §52.5: a reviewer's waiting line under the solution's status. */}
+      {s.waiting && (
+        <div style={{ marginTop: 6 }}>
+          <WaitingLine waiting={s.waiting} statusChangedAt={s.statusChangedAt} kind="solution" status={s.status} />
+        </div>
+      )}
       {s.hypers && <HypersList hypers={s.hypers} />}
       {s.author.anonymous && (s.canReveal || s.canSelfReveal) && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignSelf: "flex-start" }}>
@@ -817,6 +831,12 @@ function ChallengeDetailView({ challenge, onChanged }: { challenge: ChallengeDet
             {challenge.visibility === "org" ? "Organization-wide" : challenge.visibility === "namespace" ? "Namespace-only" : PEOPLE_VISIBILITY_LABEL}
           </span>
         </div>
+        {/* §52.5: a reviewer's waiting line under the challenge's status. */}
+        {challenge.waiting && (
+          <div style={{ marginTop: 8 }}>
+            <WaitingLine waiting={challenge.waiting} statusChangedAt={challenge.statusChangedAt} kind="challenge" status={challenge.status} />
+          </div>
+        )}
         {/* §34.6: keyed on the server's topics, so a re-read resets any local edit state. */}
         <ChallengeTopicsRow key={(challenge.topics ?? []).map((t) => t.id).join(",")} challenge={challenge} onSaved={onChanged} />
         {/* §50.10: the Campaign row under Topics, keyed so a re-read resets any local edit state. */}
