@@ -192,7 +192,7 @@
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/sanitize-html": "^2.16.2",
     "eslint": "^10.15.0",
     "typescript": "^6.0.3",
