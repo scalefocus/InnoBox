@@ -16,18 +16,18 @@
     "e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1186.0",
+    "@aws-sdk/client-s3": "^3.1194.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/montserrat": "^5.3.1",
     "@fontsource-variable/open-sans": "^5.3.1",
     "@innobox/shared": "workspace:*",
-    "@tiptap/extension-color": "^3.35.2",
-    "@tiptap/extension-text-align": "^3.35.2",
-    "@tiptap/extension-text-style": "^3.35.2",
-    "@tiptap/react": "^3.35.2",
-    "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/extension-color": "^3.35.3",
+    "@tiptap/extension-text-align": "^3.35.3",
+    "@tiptap/extension-text-style": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "echarts": "^6.1.0",
-    "next": "^16.5.1",
+    "next": "^16.5.3",
     "next-auth": "^4.24.15",
     "pg": "^8.23.1",
     "react": "^19.3.1",
@@ -35,15 +35,15 @@
     "web-vitals": "^6.2.3"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@playwright/test": "^1.65.2",
-    "@types/node": "^26.6.11",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.5.1",
-    "tsx": "^4.23.15",
+    "eslint-config-next": "^16.5.3",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
 }
