@@ -192,11 +192,11 @@
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/sanitize-html": "^2.16.2",
     "eslint": "^10.15.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.76.0"
   },
   "dependencies": {
     "htmlparser2": "^12.0.0",
@@ -206,6 +206,6 @@
     "micromark": "^4.0.3",
     "micromark-extension-gfm-autolink-literal": "^2.1.0",
     "micromark-extension-gfm-strikethrough": "^2.1.0",
-    "sanitize-html": "^2.18.2"
+    "sanitize-html": "^2.19.0"
   }
 }
